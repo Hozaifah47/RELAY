@@ -1,0 +1,286 @@
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { z } from "zod";
+import { sensitive } from "../files";
+const rpcId = z.union([z.string(), z.number().int()]);
+const frame = z
+  .object({
+    id: rpcId.optional(),
+    method: z.string().optional(),
+    params: z.unknown().optional(),
+    result: z.unknown().optional(),
+    error: z.unknown().optional(),
+  })
+  .refine(
+    (r) =>
+      r.method !== undefined ||
+      (r.id !== undefined && ("result" in r || "error" in r)),
+  );
+const scope = z.object({ threadId: z.string(), turnId: z.string() });
+const proposal = scope.extend({
+  tool: z.literal("relay_note"),
+  callId: z.string(),
+  arguments: z.strictObject({
+    name: z.enum(["draft.md", "result.md"]),
+    text: z.string().min(1).max(4096),
+  }),
+});
+export type AgentEvent =
+  | { kind: "message"; text: string }
+  | { kind: "usage"; tokens: number }
+  | { kind: "approval"; request: string | number; name: string; text: string }
+  | { kind: "end"; status: string };
+export interface AgentAdapter {
+  probe(): { runtime: string; authentication: string; capabilities: string[] };
+  open(resume?: string): Promise<string>;
+  runTurn(prompt: string): AsyncIterable<AgentEvent>;
+  respondToApproval(request: string | number, success: boolean): void;
+  interrupt(): Promise<void>;
+  close(): void;
+}
+export class Codex implements AgentAdapter {
+  private child?: ChildProcessWithoutNullStreams;
+  private thread = "";
+  private turn = "";
+  private next = 0;
+  private frames: z.infer<typeof frame>[] = [];
+  private wake?: () => void;
+  private failure?: Error;
+  private awaiting = new Set<string | number>();
+  private requests = new Set<string | number>();
+  private pending = new Map<
+    number,
+    { resolve: (value: unknown) => void; reject: (e: Error) => void }
+  >();
+  constructor(
+    private cwd: string,
+    private launch: { executable: string; fixture?: string },
+  ) {}
+  probe() {
+    return {
+      runtime: this.launch.fixture ? "Codex protocol fixture" : "Codex",
+      authentication: "unknown",
+      capabilities: ["stream", "interrupt", "resume", "usage"],
+    };
+  }
+  private fail(reason: string) {
+    this.failure = Error(reason);
+    for (const p of this.pending.values()) p.reject(this.failure);
+    this.pending.clear();
+    this.wake?.();
+    this.child?.kill();
+  }
+  private send(data: unknown) {
+    if (!this.child?.stdin.writable || this.failure)
+      throw Error("Agent unavailable.");
+    this.child.stdin.write(JSON.stringify(data) + "\n");
+  }
+  private call(method: string, params: unknown) {
+    const id = ++this.next;
+    return new Promise<unknown>((resolve, reject) => {
+      const timer = setTimeout(
+        () => this.fail("Agent request timed out."),
+        10000,
+      );
+      this.pending.set(id, {
+        resolve: (x) => {
+          clearTimeout(timer);
+          resolve(x);
+        },
+        reject: (e) => {
+          clearTimeout(timer);
+          reject(e);
+        },
+      });
+      try {
+        this.send({ method, id, params });
+      } catch {
+        this.fail("Cannot send request.");
+      }
+    });
+  }
+  async open(resume?: string) {
+    const { executable, fixture } = this.launch;
+    const child = (this.child = spawn(
+      executable,
+      fixture ? [fixture] : ["app-server"],
+      {
+        shell: false,
+        cwd: this.cwd,
+        env: {
+          PATH: "/usr/bin:/bin",
+          HOME: this.cwd,
+          LANG: "C.UTF-8",
+          ...(fixture ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
+        },
+        stdio: "pipe",
+      },
+    ));
+    let input = "";
+    child.stderr.resume();
+    child.stdin.on("error", () => this.fail("Agent input closed."));
+    child.on("error", () => this.fail("Unable to start runtime."));
+    child.on("exit", () => this.fail("Agent exited."));
+    child.stdout.setEncoding("utf8").on("data", (chunk) => {
+      try {
+        input += chunk;
+        if (input.length > 1048576) throw Error();
+        for (let index; (index = input.indexOf("\n")) >= 0;) {
+          const line = input.slice(0, index);
+          input = input.slice(index + 1);
+          if (!line.trim()) continue;
+          const r = frame.parse(JSON.parse(line));
+          if (!r.method) {
+            if (typeof r.id !== "number") throw Error();
+            const task = this.pending.get(r.id);
+            if (r.error)
+              task?.reject(
+                Error("Runtime rejected request. Check availability or quota."),
+              );
+            else task?.resolve(r.result);
+            this.pending.delete(r.id);
+          } else {
+            if (this.frames.length > 1000) throw Error();
+            this.frames.push(r);
+            this.wake?.();
+          }
+        }
+      } catch {
+        this.fail("Invalid protocol frame.");
+      }
+    });
+    await this.call("initialize", {
+      clientInfo: { name: "relay", version: "0.1.0" },
+    });
+    this.send({ method: "initialized" });
+    const config = {
+      sandbox: "read-only",
+      approvalPolicy: "on-request",
+      cwd: this.cwd,
+    };
+    const result = await this.call(
+      resume ? "thread/resume" : "thread/start",
+      resume ? { ...config, threadId: resume } : config,
+    );
+    this.thread = z
+      .object({ thread: z.object({ id: z.string().min(1) }) })
+      .parse(result).thread.id;
+    if (resume && resume !== this.thread) throw Error("Session mismatch.");
+    return this.thread;
+  }
+  async *runTurn(prompt: string): AsyncGenerator<AgentEvent> {
+    if (!this.thread || this.turn || sensitive.test(prompt))
+      throw Error("Turn unavailable.");
+    const result = await this.call("turn/start", {
+      threadId: this.thread,
+      input: [{ type: "text", text: prompt, text_elements: [] }],
+    });
+    this.turn = z
+      .object({ turn: z.object({ id: z.string().min(1) }) })
+      .parse(result).turn.id;
+    while (true) {
+      if (this.failure) throw this.failure;
+      if (!this.frames.length)
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(
+            () => this.fail("Stream timed out."),
+            120000,
+          );
+          this.wake = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+        });
+      const r = this.frames.shift();
+      if (!r) continue;
+      const { method, params, id } = r;
+      if (id !== undefined) {
+        if (this.requests.has(id)) continue;
+        this.requests.add(id);
+        const parsed = proposal.safeParse(params);
+        if (
+          method === "item/tool/call" &&
+          parsed.success &&
+          parsed.data.threadId === this.thread &&
+          parsed.data.turnId === this.turn &&
+          !sensitive.test(parsed.data.arguments.text)
+        ) {
+          this.awaiting.add(id);
+          yield { kind: "approval", request: id, ...parsed.data.arguments };
+        } else if (
+          [
+            "item/fileChange/requestApproval",
+            "item/commandExecution/requestApproval",
+          ].includes(method!)
+        ) {
+          this.send({ id, result: { decision: "decline" } });
+        } else
+          this.send({
+            id,
+            error: { code: -32601, message: "Unsupported capability" },
+          });
+        continue;
+      }
+      if (method === "turn/completed") {
+        const c = z
+          .object({
+            threadId: z.string(),
+            turn: z.object({
+              id: z.string(),
+              status: z.enum(["completed", "interrupted", "failed"]),
+            }),
+          })
+          .parse(params);
+        if (c.threadId !== this.thread || c.turn.id !== this.turn) continue;
+        this.turn = "";
+        this.awaiting.clear();
+        yield { kind: "end", status: c.turn.status };
+        return;
+      }
+      const at = scope.safeParse(params);
+      if (
+        !at.success ||
+        at.data.threadId !== this.thread ||
+        at.data.turnId !== this.turn
+      )
+        continue;
+      if (method === "item/agentMessage/delta") {
+        const { delta } = scope
+          .extend({ delta: z.string(), itemId: z.string() })
+          .parse(params);
+        yield { kind: "message", text: delta };
+      }
+      if (method === "thread/tokenUsage/updated") {
+        const { tokenUsage } = scope
+          .extend({
+            tokenUsage: z.object({
+              total: z.object({ totalTokens: z.number().int().nonnegative() }),
+            }),
+          })
+          .parse(params);
+        yield { kind: "usage", tokens: tokenUsage.total.totalTokens };
+      }
+    }
+  }
+  respondToApproval(request: string | number, success: boolean) {
+    if (!this.awaiting.delete(request)) throw Error("Unknown approval.");
+    this.send({
+      id: request,
+      result: {
+        success,
+        contentItems: [
+          { type: "inputText", text: success ? "Verified" : "Denied" },
+        ],
+      },
+    });
+  }
+  async interrupt() {
+    if (this.turn)
+      await this.call("turn/interrupt", {
+        threadId: this.thread,
+        turnId: this.turn,
+      });
+  }
+  close() {
+    this.fail("Session closed.");
+  }
+}

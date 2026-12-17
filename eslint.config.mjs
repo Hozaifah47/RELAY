@@ -1,5 +1,6 @@
 import ts from "typescript-eslint";
 export default [
+  { ignores: ["tests/fixtures/**/*.cjs"] },
   ...ts.configs.recommended,
   {
     rules: {

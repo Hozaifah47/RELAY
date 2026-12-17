@@ -67,6 +67,27 @@ test("offline desktop, authority, verified digest and restart", async ({}, info)
       ).toBe(true);
     };
     await shot("home");
+    await click("Agents");
+    await page
+      .getByLabel(/Improved goal/)
+      .fill("Create a test note for review.");
+    await click("Approve and run fixture");
+    await click("Deny file");
+    await expect(page.getByText("Create result.md?")).toBeVisible();
+    await click("Approve file");
+    await expect(page.getByText(/Checkpoint saved/)).toBeVisible();
+    const dir = join(home, "profile", "exercises");
+    const scratch = join(dir, (await readdir(dir))[0]);
+    expect(await readdir(scratch)).toEqual(["result.md"]);
+    await click("Interrupt turn");
+    await expect(page.getByText("Restore checkpoint")).toBeVisible();
+    await app!.close();
+    page = await start();
+    await click("Agents");
+    await click("Restore checkpoint");
+    await expect(page.getByText(/Recovered from checkpoint/)).toBeVisible();
+    expect(await readdir(scratch)).toEqual(["result.md"]);
+    await click("New mission");
     await click("Choose folder");
     await expect(page.getByText("3 indexed notes")).toBeVisible();
     const send = async () => {

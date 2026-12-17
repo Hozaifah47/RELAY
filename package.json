@@ -25,6 +25,7 @@
       "out/**/*"
     ],
     "extraResources": [
+      "tests/fixtures/codex.cjs",
       "migrations",
       "licenses"
     ],

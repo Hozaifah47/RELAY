@@ -30,10 +30,13 @@ import {
 } from "lucide-react";
 import type { Snapshot, Source, Excerpt, Args } from "../shared/protocol";
 import s from "./style.module.css";
+import { Agents } from "./Agents";
+import { Cable } from "lucide-react";
 
 const api = window.relay;
 const views = {
   Missions: History,
+  Agents: Cable,
   Memory: Network,
   Approvals: Inbox,
   Settings: Settings2,
@@ -744,6 +747,7 @@ export function App() {
                   {folder}
                 </>
               ))}
+            {page === "Agents" && <Agents data={data} run={run} />}
             {page === "Settings" && (
               <>
                 <h1>Settings</h1>

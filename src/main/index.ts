@@ -10,6 +10,31 @@ import {
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
+import { realpathSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+function discover() {
+  for (const folder of (process.env.PATH ?? "").split(":")) {
+    if (
+      !["/usr/local/bin", "/usr/bin", join(homedir(), ".local/bin")].includes(
+        folder,
+      ) &&
+      !folder.startsWith(join(homedir(), ".nvm/versions/node/"))
+    )
+      continue;
+    try {
+      const file = realpathSync(join(folder, "codex"));
+      if (!file.endsWith("/@openai/codex/bin/codex.js")) continue;
+      const pkg = JSON.parse(
+        readFileSync(join(file, "../../package.json"), "utf8"),
+      );
+      if (pkg.name === "@openai/codex" && /^\d+\.\d+\.\d+$/.test(pkg.version))
+        return file + " · " + pkg.version + " · installation detected only";
+    } catch {
+      continue;
+    }
+  }
+  return "";
+}
 import { commands, reply, validate, type Snapshot } from "../shared/protocol";
 
 let worker: UtilityProcess | undefined;
@@ -38,6 +63,7 @@ function launch() {
         app.isPackaged ? process.resourcesPath : app.getAppPath(),
         "migrations",
       ),
+      discover(),
     ],
     {
       serviceName: "Relay Core",

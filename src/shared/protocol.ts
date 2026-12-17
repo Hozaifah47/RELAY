@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sessionState } from "./agent";
 const id = z.uuid();
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const budget = z.number().int().min(100).max(8000);
@@ -57,6 +58,8 @@ export const mission = z.object({
 });
 export type Mission = z.infer<typeof mission>;
 export const snapshot = z.object({
+  agent: sessionState.optional(),
+  runtime: z.string().optional(),
   project: id.nullable(),
   root: z.string(),
   projects: z.array(z.object({ id, root: z.string() })),
@@ -74,6 +77,14 @@ export const snapshot = z.object({
 export type Snapshot = z.infer<typeof snapshot>;
 const project = { project: id };
 export const commands = {
+  agentStart: z.object({
+    original: z.string().trim().min(1).max(2000),
+    goal: z.string().trim().min(1).max(2000),
+  }),
+  agentStatus: z.object({}),
+  agentDecide: z.object({ id, digest: hash, allow: z.boolean() }),
+  agentInterrupt: z.object({ id }),
+  agentResume: z.object({ id }),
   snapshot: z.object({}),
   select: z.object(project),
   pick: z.object({}),

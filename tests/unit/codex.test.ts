@@ -1,0 +1,56 @@
+import { it, expect } from "vitest";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { Codex } from "../../src/core/adapters/codex";
+import { template } from "../../src/shared/agent";
+
+it("preserves original and locked constraints through manual goal edits", () => {
+  const b = template(
+    "Add offline lyrics and leave the layout alone",
+    "Stop after testing",
+  );
+  expect(b.locked).toEqual(["offline", "unchanged layout"]);
+  expect(b.checks).toContain("Layout comparison");
+  expect(b.original).toContain("lyrics");
+  expect(b.tools).not.toContain("apply");
+});
+it("rejects malformed frames and exits without hanging", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "relay-stub-"));
+  try {
+    for (const input of ["console.log('malformed')", "process.exit(7)"]) {
+      const fixture = join(dir, "runtime.cjs");
+      await writeFile(fixture, input);
+      const c = new Codex(dir, { executable: process.execPath, fixture });
+      try {
+        await expect(c.open()).rejects.toThrow();
+      } finally {
+        c.close();
+      }
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+it("parses a fragmented handshake, deduplicates requests and interrupts", async () => {
+  const c = new Codex(tmpdir(), {
+    executable: process.execPath,
+    fixture: resolve("tests/fixtures/codex.cjs"),
+  });
+  try {
+    await c.open();
+    const ids = [];
+    for await (const e of c.runTurn("test")) {
+      if (e.kind === "approval") {
+        ids.push(e.request);
+        c.respondToApproval(e.request, false);
+        expect(() => c.respondToApproval(e.request, true)).toThrow();
+        if (ids.length === 2) await c.interrupt();
+      }
+      if (e.kind === "end") expect(e.status).toBe("interrupted");
+    }
+    expect(ids).toEqual([501, 502]);
+  } finally {
+    c.close();
+  }
+});

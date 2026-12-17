@@ -3,9 +3,16 @@ import { basename } from "node:path";
 import { request, reply, validate } from "../shared/protocol";
 import { Relay } from "./relay";
 import { skip } from "./files";
+import { Session } from "./session";
+import { join } from "node:path";
 
 const port = process.parentPort;
 const core = new Relay(process.argv[2], process.argv[3]);
+const session = new Session(
+  core,
+  process.argv[2],
+  join(process.argv[3], "..", "tests", "fixtures", "codex.cjs"),
+);
 let chain = Promise.resolve(),
   watcher: FSWatcher | undefined,
   watched = "",
@@ -47,11 +54,18 @@ port.on("message", ({ data }) => {
   chain = chain.then(async () => {
     try {
       controller.signal.throwIfAborted();
-      const result = await core.handle(
-        validate(r.op, r.args),
-        r.folder,
-        controller.signal,
-      );
+      const cmd = validate(r.op, r.args);
+      if (cmd.op === "agentStart")
+        session.start(cmd.args.original, cmd.args.goal);
+      if (cmd.op === "agentDecide")
+        session.decide(cmd.args.id, cmd.args.digest, cmd.args.allow);
+      if (cmd.op === "agentInterrupt") await session.interrupt(cmd.args.id);
+      if (cmd.op === "agentResume") session.resume(cmd.args.id);
+      const result = cmd.op.startsWith("agent")
+        ? core.view()
+        : await core.handle(cmd, r.folder, controller.signal);
+      result.agent = session.state;
+      result.runtime = process.argv[4];
       await observe();
       port.postMessage(reply.parse({ id: r.id, ok: true, data: result }));
     } catch (e) {

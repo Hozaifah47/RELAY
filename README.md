@@ -19,6 +19,8 @@ Copy `sample/` to a writable folder, choose it in Relay, select the playback exa
 
 ## Verify
 
+**Agents** offers a local Codex protocol exercise. Edit the goal, approve the fixture, deny the draft, approve the result, interrupt and restore. The sample produces fixed requests and fixture usage regardless of prompt. The displayed folder contains actual files created by your approvals. See [adapter notes](docs/ADAPTERS.md).
+
 ```sh
 npm run typecheck
 npm run lint
