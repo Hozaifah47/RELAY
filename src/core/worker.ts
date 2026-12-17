@@ -5,9 +5,15 @@ import { Relay } from "./relay";
 import { skip } from "./files";
 import { Session } from "./session";
 import { join } from "node:path";
+import { TeamRunner } from "./team";
 
 const port = process.parentPort;
 const core = new Relay(process.argv[2], process.argv[3]);
+const team = new TeamRunner(
+  core,
+  process.argv[2],
+  join(process.argv[3], "..", "tests", "fixtures", "acp.cjs"),
+);
 const session = new Session(
   core,
   process.argv[2],
@@ -55,16 +61,36 @@ port.on("message", ({ data }) => {
     try {
       controller.signal.throwIfAborted();
       const cmd = validate(r.op, r.args);
+      const teamBusy =
+        team.state && ["running", "stopping"].includes(team.state.status);
+      const agentBusy =
+        session.state &&
+        ["starting", "running", "waiting", "interrupting"].includes(
+          session.state.status,
+        );
+      if (
+        (teamBusy && cmd.op === "agentStart") ||
+        (teamBusy && cmd.op === "agentResume") ||
+        (agentBusy && ["teamStart", "teamResume"].includes(cmd.op))
+      )
+        throw Error("Stop active sessions before switching exercises.");
+      if (cmd.op === "teamStart")
+        void team.start(cmd.args.mode, cmd.args.limit);
+      if (cmd.op === "teamStop" && team.state?.id === cmd.args.id) team.stop();
+      if (cmd.op === "teamResume")
+        void team.resume(cmd.args.id, cmd.args.owner);
       if (cmd.op === "agentStart")
         session.start(cmd.args.original, cmd.args.goal);
       if (cmd.op === "agentDecide")
         session.decide(cmd.args.id, cmd.args.digest, cmd.args.allow);
       if (cmd.op === "agentInterrupt") await session.interrupt(cmd.args.id);
       if (cmd.op === "agentResume") session.resume(cmd.args.id);
-      const result = cmd.op.startsWith("agent")
-        ? core.view()
-        : await core.handle(cmd, r.folder, controller.signal);
+      const result =
+        cmd.op.startsWith("agent") || cmd.op.startsWith("team")
+          ? core.view()
+          : await core.handle(cmd, r.folder, controller.signal);
       result.agent = session.state;
+      result.team = team.state;
       result.runtime = process.argv[4];
       await observe();
       port.postMessage(reply.parse({ id: r.id, ok: true, data: result }));

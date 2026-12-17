@@ -25,6 +25,7 @@
       "out/**/*"
     ],
     "extraResources": [
+      "tests/fixtures/acp.cjs",
       "tests/fixtures/codex.cjs",
       "migrations",
       "licenses"
@@ -38,6 +39,7 @@
     }
   },
   "devDependencies": {
+    "@agentclientprotocol/sdk": "2.15.0",
     "@fontsource-variable/inter": "5.3.2",
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@playwright/test": "1.66.0",
@@ -47,6 +49,7 @@
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "@xyflow/react": "12.12.1",
     "chokidar": "6.0.1",
     "electron": "45.8.1",
     "electron-builder": "26.18.0",

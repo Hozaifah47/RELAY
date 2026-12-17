@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { team, profile } from "./team";
 import { sessionState } from "./agent";
 const id = z.uuid();
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
@@ -58,6 +59,7 @@ export const mission = z.object({
 });
 export type Mission = z.infer<typeof mission>;
 export const snapshot = z.object({
+  team: team.optional(),
   agent: sessionState.optional(),
   runtime: z.string().optional(),
   project: id.nullable(),
@@ -77,6 +79,10 @@ export const snapshot = z.object({
 export type Snapshot = z.infer<typeof snapshot>;
 const project = { project: id };
 export const commands = {
+  teamStart: z.object({ mode: team.shape.mode, limit: team.shape.limit }),
+  teamStop: z.object({ id }),
+  teamResume: z.object({ id, owner: profile.optional() }),
+  teamStatus: z.object({}),
   agentStart: z.object({
     original: z.string().trim().min(1).max(2000),
     goal: z.string().trim().min(1).max(2000),

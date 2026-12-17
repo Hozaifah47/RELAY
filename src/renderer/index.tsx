@@ -32,11 +32,14 @@ import type { Snapshot, Source, Excerpt, Args } from "../shared/protocol";
 import s from "./style.module.css";
 import { Agents } from "./Agents";
 import { Cable } from "lucide-react";
+import { TeamPanel } from "./TeamPanel";
+import { Workflow } from "lucide-react";
 
 const api = window.relay;
 const views = {
   Missions: History,
   Agents: Cable,
+  Team: Workflow,
   Memory: Network,
   Approvals: Inbox,
   Settings: Settings2,
@@ -748,6 +751,7 @@ export function App() {
                 </>
               ))}
             {page === "Agents" && <Agents data={data} run={run} />}
+            {page === "Team" && <TeamPanel data={data} run={run} />}
             {page === "Settings" && (
               <>
                 <h1>Settings</h1>

@@ -67,6 +67,14 @@ test("offline desktop, authority, verified digest and restart", async ({}, info)
       ).toBe(true);
     };
     await shot("home");
+    await click("Team");
+    await click("Run team fixture");
+    await expect(page.getByText("Team succeeded")).toBeVisible();
+    await click("Tasks");
+    await expect(page.getByText(/FAIL backward seek/)).toBeVisible();
+    await expect(page.getByText(/PASS offline playback/)).toBeVisible();
+    await click("Team map");
+    await shot("team");
     await click("Agents");
     await page
       .getByLabel(/Improved goal/)

@@ -4,7 +4,8 @@
 | --- | --- | --- | --- |
 | M1 | Offline extraction, scoped index, review, denial, pause, Stop, exclusive write, reopen and history | Four Vitest tests and Playwright passed on source build and unpacked Linux app | Normal OS sandbox launch blocked on this host. Native picker interaction, full keyboard sweep and long feed profiling pending |
 | M2 | Local template, Codex stdio client, streamed fixture, approvals, usage and restart | Prompt edit, denied draft absent, approved result reopened, interruption and recovery passed in Electron | Live route blocked, auth unknown. Planner revisions, real provider isolation and model selection pending |
-| M3–M5 | Pending | AppImage packaging smoke test only | Team, tools, daily operations and release verification |
+| M3 | OrpheTune fixture, ACP sessions, team map, room, task limits, repair and handoff | 11 total unit tests, Electron task map and evidence. Same and mixed profile fixtures passed. Conflict, restart and reassignment tested | Live ACP profiles, general task routing, patch application, full collaboration and resource profiling pending |
+| M4–M5 | Pending | AppImage packaging smoke test only | Tools, daily operations and release verification |
 
 ## Evidence
 
@@ -14,4 +15,4 @@ An initial instrumented development build took 1,760 ms to display the composer 
 
 The local Chromium helper lacks setuid permissions and Ubuntu restricts user namespaces. No host changes were made. The GitHub connector returned 404, but Git fetch and push are available. No release tag until stable verification.
 
-Next step is the M3 local ACP and OrpheTune team exercise. Verify the backward-seek failure and repair against a disposable copy.
+Next step is M4. Test local browser research and denied submission with a request counter.

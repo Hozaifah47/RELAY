@@ -19,6 +19,8 @@ Copy `sample/` to a writable folder, choose it in Relay, select the playback exa
 
 ## Verify
 
+**Team** runs the OrpheTune fixture with one or two active sessions. Inspect **Tasks** for the deliberate failure and repaired test, **Room** for timing and review messages, and **Changes** for the isolated source files.
+
 **Agents** offers a local Codex protocol exercise. Edit the goal, approve the fixture, deny the draft, approve the result, interrupt and restore. The sample produces fixed requests and fixture usage regardless of prompt. The displayed folder contains actual files created by your approvals. See [adapter notes](docs/ADAPTERS.md).
 
 ```sh
