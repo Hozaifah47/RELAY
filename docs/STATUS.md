@@ -2,5 +2,14 @@
 
 | Stage | Controls | Evidence | Pending |
 | --- | --- | --- | --- |
-| M1 | In development | Specification reviewed | Offline digest, authority and memory tests |
-| M2–M5 | Pending | None | Follow the milestone order |
+| M1 | Offline extraction, scoped index, review, denial, pause, Stop, exclusive write, reopen and history | Four Vitest tests and Playwright passed on source build and unpacked Linux app | Normal OS sandbox launch blocked on this host. Native picker interaction, full keyboard sweep and long feed profiling pending |
+| M2 | Pending | No live calls | Inspect Codex protocol, implement scoped adapter and exercise local fixture |
+| M3–M5 | Pending | AppImage packaging smoke test only | Team, tools, daily operations and release verification |
+
+## Evidence
+
+Node 24.24.0, npm 10.9.9, Electron 45.8.1, Ubuntu 24.04.5 x64, i5-1135G7 and 7,580 MiB RAM. The README lists commands. Used the test-only sandbox override, a temporary profile, a stubbed native picker and real local filesystem operations. The desktop test inspected 1366 × 768 and 390 × 720, denied and stopped two writes, checked both links, restarted, reopened and searched. The fixture measured 20 estimated retrieved tokens against 749 in the authorized corpus. FTS5 worked under Node, the Electron utility and the unpacked package.
+
+An initial instrumented development build took 1,760 ms to display the composer and 495 ms on restart. After the write, Chromium reported working sets of 158632, 131704, 75428, 144868 and 113596 KiB for browser, GPU, network utility, renderer and core. These may count shared pages more than once. These are fixture samples, not idle or live agent benchmarks.
+
+The local Chromium helper lacks setuid permissions and Ubuntu restricts user namespaces. No host changes were made. The GitHub connector returned 404, but Git fetch and push are available. No release tag until stable verification.

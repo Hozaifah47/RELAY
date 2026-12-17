@@ -17,3 +17,6 @@ playwright-report/
 *.pem
 *.key
 relay-*.md
+core
+!src/core/
+core.*

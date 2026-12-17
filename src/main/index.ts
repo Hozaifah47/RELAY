@@ -1,0 +1,121 @@
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  utilityProcess,
+  session,
+  type UtilityProcess,
+} from "electron";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { randomUUID } from "node:crypto";
+import { commands, reply, validate, type Snapshot } from "../shared/protocol";
+
+let worker: UtilityProcess | undefined;
+let window: BrowserWindow;
+const pending = new Map<
+  string,
+  { resolve: (s: Snapshot) => void; reject: (e: Error) => void }
+>();
+const devURL = !app.isPackaged && process.env.ELECTRON_RENDERER_URL;
+const url = devURL
+  ? new URL(devURL).href
+  : pathToFileURL(join(__dirname, "../renderer/index.html")).href;
+if (devURL && !/^http:\/\/(127\.0\.0\.1|localhost):\d+\/$/.test(url))
+  throw Error("Expected a local development server.");
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on("second-instance", () => {
+  window?.restore();
+  window?.focus();
+});
+function launch() {
+  const child = utilityProcess.fork(
+    join(__dirname, "worker.js"),
+    [
+      app.getPath("userData"),
+      join(
+        app.isPackaged ? process.resourcesPath : app.getAppPath(),
+        "migrations",
+      ),
+    ],
+    {
+      serviceName: "Relay Core",
+      env: { LANG: "C.UTF-8", PATH: "/usr/bin:/bin" },
+    },
+  );
+  child.on("message", (raw) => {
+    const answer = reply.safeParse(raw);
+    if (!answer.success) {
+      child.kill();
+      return;
+    }
+    const data = answer.data,
+      listener = pending.get(data.id);
+    if (data.ok) listener?.resolve(data.data);
+    else listener?.reject(Error(data.message));
+    pending.delete(data.id);
+  });
+  child.on("exit", () => {
+    worker = undefined;
+    for (const job of pending.values())
+      job.reject(
+        Error("Core exited. Refresh to reconcile any interrupted action."),
+      );
+    pending.clear();
+  });
+  return child;
+}
+app.whenReady().then(async () => {
+  session.defaultSession.setPermissionRequestHandler(
+    (_wc, _permission, callback) => callback(false),
+  );
+  session.defaultSession.setPermissionCheckHandler(() => false);
+  session.defaultSession.on("will-download", (e) => e.preventDefault());
+  window = new BrowserWindow({
+    width: 1366,
+    height: 768,
+    minWidth: 360,
+    minHeight: 500,
+    backgroundColor: "#0B0E12",
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: join(__dirname, "../preload/index.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webviewTag: false,
+    },
+  });
+  window.removeMenu();
+  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  window.webContents.on("will-navigate", (event) => event.preventDefault());
+  for (const op of Object.keys(commands))
+    ipcMain.handle("relay:" + op, async (event, args) => {
+      if (
+        event.sender !== window.webContents ||
+        event.senderFrame !== window.webContents.mainFrame ||
+        event.senderFrame.url !== url
+      )
+        throw Error("Invalid caller.");
+      const cmd = validate(op, args);
+      let folder: string | undefined;
+      if (cmd.op === "pick") {
+        const choice = await dialog.showOpenDialog(window, {
+          title: "Allow Relay to index Markdown and text notes in this folder",
+          buttonLabel: "Allow local indexing",
+          properties: ["openDirectory"],
+        });
+        folder = choice.filePaths[0];
+      }
+      worker ??= launch();
+      const id = randomUUID();
+      return new Promise<Snapshot>((resolve, reject) => {
+        pending.set(id, { resolve, reject });
+        worker!.postMessage({ id, ...cmd, folder });
+      });
+    });
+  await window.loadURL(url);
+});
+app.on("window-all-closed", () => app.quit());
+app.on("before-quit", () => worker?.kill());

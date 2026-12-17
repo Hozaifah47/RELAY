@@ -1,0 +1,11 @@
+CREATE TABLE projects(id TEXT PRIMARY KEY, root TEXT UNIQUE NOT NULL, identity TEXT NOT NULL, active INTEGER DEFAULT 1);
+CREATE TABLE sources(id TEXT PRIMARY KEY, project TEXT REFERENCES projects, path TEXT, revision TEXT, modified INTEGER, summary TEXT, pinned INTEGER DEFAULT 0, locked INTEGER DEFAULT 0, UNIQUE(project,path));
+CREATE TABLE excluded(project TEXT REFERENCES projects, marker TEXT, PRIMARY KEY(project,marker));
+CREATE TABLE links(source TEXT REFERENCES sources ON DELETE CASCADE, target TEXT REFERENCES sources ON DELETE CASCADE, kind TEXT CHECK(kind IN ('dependency','conflict','replacement','verification')), PRIMARY KEY(source,target,kind));
+CREATE VIRTUAL TABLE chunks USING fts5(source UNINDEXED, path, heading, body, first UNINDEXED, last UNINDEXED, tokenize='unicode61');
+CREATE TRIGGER purge AFTER DELETE ON sources BEGIN DELETE FROM chunks WHERE source=old.id; END;
+CREATE TABLE missions(id TEXT PRIMARY KEY, project TEXT REFERENCES projects, state TEXT, seq INTEGER DEFAULT 0, stamp INTEGER, payload TEXT);
+CREATE TABLE events(id TEXT PRIMARY KEY, mission TEXT REFERENCES missions, seq INTEGER, kind TEXT, stamp INTEGER, UNIQUE(mission,seq));
+CREATE TABLE actions(mission TEXT PRIMARY KEY REFERENCES missions, digest TEXT, expires INTEGER, outcome TEXT);
+CREATE TABLE artifacts(mission TEXT PRIMARY KEY REFERENCES missions, path TEXT, digest TEXT, verified INTEGER);
+CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT);

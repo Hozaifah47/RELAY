@@ -1,0 +1,288 @@
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import {
+  mission,
+  source,
+  excerpt,
+  type Mission,
+  type Packet,
+  type Excerpt,
+} from "../shared/protocol";
+import { scan, chunks, terms, hash, estimate, type Project } from "./files";
+
+export class Store {
+  db: DatabaseSync;
+  cache = new Map<string, Excerpt[]>();
+  constructor(profile: string, migrations: string) {
+    this.db = new DatabaseSync(join(profile, "relay.sqlite"));
+    this.db.exec(
+      "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA synchronous=FULL;",
+    );
+    const version = Number(this.rows("PRAGMA user_version")[0].user_version);
+    for (const file of readdirSync(migrations)
+      .filter((f) => /^\d+\.sql$/.test(f))
+      .sort()) {
+      const number = parseInt(file);
+      if (number > version)
+        this.transaction(() =>
+          this.db.exec(
+            readFileSync(join(migrations, file), "utf8") +
+              "\nPRAGMA user_version=" +
+              number,
+          ),
+        );
+    }
+    for (const { id } of this.rows(
+      "SELECT id FROM missions WHERE state='writing'",
+    ))
+      this.transition(
+        String(id),
+        "uncertain",
+        "Interrupted during write. Inspect before any further action.",
+      );
+  }
+  transaction<T>(fn: () => T) {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const out = fn();
+      this.db.exec("COMMIT");
+      return out;
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+  rows(sql: string, ...args: SQLInputValue[]) {
+    return this.db.prepare(sql).all(...args);
+  }
+  run(sql: string, ...args: SQLInputValue[]) {
+    return this.db.prepare(sql).run(...args);
+  }
+  sources(id: string) {
+    return this.rows(
+      "SELECT * FROM sources WHERE project=? ORDER BY pinned DESC,path",
+      id,
+    ).map((r) =>
+      source.parse({ ...r, pinned: !!r.pinned, locked: !!r.locked }),
+    );
+  }
+  exclusions(id: string) {
+    return this.rows("SELECT marker FROM excluded WHERE project=?", id).map(
+      (r) => String(r.marker),
+    );
+  }
+  async sync(project: Project, signal: AbortSignal, rebuild = false) {
+    const files = await scan(
+      project,
+      new Set(this.exclusions(project.id)),
+      signal,
+    );
+    signal.throwIfAborted();
+    const old = new Map(this.sources(project.id).map((s) => [s.path, s]));
+    this.transaction(() => {
+      for (const [path, s] of old)
+        if (!files.has(path)) {
+          this.run("DELETE FROM sources WHERE id=?", s.id);
+          this.cache.clear();
+        }
+      for (const [path, f] of files) {
+        const prev = old.get(path);
+        if (
+          !rebuild &&
+          prev?.revision === f.revision &&
+          prev.modified === f.modified
+        )
+          continue;
+        this.cache.clear();
+        const id = prev?.id ?? randomUUID();
+        this.run("DELETE FROM chunks WHERE source=?", id);
+        this.run(
+          `INSERT INTO sources(id,project,path,revision,modified,summary) VALUES(?,?,?,?,?,?)
+ ON CONFLICT(id) DO UPDATE SET modified=excluded.modified,revision=excluded.revision,summary=CASE WHEN sources.locked=1 THEN sources.summary ELSE excluded.summary END`,
+          id,
+          project.id,
+          path,
+          f.revision,
+          f.modified,
+          prev?.revision === f.revision
+            ? prev.summary
+            : f.body.trim().split("\n")[0].slice(0, 120),
+        );
+        for (const c of chunks(f.body))
+          this.run(
+            "INSERT INTO chunks VALUES(?,?,?,?,?,?)",
+            id,
+            path,
+            c.heading,
+            c.body,
+            c.first,
+            c.last,
+          );
+      }
+    });
+  }
+  retrieve(project: Project, goal: string, budget: number, only?: string) {
+    const key = hash(
+      JSON.stringify([project.id, "local", "extractor", goal, budget, only]),
+    );
+    const cached = this.cache.get(key);
+    if (cached)
+      return {
+        items: cached,
+        hits: cached.length,
+        used: cached.reduce((n, i) => n + estimate(i.body), 0),
+      };
+    const words = terms(goal);
+    const query = words.map((w) => '"' + w + '"*').join(" OR ");
+    const filter = only ? "s.id=?" : query ? "chunks MATCH ?" : "1";
+    const sql = `SELECT s.*,c.first,c.last,c.body,c.heading FROM chunks c JOIN sources s ON s.id=c.source
+ WHERE s.project=? AND ${filter} AND lower(s.path) NOT LIKE '%/archive/%' AND lower(s.path) NOT LIKE 'archive/%'
+ AND lower(s.summary) NOT LIKE 'status: stale%' AND lower(substr(trim(c.body),1,16)) NOT LIKE 'status: stale%' AND lower(s.path) NOT LIKE '%stale%'
+ ORDER BY s.pinned DESC,${query && !only ? "bm25(chunks,0,3,4,1)," : ""} s.modified DESC,s.path,c.first LIMIT 500`;
+    const rows = this.rows(
+      sql,
+      project.id,
+      ...(only || query ? [only || query] : []),
+    );
+    const items: Excerpt[] = [],
+      seen = new Set<string>();
+    let used = 0,
+      oversized = false;
+    for (const row of rows) {
+      const body = String(row.body),
+        code = hash(body);
+      if (seen.has(code)) continue;
+      const size = estimate(body);
+      if (size + used > budget) {
+        oversized = true;
+        continue;
+      }
+      used += size;
+      seen.add(code);
+      items.push(
+        excerpt.parse({
+          ...row,
+          pinned: !!row.pinned,
+          locked: !!row.locked,
+          why: [
+            row.pinned ? "Pinned" : "",
+            only
+              ? "Selected source"
+              : words.length
+                ? "Matched " +
+                  words
+                    .filter((w) =>
+                      (row.path + " " + row.heading + " " + body)
+                        .toLowerCase()
+                        .includes(w),
+                    )
+                    .join(", ")
+                : "Folder overview",
+            "L" + row.first + "–" + row.last,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        }),
+      );
+    }
+    if (!items.length && oversized)
+      throw Error(
+        "The matching excerpts exceed your budget. Increase the token limit.",
+      );
+    if (this.cache.size >= 32) this.cache.clear();
+    this.cache.set(key, items);
+    return { items, used, hits: 0 };
+  }
+  get(project: string, id: string) {
+    const row = this.rows(
+      "SELECT * FROM missions WHERE project=? AND id=?",
+      project,
+      id,
+    )[0];
+    if (!row) throw Error("Mission unavailable in this project.");
+    return mission.parse({
+      ...row,
+      payload: JSON.parse(String(row.payload)),
+      events: this.rows(
+        "SELECT * FROM events WHERE mission=? ORDER BY seq",
+        id,
+      ),
+    });
+  }
+  event(id: string, state: Mission["state"], kind: string) {
+    const time = Date.now();
+    this.run(
+      "UPDATE missions SET state=?,seq=seq+1,stamp=? WHERE id=?",
+      state,
+      time,
+      id,
+    );
+    this.run(
+      "INSERT INTO events SELECT ?,id,seq,?,? FROM missions WHERE id=?",
+      randomUUID(),
+      kind,
+      time,
+      id,
+    );
+  }
+  transition(id: string, state: Mission["state"], kind: string) {
+    this.transaction(() => this.event(id, state, kind));
+  }
+  create(project: string, id: string, p: Packet) {
+    this.transaction(() => {
+      this.run(
+        "INSERT INTO missions(id,project,payload) VALUES(?,?,?)",
+        id,
+        project,
+        JSON.stringify(p),
+      );
+      this.run(
+        "INSERT INTO actions VALUES(?,?,?,?)",
+        id,
+        p.digest,
+        p.expires,
+        "pending",
+      );
+      this.event(
+        id,
+        p.items.length ? "waiting" : "empty",
+        p.items.length
+          ? "Exact excerpts selected. Awaiting permission."
+          : "No matching notes.",
+      );
+    });
+  }
+  forget(project: string, sourceId?: string) {
+    this.transaction(() => {
+      if (sourceId) {
+        const note = this.sources(project).find((s) => s.id === sourceId);
+        if (!note || note.locked)
+          throw Error("Unlock the source before forgetting.");
+        this.run(
+          "INSERT OR IGNORE INTO excluded VALUES(?,?)",
+          project,
+          hash(project + note.path),
+        );
+        this.run("DELETE FROM sources WHERE id=?", sourceId);
+      } else {
+        this.run("UPDATE projects SET active=0 WHERE id=?", project);
+        this.run("DELETE FROM sources WHERE project=?", project);
+      }
+      for (const row of this.rows(
+        "SELECT id,payload FROM missions WHERE project=?",
+        project,
+      )) {
+        if (sourceId && !String(row.payload).includes(sourceId)) continue;
+        const id = String(row.id);
+        this.run("UPDATE missions SET payload=NULL WHERE id=?", id);
+        this.run("DELETE FROM actions WHERE mission=?", id);
+        this.run("DELETE FROM artifacts WHERE mission=?", id);
+        this.event(id, "forgotten", "Local content removed.");
+      }
+    });
+    this.cache.clear();
+    this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  }
+}

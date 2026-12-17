@@ -1,0 +1,2 @@
+Playback decisions from review
+On a backward seek, highlight the last line at or before the new time.

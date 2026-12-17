@@ -1,0 +1,143 @@
+import { z } from "zod";
+const id = z.uuid();
+const hash = z.string().regex(/^[a-f0-9]{64}$/);
+const budget = z.number().int().min(100).max(8000);
+export const source = z.object({
+  id,
+  path: z.string(),
+  revision: hash,
+  modified: z.number(),
+  summary: z.string(),
+  pinned: z.boolean(),
+  locked: z.boolean(),
+});
+export type Source = z.infer<typeof source>;
+export const excerpt = source.extend({
+  first: z.number(),
+  last: z.number(),
+  body: z.string(),
+  heading: z.string(),
+  why: z.string(),
+});
+export type Excerpt = z.infer<typeof excerpt>;
+export const packet = z.object({
+  goal: z.string(),
+  budget,
+  used: z.number(),
+  hits: z.number(),
+  items: z.array(excerpt),
+  target: z.string(),
+  digest: hash,
+  expires: z.number(),
+});
+export type Packet = z.infer<typeof packet>;
+export const state = z.enum([
+  "waiting",
+  "paused",
+  "denied",
+  "cancelled",
+  "writing",
+  "verified",
+  "uncertain",
+  "stale",
+  "empty",
+  "forgotten",
+  "failed",
+]);
+export const mission = z.object({
+  id,
+  project: id,
+  state,
+  stamp: z.number(),
+  seq: z.number(),
+  payload: packet.nullable(),
+  events: z.array(
+    z.object({ id, kind: z.string(), seq: z.number(), stamp: z.number() }),
+  ),
+});
+export type Mission = z.infer<typeof mission>;
+export const snapshot = z.object({
+  project: id.nullable(),
+  root: z.string(),
+  projects: z.array(z.object({ id, root: z.string() })),
+  sources: z.array(source),
+  excluded: z.array(hash),
+  history: z.array(
+    mission.omit({ events: true, payload: true }).extend({ goal: z.string() }),
+  ),
+  current: mission.nullable(),
+  opened: z.string().optional(),
+  matches: z.array(excerpt).optional(),
+  notice: z.string().optional(),
+  bytes: z.number(),
+});
+export type Snapshot = z.infer<typeof snapshot>;
+const project = { project: id };
+export const commands = {
+  snapshot: z.object({}),
+  select: z.object(project),
+  pick: z.object({}),
+  revoke: z.object(project),
+  rebuild: z.object(project),
+  search: z.object({ ...project, q: z.string().max(500) }),
+  inspect: z.object({ ...project, id }),
+  update: z.object({
+    ...project,
+    id,
+    revision: hash,
+    summary: z.string().max(240),
+    pinned: z.boolean(),
+    locked: z.boolean(),
+  }),
+  forget: z.object({ ...project, id }),
+  restore: z.object({ ...project, marker: hash }),
+  plan: z.object({
+    ...project,
+    goal: z.string().trim().min(1).max(3000),
+    budget,
+    source: id.optional(),
+  }),
+  history: z.object({ ...project, id }),
+  decide: z.object({
+    ...project,
+    id,
+    digest: hash,
+    seq: z.number().int(),
+    decision: z.enum([
+      "approve",
+      "deny",
+      "pause",
+      "resume",
+      "stop",
+      "reopen",
+      "reconcile",
+    ]),
+  }),
+  stop: z.object({}),
+};
+export type Operation = keyof typeof commands;
+export type Args<K extends Operation> = z.infer<(typeof commands)[K]>;
+export type Command = { [K in Operation]: { op: K; args: Args<K> } }[Operation];
+export function validate(op: string, args: unknown): Command {
+  if (!Object.hasOwn(commands, op)) throw Error("Unknown operation");
+  return {
+    op,
+    args: commands[op as Operation].strict().parse(args),
+  } as Command;
+}
+export const request = z.object({
+  id,
+  op: z.string(),
+  args: z.unknown(),
+  folder: z.string().optional(),
+});
+export const reply = z.discriminatedUnion("ok", [
+  z.object({ id, ok: z.literal(true), data: snapshot }),
+  z.object({ id, ok: z.literal(false), message: z.string() }),
+]);
+export type Bridge = { [K in Operation]: (args: Args<K>) => Promise<Snapshot> };
+declare global {
+  interface Window {
+    relay: Bridge;
+  }
+}
