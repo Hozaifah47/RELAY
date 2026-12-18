@@ -13,10 +13,14 @@ playwright-report/
 *.tsbuildinfo
 .cache/
 .profile/
+.local/
+.auth/
+playwright/.auth/
 *.AppImage
 *.pem
 *.key
+*.p12
+*.pfx
 relay-*.md
-core
-!src/core/
-core.*
+/core
+/core.[0-9]*

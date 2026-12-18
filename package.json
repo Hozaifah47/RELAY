@@ -6,20 +6,24 @@
   "main": "out/main/index.js",
   "description": "Local-first personal desktop assistant",
   "author": "Relay Development",
+  "packageManager": "npm@10.9.9",
   "engines": {
     "node": "24.x"
   },
   "scripts": {
-    "dev": "electron-vite dev",
-    "build": "electron-vite build",
-    "typecheck": "tsc --noEmit",
-    "lint": "eslint src tests",
-    "test": "PLAYWRIGHT_BROWSERS_PATH=.cache/browsers vitest run tests/unit",
-    "browser:install": "PLAYWRIGHT_BROWSERS_PATH=.cache/browsers playwright install chromium --only-shell",
-    "test:e2e": "npm run build && playwright test",
-    "dist:linux": "npm run build && electron-builder --linux AppImage --publish never",
-    "format": "prettier --write src tests *.ts *.mjs package.json tsconfig.json",
-    "test:og": "vitest run tests/unit/objectgraph"
+    "dev": ". ./scripts/node-path.sh && electron-vite dev",
+    "build": ". ./scripts/node-path.sh && electron-vite build",
+    "typecheck": ". ./scripts/node-path.sh && tsc --noEmit",
+    "lint": ". ./scripts/node-path.sh && eslint src tests scripts",
+    "check:runtime": ". ./scripts/node-path.sh && node scripts/check-runtime.mjs",
+    "verify:foundation": ". ./scripts/node-path.sh && npm run check:runtime && npm run typecheck && npm run lint && npm run format:check && vitest run tests/unit/foundation tests/unit/offline && npm run test:e2e",
+    "test": ". ./scripts/node-path.sh && PLAYWRIGHT_BROWSERS_PATH=.cache/browsers vitest run tests/unit",
+    "browser:install": ". ./scripts/node-path.sh && PLAYWRIGHT_BROWSERS_PATH=.cache/browsers playwright install chromium --only-shell",
+    "test:e2e": ". ./scripts/node-path.sh && npm run build && playwright test",
+    "dist:linux": ". ./scripts/node-path.sh && npm run build && electron-builder --linux AppImage --publish never",
+    "format": ". ./scripts/node-path.sh && prettier --write src tests scripts *.ts *.mjs package.json tsconfig.json",
+    "format:check": ". ./scripts/node-path.sh && prettier --check src tests scripts *.ts *.mjs package.json tsconfig.json",
+    "test:og": ". ./scripts/node-path.sh && vitest run tests/unit/objectgraph"
   },
   "build": {
     "appId": "org.relay.desktop",
