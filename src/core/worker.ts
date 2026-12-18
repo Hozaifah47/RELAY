@@ -6,9 +6,16 @@ import { skip } from "./files";
 import { Session } from "./session";
 import { join } from "node:path";
 import { TeamRunner } from "./team";
+import { toolCommands } from "../shared/tools";
+import { Research } from "./research";
+import { Broker } from "./policy";
+import { application, launch } from "./apps";
+import type { Snapshot } from "../shared/protocol";
 
 const port = process.parentPort;
 const core = new Relay(process.argv[2], process.argv[3]);
+const browser = new Research(),
+  broker = new Broker(core);
 const team = new TeamRunner(
   core,
   process.argv[2],
@@ -85,11 +92,68 @@ port.on("message", ({ data }) => {
         session.decide(cmd.args.id, cmd.args.digest, cmd.args.allow);
       if (cmd.op === "agentInterrupt") await session.interrupt(cmd.args.id);
       if (cmd.op === "agentResume") session.resume(cmd.args.id);
+      let tool: Snapshot["tool"];
+      if (cmd.op === "research") {
+        if (r.grant !== "once") throw Error("Explicit approval required.");
+        broker.remember("research", cmd.args, Date.now() + 10000);
+        try {
+          tool = {
+            report: await broker.execute(
+              "research",
+              cmd.args,
+              controller.signal,
+              () => browser.extract(cmd.args.url, controller.signal),
+            ),
+          };
+        } finally {
+          broker.revoke("research");
+        }
+      }
+      if (cmd.op === "denyForm")
+        tool = { message: browser.deny(cmd.args.revision) };
+      if (cmd.op === "compare") {
+        const { compare } = await import("./compare");
+        tool = { comparison: await compare(core, cmd.args, controller.signal) };
+      }
+      if (cmd.op === "launchCalculator" || cmd.op === "grantCalculator") {
+        const target = application();
+        if (cmd.op === "grantCalculator" && r.grant)
+          broker.remember(
+            "launch",
+            target,
+            Date.now() + (r.grant === "day" ? 86400000 : 10000),
+          );
+        try {
+          const pid = await launch(broker, target, controller.signal);
+          tool = {
+            message:
+              "Calculator process started · PID " +
+              pid +
+              ". Window unverified.",
+          };
+        } finally {
+          if (r.grant === "once") broker.revoke("launch");
+        }
+      }
+      if (cmd.op === "revokeCalculator") {
+        broker.revoke("launch");
+        tool = { message: "Saved app permission removed." };
+      }
       const result =
-        cmd.op.startsWith("agent") || cmd.op.startsWith("team")
+        cmd.op.startsWith("agent") ||
+        cmd.op.startsWith("team") ||
+        Object.hasOwn(toolCommands, cmd.op)
           ? core.view()
           : await core.handle(cmd, r.folder, controller.signal);
       result.agent = session.state;
+      result.tool = tool;
+      if (core.rows("SELECT 1 FROM grants WHERE tool='launch'").length) {
+        try {
+          result.calculatorAllowed = broker.permits("launch", application());
+        } catch {
+          broker.revoke("launch");
+        }
+      }
       result.team = team.state;
       result.runtime = process.argv[4];
       await observe();

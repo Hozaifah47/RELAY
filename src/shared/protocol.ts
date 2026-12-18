@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { result, toolCommands } from "./tools";
 import { team, profile } from "./team";
 import { sessionState } from "./agent";
 const id = z.uuid();
@@ -59,6 +60,8 @@ export const mission = z.object({
 });
 export type Mission = z.infer<typeof mission>;
 export const snapshot = z.object({
+  tool: result.optional(),
+  calculatorAllowed: z.boolean().optional(),
   team: team.optional(),
   agent: sessionState.optional(),
   runtime: z.string().optional(),
@@ -79,6 +82,7 @@ export const snapshot = z.object({
 export type Snapshot = z.infer<typeof snapshot>;
 const project = { project: id };
 export const commands = {
+  ...toolCommands,
   teamStart: z.object({ mode: team.shape.mode, limit: team.shape.limit }),
   teamStop: z.object({ id }),
   teamResume: z.object({ id, owner: profile.optional() }),
@@ -143,6 +147,7 @@ export function validate(op: string, args: unknown): Command {
   } as Command;
 }
 export const request = z.object({
+  grant: z.enum(["once", "day"]).optional(),
   id,
   op: z.string(),
   args: z.unknown(),

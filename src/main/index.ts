@@ -67,7 +67,18 @@ function launch() {
     ],
     {
       serviceName: "Relay Core",
-      env: { LANG: "C.UTF-8", PATH: "/usr/bin:/bin" },
+      env: {
+        LANG: "C.UTF-8",
+        PATH: "/usr/bin:/bin",
+        ...Object.fromEntries(
+          ["DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"]
+            .filter((k) => process.env[k])
+            .map((k) => [k, process.env[k]!]),
+        ),
+        PLAYWRIGHT_BROWSERS_PATH: app.isPackaged
+          ? join(homedir(), ".cache/ms-playwright")
+          : join(app.getAppPath(), ".cache/browsers"),
+      },
     },
   );
   child.on("message", (raw) => {
@@ -125,6 +136,28 @@ app.whenReady().then(async () => {
       )
         throw Error("Invalid caller.");
       const cmd = validate(op, args);
+      let grant: string | undefined;
+      if (cmd.op === "research" || cmd.op === "grantCalculator") {
+        const web = cmd.op === "research";
+        const { response } = await dialog.showMessageBox(window, {
+          type: "question",
+          message: web
+            ? "Read this local test page?"
+            : "Launch GNOME Calculator?",
+          detail: web
+            ? "One HTTP GET to " +
+              cmd.args.url +
+              " with no credentials. Only approve a trusted test server."
+            : "Run /usr/bin/gnome-calculator with no arguments. Future launches still require your click.",
+          buttons: web
+            ? ["Cancel", "Allow once"]
+            : ["Cancel", "Once", "Allow for 24 hours"],
+          cancelId: 0,
+          defaultId: 0,
+        });
+        if (!response) throw Error("Permission denied.");
+        grant = response === 1 ? "once" : "day";
+      }
       let folder: string | undefined;
       if (cmd.op === "pick") {
         const choice = await dialog.showOpenDialog(window, {
@@ -138,7 +171,7 @@ app.whenReady().then(async () => {
       const id = randomUUID();
       return new Promise<Snapshot>((resolve, reject) => {
         pending.set(id, { resolve, reject });
-        worker!.postMessage({ id, ...cmd, folder });
+        worker!.postMessage({ id, ...cmd, folder, grant });
       });
     });
   await window.loadURL(url);
