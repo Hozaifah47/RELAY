@@ -120,7 +120,6 @@ export class Relay extends Store {
     if (!p || cmd.op === "stop") return this.view();
     if (cmd.op === "revoke") {
       this.forget(p.id);
-      this.run("DELETE FROM settings WHERE key='project'");
       this.active = null;
       this.current = null;
       return this.view();

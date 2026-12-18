@@ -1,6 +1,5 @@
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import type { DatabaseSync, SQLInputValue } from "node:sqlite";
+import { openDatabase } from "./database";
 import { randomUUID } from "node:crypto";
 import {
   mission,
@@ -16,32 +15,26 @@ export class Store {
   db: DatabaseSync;
   cache = new Map<string, Excerpt[]>();
   constructor(profile: string, migrations: string) {
-    this.db = new DatabaseSync(join(profile, "relay.sqlite"));
-    this.db.exec(
-      "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA synchronous=FULL;",
-    );
-    const version = Number(this.rows("PRAGMA user_version")[0].user_version);
-    for (const file of readdirSync(migrations)
-      .filter((f) => /^\d+\.sql$/.test(f))
-      .sort()) {
-      const number = parseInt(file);
-      if (number > version)
-        this.transaction(() =>
-          this.db.exec(
-            readFileSync(join(migrations, file), "utf8") +
-              "\nPRAGMA user_version=" +
-              number,
-          ),
-        );
-    }
-    for (const { id } of this.rows(
-      "SELECT id FROM missions WHERE state='writing'",
-    ))
-      this.transition(
-        String(id),
-        "uncertain",
-        "Interrupted during write. Inspect before any further action.",
+    this.db = openDatabase(profile, migrations);
+    this.transaction(() => {
+      this.run(
+        "DELETE FROM settings WHERE key='project' AND NOT EXISTS (SELECT 1 FROM projects WHERE id=settings.value AND active=1)",
       );
+      for (const { id } of this.rows(
+        "SELECT id FROM missions WHERE state='writing'",
+      )) {
+        this.run(
+          "UPDATE actions SET outcome='uncertain' WHERE mission=? AND outcome='intent'",
+          id,
+        );
+        this.event(
+          String(id),
+          "uncertain",
+          "Interrupted during write. Inspect before any further action.",
+        );
+      }
+      this.run("UPDATE tool_runs SET state='uncertain' WHERE state='intent'");
+    });
   }
   transaction<T>(fn: () => T) {
     this.db.exec("BEGIN IMMEDIATE");
@@ -267,6 +260,10 @@ export class Store {
         );
         this.run("DELETE FROM sources WHERE id=?", sourceId);
       } else {
+        this.run(
+          "DELETE FROM settings WHERE key='project' AND value=?",
+          project,
+        );
         this.run("UPDATE projects SET active=0 WHERE id=?", project);
         this.run("DELETE FROM sources WHERE project=?", project);
       }
