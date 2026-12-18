@@ -146,16 +146,39 @@ export function validate(op: string, args: unknown): Command {
     args: commands[op as Operation].strict().parse(args),
   } as Command;
 }
-export const request = z.object({
-  grant: z.enum(["once", "day"]).optional(),
-  id,
-  op: z.string(),
-  args: z.unknown(),
-  folder: z.string().optional(),
+export const request = z
+  .strictObject({
+    grant: z.enum(["once", "day"]).optional(),
+    id,
+    op: z.enum(Object.keys(commands) as Operation[]),
+    args: z.unknown(),
+    folder: z.string().startsWith("/").max(4096).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      !commands[data.op].strict().safeParse(data.args).success ||
+      (data.folder !== undefined && data.op !== "pick") ||
+      (data.grant !== undefined &&
+        data.op !== "grantCalculator" &&
+        !(data.op === "research" && data.grant === "once")) ||
+      (["research", "grantCalculator"].includes(data.op) && !data.grant)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Invalid operation or approval envelope.",
+      });
+    }
+  });
+export const coreFailure = z.strictObject({
+  fatal: z.enum(["storage", "protocol"]),
 });
 export const reply = z.discriminatedUnion("ok", [
-  z.object({ id, ok: z.literal(true), data: snapshot }),
-  z.object({ id, ok: z.literal(false), message: z.string() }),
+  z.strictObject({ id, ok: z.literal(true), data: snapshot }),
+  z.strictObject({
+    id,
+    ok: z.literal(false),
+    message: z.string().min(1).max(512),
+  }),
 ]);
 export type Bridge = { [K in Operation]: (args: Args<K>) => Promise<Snapshot> };
 declare global {

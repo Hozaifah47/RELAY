@@ -1,55 +1,17 @@
-import {
-  test,
-  expect,
-  _electron as electron,
-  type ElectronApplication,
-} from "@playwright/test";
+import { test, expect, type ElectronApplication } from "@playwright/test";
 import { mkdtemp, cp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { resolve, join } from "node:path";
+import { join } from "node:path";
+import { launchDesktop } from "./harness";
 test("offline desktop, authority, verified digest and restart", async ({}, info) => {
   const home = await mkdtemp(join(tmpdir(), "relay-desktop-")),
     notes = join(home, "notes");
   await cp("sample", notes, { recursive: true });
   let app: ElectronApplication | undefined;
   async function start() {
-    const begin = Date.now();
-    app = await electron.launch({
-      executablePath: process.env.RELAY_BINARY,
-      args: [
-        ...(process.env.RELAY_BINARY ? [] : [resolve(".")]),
-        "--user-data-dir=" + join(home, "profile"),
-        "--disable-gpu",
-      ],
-      env: {
-        HOME: home,
-        DISPLAY: process.env.DISPLAY!,
-        XAUTHORITY:
-          process.env.XAUTHORITY || join(process.env.HOME!, ".Xauthority"),
-        PATH: "/usr/bin:/bin",
-        XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR!,
-      },
-      chromiumSandbox: process.env.RELAY_TEST_UNSANDBOXED !== "1",
-      timeout: 15000,
-    });
-    app
-      .process()
-      .stderr?.on("data", (d) => console.log(String(d).slice(0, 300)));
-    const page = await app.firstWindow();
-    page.on("pageerror", (err) => console.log(err.message));
-    await app.evaluate(({ dialog, BrowserWindow }, path) => {
-      dialog.showOpenDialog = async () => ({
-        canceled: false,
-        filePaths: [path],
-      });
-      BrowserWindow.getAllWindows()[0].setContentSize(1366, 768);
-    }, notes);
-    await expect(page.getByLabel("Mission goal")).toBeVisible({
-      timeout: 8000,
-    });
-    console.log("Ready ms", Date.now() - begin);
-    expect(await page.evaluate(() => typeof window.require)).toBe("undefined");
-    return page;
+    const running = await launchDesktop(home, notes);
+    app = running.app;
+    return running.page;
   }
   try {
     let page = await start();

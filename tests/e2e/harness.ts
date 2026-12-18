@@ -1,0 +1,46 @@
+import { _electron as electron, expect } from "@playwright/test";
+import { join, resolve } from "node:path";
+
+// Never pass provider credentials or a real app profile to desktop tests.
+export async function launchDesktop(home: string, notes: string) {
+  const begin = Date.now();
+  const app = await electron.launch({
+    executablePath: process.env.RELAY_BINARY,
+    args: [
+      ...(process.env.RELAY_BINARY ? [] : [resolve(".")]),
+      "--user-data-dir=" + join(home, "profile"),
+      "--disable-gpu",
+    ],
+    env: {
+      HOME: home,
+      DISPLAY: process.env.DISPLAY!,
+      XAUTHORITY:
+        process.env.XAUTHORITY || join(process.env.HOME!, ".Xauthority"),
+      PATH: "/usr/bin:/bin",
+      XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR!,
+    },
+    chromiumSandbox: process.env.RELAY_TEST_UNSANDBOXED !== "1",
+    timeout: 15000,
+  });
+  try {
+    const page = await app.firstWindow();
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+    await app.evaluate(({ dialog, BrowserWindow }, path) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [path],
+      });
+      BrowserWindow.getAllWindows()[0].setContentSize(1366, 768);
+    }, notes);
+    await expect(page.getByLabel("Mission goal")).toBeVisible({
+      timeout: 10000,
+    });
+    console.log("Ready ms", Date.now() - begin);
+    expect(await page.evaluate(() => typeof window.require)).toBe("undefined");
+    return { app, page, errors };
+  } catch (error) {
+    await app.close();
+    throw error;
+  }
+}

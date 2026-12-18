@@ -5,11 +5,10 @@ import {
   ipcMain,
   utilityProcess,
   session,
-  type UtilityProcess,
 } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { randomUUID } from "node:crypto";
+import { CoreSupervisor } from "./supervisor";
 import { realpathSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 function discover() {
@@ -35,14 +34,10 @@ function discover() {
   }
   return "";
 }
-import { commands, reply, validate, type Snapshot } from "../shared/protocol";
+import { commands, validate } from "../shared/protocol";
 
-let worker: UtilityProcess | undefined;
+const supervisor = new CoreSupervisor(launch);
 let window: BrowserWindow;
-const pending = new Map<
-  string,
-  { resolve: (s: Snapshot) => void; reject: (e: Error) => void }
->();
 const devURL = !app.isPackaged && process.env.ELECTRON_RENDERER_URL;
 const url = devURL
   ? new URL(devURL).href
@@ -55,7 +50,7 @@ app.on("second-instance", () => {
   window?.focus();
 });
 function launch() {
-  const child = utilityProcess.fork(
+  return utilityProcess.fork(
     join(__dirname, "worker.js"),
     [
       app.getPath("userData"),
@@ -81,27 +76,6 @@ function launch() {
       },
     },
   );
-  child.on("message", (raw) => {
-    const answer = reply.safeParse(raw);
-    if (!answer.success) {
-      child.kill();
-      return;
-    }
-    const data = answer.data,
-      listener = pending.get(data.id);
-    if (data.ok) listener?.resolve(data.data);
-    else listener?.reject(Error(data.message));
-    pending.delete(data.id);
-  });
-  child.on("exit", () => {
-    worker = undefined;
-    for (const job of pending.values())
-      job.reject(
-        Error("Core exited. Refresh to reconcile any interrupted action."),
-      );
-    pending.clear();
-  });
-  return child;
 }
 app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler(
@@ -136,7 +110,7 @@ app.whenReady().then(async () => {
       )
         throw Error("Invalid caller.");
       const cmd = validate(op, args);
-      let grant: string | undefined;
+      let grant: "once" | "day" | undefined;
       if (cmd.op === "research" || cmd.op === "grantCalculator") {
         const web = cmd.op === "research";
         const { response } = await dialog.showMessageBox(window, {
@@ -167,14 +141,9 @@ app.whenReady().then(async () => {
         });
         folder = choice.filePaths[0];
       }
-      worker ??= launch();
-      const id = randomUUID();
-      return new Promise<Snapshot>((resolve, reject) => {
-        pending.set(id, { resolve, reject });
-        worker!.postMessage({ id, ...cmd, folder, grant });
-      });
+      return supervisor.invoke({ ...cmd, folder, grant });
     });
   await window.loadURL(url);
 });
 app.on("window-all-closed", () => app.quit());
-app.on("before-quit", () => worker?.kill());
+app.on("before-quit", () => supervisor.shutdown());

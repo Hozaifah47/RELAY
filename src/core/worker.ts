@@ -13,160 +13,183 @@ import { application, launch } from "./apps";
 import type { Snapshot } from "../shared/protocol";
 
 const port = process.parentPort;
-const core = new Relay(process.argv[2], process.argv[3]);
-const browser = new Research(),
-  broker = new Broker(core);
-const team = new TeamRunner(
-  core,
-  process.argv[2],
-  join(process.argv[3], "..", "tests", "fixtures", "acp.cjs"),
-);
-const session = new Session(
-  core,
-  process.argv[2],
-  join(process.argv[3], "..", "tests", "fixtures", "codex.cjs"),
-);
-let chain = Promise.resolve(),
-  watcher: FSWatcher | undefined,
-  watched = "",
-  timer: NodeJS.Timeout | undefined;
-const jobs = new Set<AbortController>();
-async function observe() {
-  const root = core.active?.root ?? "";
-  if (root === watched) return;
-  await watcher?.close();
-  watched = root;
-  if (!root) return;
-  watcher = watch(root, {
-    ignoreInitial: true,
-    followSymlinks: false,
-    ignored: (path) => path !== root && skip.test(basename(path)),
-  });
-  watcher.on("error", () => {
-    watched = "";
-  });
-  watcher.on("all", () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      chain = chain
-        .then(async () => {
-          if (core.active?.root === root)
-            await core.sync(core.active, new AbortController().signal);
-        })
-        .catch(() => {
-          core.cache.clear();
-        });
-    }, 400);
+function start() {
+  const core = new Relay(process.argv[2], process.argv[3]);
+  const browser = new Research(),
+    broker = new Broker(core);
+  const team = new TeamRunner(
+    core,
+    process.argv[2],
+    join(process.argv[3], "..", "tests", "fixtures", "acp.cjs"),
+  );
+  const session = new Session(
+    core,
+    process.argv[2],
+    join(process.argv[3], "..", "tests", "fixtures", "codex.cjs"),
+  );
+  let chain = Promise.resolve(),
+    watcher: FSWatcher | undefined,
+    watched = "",
+    timer: NodeJS.Timeout | undefined;
+  const jobs = new Set<AbortController>();
+  async function observe() {
+    const root = core.active?.root ?? "";
+    if (root === watched) return;
+    await watcher?.close();
+    watched = root;
+    if (!root) return;
+    watcher = watch(root, {
+      ignoreInitial: true,
+      followSymlinks: false,
+      ignored: (path) => path !== root && skip.test(basename(path)),
+    });
+    watcher.on("error", () => {
+      watched = "";
+    });
+    watcher.on("all", () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        chain = chain
+          .then(async () => {
+            if (core.active?.root === root)
+              await core.sync(core.active, new AbortController().signal);
+          })
+          .catch(() => {
+            core.cache.clear();
+          });
+      }, 400);
+    });
+  }
+  port.on("message", ({ data }) => {
+    const checked = request.safeParse(data);
+    if (!checked.success) {
+      port.postMessage({ fatal: "protocol" });
+      return;
+    }
+    const r = checked.data,
+      controller = new AbortController();
+    if (r.op === "stop" || r.op === "revoke")
+      for (const job of jobs) job.abort();
+    jobs.add(controller);
+    chain = chain
+      .then(async () => {
+        try {
+          controller.signal.throwIfAborted();
+          const cmd = validate(r.op, r.args);
+          const teamBusy =
+            team.state && ["running", "stopping"].includes(team.state.status);
+          const agentBusy =
+            session.state &&
+            ["starting", "running", "waiting", "interrupting"].includes(
+              session.state.status,
+            );
+          if (
+            (teamBusy && cmd.op === "agentStart") ||
+            (teamBusy && cmd.op === "agentResume") ||
+            (agentBusy && ["teamStart", "teamResume"].includes(cmd.op))
+          )
+            throw Error("Stop active sessions before switching exercises.");
+          if (cmd.op === "teamStart")
+            void team.start(cmd.args.mode, cmd.args.limit);
+          if (cmd.op === "teamStop" && team.state?.id === cmd.args.id)
+            team.stop();
+          if (cmd.op === "teamResume")
+            void team.resume(cmd.args.id, cmd.args.owner);
+          if (cmd.op === "agentStart")
+            session.start(cmd.args.original, cmd.args.goal);
+          if (cmd.op === "agentDecide")
+            session.decide(cmd.args.id, cmd.args.digest, cmd.args.allow);
+          if (cmd.op === "agentInterrupt") await session.interrupt(cmd.args.id);
+          if (cmd.op === "agentResume") session.resume(cmd.args.id);
+          let tool: Snapshot["tool"];
+          if (cmd.op === "research") {
+            if (r.grant !== "once") throw Error("Explicit approval required.");
+            broker.remember("research", cmd.args, Date.now() + 10000);
+            try {
+              tool = {
+                report: await broker.execute(
+                  "research",
+                  cmd.args,
+                  controller.signal,
+                  () => browser.extract(cmd.args.url, controller.signal),
+                ),
+              };
+            } finally {
+              broker.revoke("research");
+            }
+          }
+          if (cmd.op === "denyForm")
+            tool = { message: browser.deny(cmd.args.revision) };
+          if (cmd.op === "compare") {
+            const { compare } = await import("./compare");
+            tool = {
+              comparison: await compare(core, cmd.args, controller.signal),
+            };
+          }
+          if (cmd.op === "launchCalculator" || cmd.op === "grantCalculator") {
+            const target = application();
+            if (cmd.op === "grantCalculator" && r.grant)
+              broker.remember(
+                "launch",
+                target,
+                Date.now() + (r.grant === "day" ? 86400000 : 10000),
+              );
+            try {
+              const pid = await launch(broker, target, controller.signal);
+              tool = {
+                message:
+                  "Calculator process started · PID " +
+                  pid +
+                  ". Window unverified.",
+              };
+            } finally {
+              if (r.grant === "once") broker.revoke("launch");
+            }
+          }
+          if (cmd.op === "revokeCalculator") {
+            broker.revoke("launch");
+            tool = { message: "Saved app permission removed." };
+          }
+          const result =
+            cmd.op.startsWith("agent") ||
+            cmd.op.startsWith("team") ||
+            Object.hasOwn(toolCommands, cmd.op)
+              ? core.view()
+              : await core.handle(cmd, r.folder, controller.signal);
+          result.agent = session.state;
+          result.tool = tool;
+          if (core.rows("SELECT 1 FROM grants WHERE tool='launch'").length) {
+            try {
+              result.calculatorAllowed = broker.permits(
+                "launch",
+                application(),
+              );
+            } catch {
+              broker.revoke("launch");
+            }
+          }
+          result.team = team.state;
+          result.runtime = process.argv[4];
+          await observe();
+          port.postMessage(reply.parse({ id: r.id, ok: true, data: result }));
+        } catch (e) {
+          const message = controller.signal.aborted
+            ? "Stopped."
+            : e instanceof Error && !("code" in e) && e.name === "Error"
+              ? e.message
+              : "Operation failed. Check file access and refresh.";
+          port.postMessage(reply.parse({ id: r.id, ok: false, message }));
+        } finally {
+          jobs.delete(controller);
+        }
+      })
+      .catch(() => {
+        port.postMessage({ fatal: "protocol" });
+      });
   });
 }
-port.on("message", ({ data }) => {
-  const r = request.parse(data),
-    controller = new AbortController();
-  if (r.op === "stop" || r.op === "revoke") for (const job of jobs) job.abort();
-  jobs.add(controller);
-  chain = chain.then(async () => {
-    try {
-      controller.signal.throwIfAborted();
-      const cmd = validate(r.op, r.args);
-      const teamBusy =
-        team.state && ["running", "stopping"].includes(team.state.status);
-      const agentBusy =
-        session.state &&
-        ["starting", "running", "waiting", "interrupting"].includes(
-          session.state.status,
-        );
-      if (
-        (teamBusy && cmd.op === "agentStart") ||
-        (teamBusy && cmd.op === "agentResume") ||
-        (agentBusy && ["teamStart", "teamResume"].includes(cmd.op))
-      )
-        throw Error("Stop active sessions before switching exercises.");
-      if (cmd.op === "teamStart")
-        void team.start(cmd.args.mode, cmd.args.limit);
-      if (cmd.op === "teamStop" && team.state?.id === cmd.args.id) team.stop();
-      if (cmd.op === "teamResume")
-        void team.resume(cmd.args.id, cmd.args.owner);
-      if (cmd.op === "agentStart")
-        session.start(cmd.args.original, cmd.args.goal);
-      if (cmd.op === "agentDecide")
-        session.decide(cmd.args.id, cmd.args.digest, cmd.args.allow);
-      if (cmd.op === "agentInterrupt") await session.interrupt(cmd.args.id);
-      if (cmd.op === "agentResume") session.resume(cmd.args.id);
-      let tool: Snapshot["tool"];
-      if (cmd.op === "research") {
-        if (r.grant !== "once") throw Error("Explicit approval required.");
-        broker.remember("research", cmd.args, Date.now() + 10000);
-        try {
-          tool = {
-            report: await broker.execute(
-              "research",
-              cmd.args,
-              controller.signal,
-              () => browser.extract(cmd.args.url, controller.signal),
-            ),
-          };
-        } finally {
-          broker.revoke("research");
-        }
-      }
-      if (cmd.op === "denyForm")
-        tool = { message: browser.deny(cmd.args.revision) };
-      if (cmd.op === "compare") {
-        const { compare } = await import("./compare");
-        tool = { comparison: await compare(core, cmd.args, controller.signal) };
-      }
-      if (cmd.op === "launchCalculator" || cmd.op === "grantCalculator") {
-        const target = application();
-        if (cmd.op === "grantCalculator" && r.grant)
-          broker.remember(
-            "launch",
-            target,
-            Date.now() + (r.grant === "day" ? 86400000 : 10000),
-          );
-        try {
-          const pid = await launch(broker, target, controller.signal);
-          tool = {
-            message:
-              "Calculator process started · PID " +
-              pid +
-              ". Window unverified.",
-          };
-        } finally {
-          if (r.grant === "once") broker.revoke("launch");
-        }
-      }
-      if (cmd.op === "revokeCalculator") {
-        broker.revoke("launch");
-        tool = { message: "Saved app permission removed." };
-      }
-      const result =
-        cmd.op.startsWith("agent") ||
-        cmd.op.startsWith("team") ||
-        Object.hasOwn(toolCommands, cmd.op)
-          ? core.view()
-          : await core.handle(cmd, r.folder, controller.signal);
-      result.agent = session.state;
-      result.tool = tool;
-      if (core.rows("SELECT 1 FROM grants WHERE tool='launch'").length) {
-        try {
-          result.calculatorAllowed = broker.permits("launch", application());
-        } catch {
-          broker.revoke("launch");
-        }
-      }
-      result.team = team.state;
-      result.runtime = process.argv[4];
-      await observe();
-      port.postMessage(reply.parse({ id: r.id, ok: true, data: result }));
-    } catch (e) {
-      const message = controller.signal.aborted
-        ? "Stopped."
-        : e instanceof Error && !("code" in e) && e.name === "Error"
-          ? e.message
-          : "Operation failed. Check file access and refresh.";
-      port.postMessage({ id: r.id, ok: false, message });
-    } finally {
-      jobs.delete(controller);
-    }
-  });
-});
+try {
+  start();
+} catch {
+  port.postMessage({ fatal: "storage" });
+}
