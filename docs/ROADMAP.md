@@ -1,0 +1,137 @@
+# Relay roadmap
+
+Relay is a local-first assistant for one Ubuntu user. This roadmap follows the ten-phase order requested on 18 December 2026. The [master brief](../Relay-Codex-Prompt.md) still governs engineering, permissions and verification. The [ObjectGraph brief](../Relay-Codex-Kit/relay-briefs/Relay-ObjectGraph.md) specifies memory semantics. The [UI brief](../Relay-Codex-Kit/relay-briefs/Relay-UI.md) and [reference image](../Relay-Codex-Kit/relay-briefs/Relay-Atlas.png) supersede the original visual direction.
+
+## Audit and working agreement
+
+The audit includes the work on `feature/objectgraph` at `302ddbd`, including `feature/governed-tools` at `7f897bc`. At the start of the audit, `main` was at `f593b92`. A checked item describes existing behavior with evidence. A fixture verifies a local protocol or scenario only. It provides no evidence of an authenticated provider connection. The older M1–M5 milestones are retained in project history.
+
+| Phase | At audit | Reason |
+| --- | --- | --- |
+| 1. Foundation | Partial | Desktop, build, SQLite and IPC exist. Migration safety, process failure handling and reproducible clean setup need verification. |
+| 2. Core interface | Partial | The existing composer, history and review screens work. The terminal layout is pending. |
+| 3. Memory engine and ObjectGraph | Partial | Plain notes work. The parser and resolver pass fixture tests. The SQLite and delivery paths for .og are pending. |
+| 4. Codex integration and permission system | Partial | A local App Server fixture exercises approvals and recovery. Live isolation and general grants are pending. |
+| 5. Multi-agent orchestration | Partial | The ACP exercise supports two sessions, repair, conflict checks and handoff. General mission orchestration remains. |
+| 6. Model gateway and free-tier provider integration | Pending | No model gateway, provider catalog or enforced free-tier route exists. |
+| 7. Interactive Memory Atlas | Pending | No receipt-backed tree or synchronized Atlas inspector exists. The React Flow team view serves a different purpose. |
+| 8. Personal assistant and external tools | Partial | Offline digests, a local research reader, application grants and MCP comparison exist. Tool controls and broader personal workflows remain. |
+| 9. Autonomous workflows | Pending | Scheduling, routines and a persistent inbox remain. |
+| 10. Optimization, testing and distribution | Partial | Local tests and an early Linux package smoke run exist. Full release validation and performance targets remain. |
+
+Implement one phase at a time. Run its exit checks and existing regressions. Document evidence and remaining limits in [STATUS](STATUS.md), commit tested changes on a focused branch and push without rewriting history. Use a pull request where available and honor branch protection. Stop at the phase boundary and wait for the user's instruction. Never buy access, publish, use live accounts or make external changes as part of an unattended test. Git synchronization is authorized.
+
+## 1. Foundation
+
+- [x] Maintain one strict TypeScript project with separate Electron main, preload, utility and React renderer builds. Keep core logic testable without Electron.
+- [x] Keep a lockfile, Node version pin, ESLint, Prettier, Vitest, Playwright, sample notes and Linux build scripts. Ignore credentials, local profiles, databases, caches and distributions.
+- [x] Store project state under OS app data with temporary test profiles. Keep one utility in charge of SQLite, file access and mission state.
+- [x] Persist transitions and ordered events in one transaction. Record write intent before effect, verify artifact hashes, and require reconciliation after interruption.
+- [ ] Verify a clean locked install with the documented Node and npm versions. Separate the offline check from optional browser installation.
+- [ ] Verify foreign keys, WAL, FTS5 and schema upgrade behavior in Node and Electron. Reject unsupported versions and incomplete migration histories, roll back failed upgrades and preserve prior state.
+- [ ] Restrict renderer resources, navigation, permissions, new windows, IPC senders, argument shapes and results. Recheck trust after native dialogs.
+- [ ] Bound outstanding utility work. Handle invalid replies, stalled requests, crashes and shutdown without replaying effects or leaving outstanding promises.
+- [ ] Exercise an offline launch, an actual core restart and a full app restart. Confirm no secrets or profile records are committed.
+
+**Exit check** — A fresh install builds and passes static checks. An isolated desktop profile can index, preview, deny, stop, save, reopen and recover a digest. Failure tests cover migration rollback, IPC rejection and worker replacement. Record the host sandbox status explicitly.
+
+## 2. Core interface
+
+- [x] Preserve working mission history, folder attachment, approval, pause, stop, agent prompts, team graph, handoff, activity, memory and settings actions.
+- [ ] Replace the rail and chat composer with the reference's 48 px masthead, compact workspace, resizable dock, shortcut strip and real `relay >` entry. Keep Stop available at all sizes.
+- [ ] Build the pixel firefly and RELAY wordmark. Bundle Source Serif 4 and JetBrains Mono with licenses. Use matte charcoal, cream, sand, fired clay and warm gold. Reserve glow for verified Atlas paths.
+- [ ] Link Missions, Agents, Memory and Tools. Show actual process state, task, elapsed time, measured usage, pending reviews, diffs and events. Use an em dash for unknown values.
+- [ ] Route ordinary goals, @mentions, attachments and slash commands through typed intents. Never interpret prompt text as shell input.
+- [ ] Support Ctrl+K, F1–F5, arrows, Enter, Escape, visible focus, keyboard equivalents, high contrast and reduced motion. Persist layout and filters per project. Use a drawer and tabbed dock below 1000 px.
+- [ ] Retain the authorized text list until graph delivery evidence is available. Show an honest empty state for missing providers, tasks and context.
+
+**Exit check** — Run the current offline and agent flows from the redesigned shell. Check keyboard navigation, long logs and resizing at 1366 × 768, 1024 × 700 and narrow widths. Capture screenshots and fix clipping.
+
+## 3. Memory engine and ObjectGraph
+
+- [x] Index scoped Markdown and text with Chokidar, ignore rules, FTS5, hashes, line ranges and source revalidation. Preserve local edits, pinning, locking, exclusion markers, preview and approved exports.
+- [x] Parse explicit and implicit nodes, preambles, typed blocks, attributes, headings, escapes, fences, terminators, reverse links, disjoint scopes and stale index rows. Preserve input text. Run `npm run test:og`.
+- [x] Compute multi-source breadth-first closure and stable depth-first postorder. Respect depth, active requires links and visibility. Preserve warnings and policies and handle cycles and missing IDs.
+- [ ] Pin [ObjectGraph revision 2](https://arxiv.org/html/2604.27820v2) in a compatibility matrix. Document supported grammar, limits, disabled extensions and local diagnostics.
+- [ ] Extend the existing migrations for scoped document handles, variants, ordered blocks, normalized edges and revision-bound receipts. Prevent raw mixed-scope files from entering legacy search, comparison, preview or export.
+- [ ] Bind project, document, runtime, role, task and destination in Relay. Expose validated `search_index` and `resolve_context` operations. Filter before ranking, counting, caching or returning links. Recheck permissions and source revisions at dispatch and on source navigation.
+- [ ] Build a packet per recipient with the adjustable 2,000-token default, index and tool overhead, output reserve, budget conflicts and safe reuse. Compare adequate whole and selective views. Do not silently remove required evidence.
+- [ ] Distinguish retrieval, preview, dispatch, sent but unconfirmed, and confirmed delivery. Record scoped IDs, role, agent, mission, turn, reason, revision, measurement and acknowledgment without private text in permanent logs.
+- [ ] Invalidate dependent caches, summaries, receipts and projections after edits, role changes, revocation and forgetting. Prevent reimport after rebuild and restart. Add preference consent, typed relationships and provenance.
+
+**Exit check** — Resolve the [playback fixture](../Relay-Codex-Kit/relay-briefs/playback.og) offline as a worker. Require timing-contract, audio-clock and seek-behavior exactly once in that order. Verify the backward-seek warning, reviewer isolation, stale revision and cache rejection, zero command execution, no source mutation and durable forgetting. Benchmark large and tiny documents with token estimates, offline tokenizer counts, index cost, latency, evidence recall and cache hits.
+
+## 4. Codex integration and permission system
+
+- [x] Exercise initialization, sessions, streamed messages, usage, fragmented replies, duplicate requests, interruption and recovery against a local Codex App Server fixture.
+- [x] Deny unsupported provider tools and bind a local one-time file approval to a reviewed revision. Verify denied effects are absent.
+- [ ] Complete provider discovery, model selection, sign-in status and last-test information using supported protocols. Treat live verification as pending without authorization.
+- [ ] Keep original, improved, per-agent, context and changes views. Support brief revisions, targeted regeneration, locked constraints, approval and correction invalidation.
+- [ ] Centralize Observe, Supervised and Autopilot policy. Enforce allow, ask and deny for tools, projects, workers, delegates, paths, domains, commands, destinations and actions. Make explicit denial final.
+- [ ] Support one-use, task, expiring and saved grants. Require fresh review for sensitive actions. Recheck revocation immediately before dispatch, stop descendants and reconcile uncertain effects.
+- [ ] Enforce isolation before allowing provider-native tools. Use OS-backed secret storage or a session-only fallback. Redact logs, previews and exports.
+
+**Exit check** — Edit a scoped prompt, reject one action, grant another, mutate parameters, revoke mid-run and test a delegated request. Interrupt and restore without replay. Verify disk effects and absence of private markers. Separate fixture and authorized live results.
+
+## 5. Multi-agent orchestration
+
+- [x] Exercise ACP protocol sessions for OpenCode and Antigravity profiles, one or two active workers, dependency checks, separate directories and a review/repair loop.
+- [x] Preserve the OrpheTune timing contract, failing-then-passing backward-seek test, layout hash, conflict preservation and checkpoint recovery tests.
+- [ ] Generalize the fixture scheduler to validated mission graphs, task leases, explicit states, cancellation, retries, two default repair rounds, time, call and token limits and checkpoint handoff.
+- [ ] Offer Auto, Solo, Pair, Parallel and Council. Select the smallest permitted route, constrain total active agents including the lead, reject recursive spawning and prevent message loops.
+- [ ] Support directed messages, questions, blockers, mentions, review requests and artifact links with unique IDs and delivery state. Preserve unaffected work after corrections.
+- [ ] Add general snapshot, copy or Git worktree isolation, selective integration diffs, combined tests, revision checks, authorized apply and protected rollback. Worktrees alone cannot enforce permissions.
+- [ ] Negotiate each live ACP runtime separately. Confirm new data destinations and restrict replacement workers to equal or narrower access.
+
+**Exit check** — Reproduce the OrpheTune scenario end to end with two sessions on one runtime and mixed profiles. Verify conflict safety, reassignment, message routing, limits, evidence after restart and actual coverage per connector.
+
+## 6. Model gateway and free-tier provider integration
+
+- [ ] Define a provider-neutral model-only interface separate from agent sessions. Normalize models, capabilities, usage, errors and cancellation.
+- [ ] Discover eligible free-tier providers through official APIs and document model availability, limits, account prerequisites and data handling. Never assume free quota or included credits.
+- [ ] Require explicit destination and credential authorization. Enforce local-only and no-spend preferences. Block paid fallback and unsupported hard cost caps.
+- [ ] Support streaming, timeout, quota exhaustion, retries for safe reads, manual provider override and reassignment with a fresh scoped packet.
+- [ ] Expose submitted token estimates, provider-reported counts and unavailable figures separately. Route through the same permission broker and receipt contracts.
+
+**Exit check** — Exercise missing credentials, zero quota, rate limiting, cancellation, provider switch and prohibited fallback with deterministic transports. Run live checks only with authorization and record exact limits.
+
+## 7. Interactive Memory Atlas
+
+- [ ] Build the reference's responsive 72/28 canvas and inspector split, project breadcrumb, search, zoom, fit, synchronized terminal tree, token meter and low-memory List mode.
+- [ ] Use stable IDs for deterministic Canvas 2D geometry, tapered ivory fibers and accessible DOM labels. Handle collision, clustering, duplicate names and non-tree links. Keep React Flow for team tasks.
+- [ ] Draw only authorized nodes. Distinguish a focus ring, dashed preview, unconfirmed dispatch and coral glow for confirmed receipt IDs. Connecting paths cannot imply ancestor delivery.
+- [ ] Select a process or turn to show its actual context and reasons, direct versus required status, source lines and freshness. Recheck access before opening source. Clear revoked or obsolete context in both views.
+- [ ] Cache layout, redraw changed layers only, stop hidden work and honor reduced motion. Retain project view preferences.
+
+**Exit check** — In Playwright switch agents, roles and turns, inspect and revoke access, test empty and stale views, and prove no unconfirmed node glows. Benchmark 1,000 nodes, resize and long logs. Compare both specified desktop captures to the reference.
+
+## 8. Personal assistant and external tools
+
+- [x] Complete the deterministic no-network digest path independently of Git, credentials or an AI runtime.
+- [x] Test a static local report, request counts after form denial, a previously approved test executable and in-process MCP comparison.
+- [ ] Connect the governed tools to the terminal. Support selected files, documents, screenshots, links, local apps and reviewed scripts with typed effects and verification.
+- [ ] Expand isolated browsing to approved origins, citation snapshots, redirects, new tabs, downloads, upload and private-network checks. Pause automation and recording during user takeover.
+- [ ] Add reviewed MCP registrations using the same permission checks. Preserve source provenance and verification outcomes in the final deliverable.
+- [ ] After core daily-use checks, stage optional calendars, draft email, storage, local inference, voice and selected-window interaction behind explicit grants. Document capabilities, tests and limits individually.
+
+**Exit check** — Produce a cited report from a disposable site, reject a prepared submission and verify zero requests to the target. Launch a reviewed application without a model call. Verify denied scripts and tools have no effect.
+
+## 9. Autonomous workflows
+
+- [ ] Add a SQLite schedule queue with time zones, next run, last result, pause, missed-run behavior and idempotent occurrence keys.
+- [ ] Support reminders, OS notifications, routines, reusable workflows, saved teams and a persisted review inbox. State when Relay must be running.
+- [ ] Enforce limits, cancellation and consent at execution time. Queue sensitive actions for review even if a routine was previously approved.
+- [ ] Recover after crashes between intent and acknowledgment. Reconcile uncertain external actions before retrying. Preserve evidence and completion history.
+
+**Exit check** — Restart across missed and repeated occurrences, test daylight-saving transitions and duplicate prevention, then revoke permissions and verify the next run is blocked.
+
+## 10. Optimization, testing and distribution
+
+- [x] Maintain Vitest and Electron regression suites, temporary profiles and an initial Linux AppImage build path. Retain early fixture measurements as historical evidence.
+- [ ] Measure cold and warm startup, idle and two-worker peak memory, disk use, indexing, packet delivery, long feeds and Atlas frame time on documented hardware. Distinguish live and fixture results.
+- [ ] Profile rendering and indexing, bound caches, batch stream updates, shut down idle workers and offer safe cleanup and single-worker operation.
+- [ ] Run accessibility, high contrast, reduced motion, keyboard, resize, failure recovery, authority, no-network and missing-runtime regressions. Preserve screenshots and measured benchmarks.
+- [ ] Build the final Linux AppImage with original icons and licenses, verify clean-profile launch and repeat SQLite, FTS5, permissions, digest and restart checks inside the packaged runtime.
+- [ ] Update setup, architecture, adapters, permission limitations, compatibility, performance evidence and release notes. Use a semantic release tag only for a verified stable release.
+
+**Exit check** — A clean checkout reproduces the build and acceptance suite. The packaged application runs offline without a control port or credentials. Report the exact branch, commit, synchronization state, tool versions, remaining limitations and tested artifact identity.
