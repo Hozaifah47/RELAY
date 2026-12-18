@@ -5,9 +5,17 @@ import {
   ipcMain,
   utilityProcess,
   session,
+  protocol,
 } from "electron";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import {
+  allowedRequest,
+  rendererFlags,
+  rendererURL,
+  serveRenderer,
+  startURL,
+} from "./renderer-policy";
+import { commands, validate } from "../shared/protocol";
 import { CoreSupervisor } from "./supervisor";
 import { realpathSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -34,17 +42,12 @@ function discover() {
   }
   return "";
 }
-import { commands, validate } from "../shared/protocol";
-
 const supervisor = new CoreSupervisor(launch);
 let window: BrowserWindow;
-const devURL = !app.isPackaged && process.env.ELECTRON_RENDERER_URL;
-const url = devURL
-  ? new URL(devURL).href
-  : pathToFileURL(join(__dirname, "../renderer/index.html")).href;
-if (devURL && !/^http:\/\/(127\.0\.0\.1|localhost):\d+\/$/.test(url))
-  throw Error("Expected a local development server.");
-if (!app.requestSingleInstanceLock()) app.quit();
+const url = rendererURL(app.isPackaged, process.env.ELECTRON_RENDERER_URL);
+protocol.registerSchemesAsPrivileged([
+  { scheme: "relay", privileges: { standard: true, secure: true } },
+]);
 app.on("second-instance", () => {
   window?.restore();
   window?.focus();
@@ -77,12 +80,19 @@ function launch() {
     },
   );
 }
-app.whenReady().then(async () => {
-  session.defaultSession.setPermissionRequestHandler(
-    (_wc, _permission, callback) => callback(false),
+async function openWindow() {
+  const ui = session.fromPartition("relay-ui", { cache: false });
+  if (url === startURL)
+    ui.protocol.handle("relay", serveRenderer(join(__dirname, "../renderer")));
+  ui.webRequest.onBeforeRequest((details, callback) =>
+    callback({ cancel: !allowedRequest(url, details.url) }),
   );
-  session.defaultSession.setPermissionCheckHandler(() => false);
-  session.defaultSession.on("will-download", (e) => e.preventDefault());
+  ui.setPermissionRequestHandler((_wc, _permission, callback) =>
+    callback(false),
+  );
+  ui.setPermissionCheckHandler(() => false);
+  ui.setDisplayMediaRequestHandler((_request, callback) => callback(null));
+  ui.on("will-download", (e) => e.preventDefault());
   window = new BrowserWindow({
     width: 1366,
     height: 768,
@@ -92,23 +102,38 @@ app.whenReady().then(async () => {
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, "../preload/index.js"),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      webviewTag: false,
+      ...rendererFlags,
+      session: ui,
     },
   });
   window.removeMenu();
+  const contents = window.webContents;
+  let navigation = 0;
+  contents.on("did-start-navigation", () => {
+    navigation++;
+  });
+  contents.on("will-attach-webview", (e) => e.preventDefault());
+  contents.on("will-frame-navigate", (e) => e.preventDefault());
+  contents.on("will-redirect", (e) => e.preventDefault());
+  contents.on("render-process-gone", () => supervisor.reset());
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event) => event.preventDefault());
   for (const op of Object.keys(commands))
     ipcMain.handle("relay:" + op, async (event, args) => {
-      if (
-        event.sender !== window.webContents ||
-        event.senderFrame !== window.webContents.mainFrame ||
-        event.senderFrame.url !== url
-      )
-        throw Error("Invalid caller.");
+      const generation = navigation,
+        frame = event.senderFrame;
+      function checkCaller() {
+        if (
+          contents.isDestroyed() ||
+          event.sender !== contents ||
+          !frame ||
+          frame !== contents.mainFrame ||
+          frame.url !== url ||
+          generation !== navigation
+        )
+          throw Error("Invalid caller.");
+      }
+      checkCaller();
       const cmd = validate(op, args);
       let grant: "once" | "day" | undefined;
       if (cmd.op === "research" || cmd.op === "grantCalculator") {
@@ -139,11 +164,24 @@ app.whenReady().then(async () => {
           buttonLabel: "Allow local indexing",
           properties: ["openDirectory"],
         });
-        folder = choice.filePaths[0];
+        if (!choice.canceled) folder = choice.filePaths[0];
       }
+      checkCaller();
       return supervisor.invoke({ ...cmd, folder, grant });
     });
   await window.loadURL(url);
-});
+}
+if (!app.requestSingleInstanceLock()) app.quit();
+else
+  app
+    .whenReady()
+    .then(openWindow)
+    .catch(() => {
+      dialog.showErrorBox(
+        "Relay could not start",
+        "Check the local installation and profile permissions.",
+      );
+      app.quit();
+    });
 app.on("window-all-closed", () => app.quit());
 app.on("before-quit", () => supervisor.shutdown());

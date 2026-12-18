@@ -3,6 +3,117 @@ import { mkdtemp, cp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launchDesktop } from "./harness";
+import { commands } from "../../src/shared/protocol";
+
+test("the renderer stays local and exposes only validated named operations", async () => {
+  const home = await mkdtemp(join(tmpdir(), "relay-window-"));
+  const { app, page, errors } = await launchDesktop(home, home);
+  try {
+    expect(page.url()).toBe("relay://app/index.html");
+    const result = await page.evaluate(async () => {
+      const bridge = window.relay;
+      let rejected = false;
+      try {
+        await Reflect.apply(bridge.snapshot, undefined, [{ folder: "/tmp" }]);
+      } catch {
+        rejected = true;
+      }
+      const globals = Object.keys(window).filter((k) =>
+        ["require", "ipcRenderer", "process", "Buffer", "module"].includes(k),
+      );
+      const blocked = await Promise.all(
+        [
+          "https://example.invalid/",
+          "file:///etc/hostname",
+          "relay://app/index.html",
+        ].map((path) =>
+          fetch(path).then(
+            () => false,
+            () => true,
+          ),
+        ),
+      );
+      const popup = window.open("relay://app/index.html");
+      return {
+        globals,
+        methods: Object.keys(bridge).sort(),
+        blocked,
+        popup: popup === null,
+        rejected,
+        permission: await Notification.requestPermission(),
+      };
+    });
+    expect(result).toEqual({
+      globals: [],
+      methods: Object.keys(commands).sort(),
+      blocked: [true, true, true],
+      popup: true,
+      rejected: true,
+      permission: "denied",
+    });
+    const cancelled = await app.evaluate(({ BrowserWindow }) => {
+      const contents = BrowserWindow.getAllWindows()[0].webContents;
+      return new Promise<boolean>((resolve, reject) => {
+        contents.once("will-frame-navigate", (event) =>
+          resolve(event.defaultPrevented),
+        );
+        void contents
+          .executeJavaScript(
+            'window.location.assign("relay://app/assets/blocked.js")',
+          )
+          .catch(reject);
+      });
+    });
+    expect(cancelled).toBe(true);
+    expect(
+      await page.evaluate(async () => ({
+        project: (await window.relay.snapshot({})).project,
+        url: window.location.href,
+      })),
+    ).toEqual({ project: null, url: "relay://app/index.html" });
+    expect(app.windows()).toHaveLength(1);
+    expect(errors).toEqual([]);
+  } finally {
+    await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("a native folder result cannot cross a renderer reload", async () => {
+  const home = await mkdtemp(join(tmpdir(), "relay-dialog-")),
+    notes = join(home, "notes");
+  await cp("sample", notes, { recursive: true });
+  const { app, page } = await launchDesktop(home, notes);
+  try {
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async () =>
+        new Promise((resolve) => {
+          Reflect.set(dialog, "finishTestPicker", () =>
+            resolve({ canceled: false, filePaths: [folder] }),
+          );
+        });
+    }, notes);
+    await page.evaluate(() => {
+      void window.relay.pick({}).catch(() => {});
+    });
+    await expect
+      .poll(() =>
+        app.evaluate(({ dialog }) => Reflect.has(dialog, "finishTestPicker")),
+      )
+      .toBe(true);
+    await page.reload();
+    await expect(page.getByLabel("Mission goal")).toBeVisible();
+    await app.evaluate(({ dialog }) => {
+      Reflect.get(dialog, "finishTestPicker")();
+    });
+    const snap = await page.evaluate(() => window.relay.snapshot({}));
+    expect(snap.project).toBeNull();
+    expect(snap.projects).toEqual([]);
+  } finally {
+    await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
 
 const relayCores = (app: ElectronApplication) =>
   app.evaluate(({ app }) =>
