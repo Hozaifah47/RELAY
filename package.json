@@ -18,7 +18,8 @@
     "browser:install": "PLAYWRIGHT_BROWSERS_PATH=.cache/browsers playwright install chromium --only-shell",
     "test:e2e": "npm run build && playwright test",
     "dist:linux": "npm run build && electron-builder --linux AppImage --publish never",
-    "format": "prettier --write src tests *.ts *.mjs package.json tsconfig.json"
+    "format": "prettier --write src tests *.ts *.mjs package.json tsconfig.json",
+    "test:og": "vitest run tests/unit/objectgraph"
   },
   "build": {
     "appId": "org.relay.desktop",
@@ -57,6 +58,7 @@
     "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
     "eslint": "10.17.0",
+    "gpt-tokenizer": "4.1.2",
     "ignore": "7.0.18",
     "jsdom": "31.3.0",
     "lucide-react": "1.94.0",

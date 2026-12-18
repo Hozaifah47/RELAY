@@ -1,0 +1,36 @@
+::node[id=timing-contract type=concept title="Timing contract"]
+::dense
+timing|lyrics|milliseconds
+::end
+Use milliseconds for all lyric timestamps.
+::end
+
+::node[id=audio-clock type=concept title="Audio clock"]
+The playback clock provides seconds. Convert to milliseconds once at the player boundary.
+::edges
+->[:requires] timing-contract
+::end
+::end
+
+::node[id=seek-behavior type=step title="Seek behavior"]
+::dense
+seek|backward|active line
+::end
+On seek, select the last line at or before the target time. Clear the highlight before the first line.
+::warning
+A backwards seek can invalidate a cached line index.
+::end
+::edges
+->[:requires] audio-clock
+->[:requires] timing-contract
+->[:related] theme
+::end
+::end
+
+::node[id=theme type=concept title="Theme"]
+The night theme uses charcoal and coral.
+::end
+
+::node[id=review-note type=concept scope=reviewer title="Review note"]
+REVIEWER_ONLY_FIXTURE_7F2
+::end

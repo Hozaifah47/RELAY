@@ -5,7 +5,9 @@
 | M1 | Offline extraction, scoped index, review, denial, pause, Stop, exclusive write, reopen and history | Four Vitest tests and Playwright passed on source build and unpacked Linux app | Normal OS sandbox launch blocked on this host. Native picker interaction, full keyboard sweep and long feed profiling pending |
 | M2 | Local template, Codex stdio client, streamed fixture, approvals, usage and restart | Prompt edit, denied draft absent, approved result reopened, interruption and recovery passed in Electron | Live route blocked, auth unknown. Planner revisions, real provider isolation and model selection pending |
 | M3 | OrpheTune fixture, ACP sessions, team map, room, task limits, repair and handoff | 11 total unit tests, Electron task map and evidence. Same and mixed profile fixtures passed. Conflict, restart and reassignment tested | Live ACP profiles, general task routing, patch application, full collaboration and resource profiling pending |
-| M4–M5 | Pending | AppImage packaging smoke test only | Tools, daily operations and release verification |
+| M4 | Local static browser reader, application grant broker and in-process MCP comparison | 14 unit tests plus Electron workflow passed. The local server saw a single GET and no POST. A saved grant started a test program | Expose tool controls in the new dock. Manual takeover, scripts and wider review still pending |
+| ObjectGraph | Revision 2 parser and scoped resolver | `npm run test:og` passed 19 cases, including playback order, dense warning, disjoint variants, fences, stale rows and cycles | Integrate the SQLite index, permission bindings, delivery receipts and offline benchmark |
+| UI and M5 | Reference and kit inspected | AppImage packaging smoke test only | Warm terminal and Memory Atlas supersede the original shell. Daily operations and release verification follow |
 
 ## Evidence
 
@@ -15,4 +17,4 @@ An initial instrumented development build took 1,760 ms to display the composer 
 
 The local Chromium helper lacks setuid permissions and Ubuntu restricts user namespaces. No host changes were made. The GitHub connector returned 404, but Git fetch and push are available. No release tag until stable verification.
 
-Next step is M4. Test local browser research and denied submission with a request counter.
+The implementation extensions live in `Relay-Codex-Kit/relay-briefs/`. Build the memory engine before the Atlas. Keep the original offline and protocol tests green.
