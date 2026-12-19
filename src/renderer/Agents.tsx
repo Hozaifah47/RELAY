@@ -1,18 +1,27 @@
-import { useState } from "react";
+import { create } from "zustand";
 import { template } from "../shared/agent";
 import type { Snapshot } from "../shared/protocol";
 import s from "./style.module.css";
+const sample = "Test supervised note creation.";
+export const usePrompt = create<{
+  original: string;
+  goal: string;
+  reset: (text?: string) => void;
+  edit: (goal: string) => void;
+}>((set) => ({
+  original: sample,
+  goal: sample,
+  reset: (text = sample) => set({ original: text, goal: text }),
+  edit: (goal) => set({ goal }),
+}));
 export function Agents({
   data,
-  draft,
   run,
 }: {
   data: Snapshot;
-  draft?: string;
   run: (job: Promise<Snapshot>) => Promise<boolean>;
 }) {
-  const [original, set] = useState(draft || "Test supervised note creation."),
-    [goal, edit] = useState(original);
+  const { original, goal, reset, edit } = usePrompt();
   const session = data.agent;
   const active =
     session &&
@@ -102,10 +111,7 @@ export function Agents({
             <input
               value={original}
               maxLength={2000}
-              onChange={(e) => {
-                set(e.target.value);
-                edit(e.target.value);
-              }}
+              onChange={(e) => reset(e.target.value)}
             />
           </label>
           <label>

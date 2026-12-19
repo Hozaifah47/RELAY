@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { useEffect, useState, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useRef, type ReactNode } from "react";
 import type { Layout } from "../shared/protocol";
 import { commands, defaults, parse, processes, events } from "./terminal";
 import { render } from "../shared/digest";
@@ -32,7 +32,7 @@ import {
 } from "lucide-react";
 import type { Snapshot, Source, Excerpt, Args } from "../shared/protocol";
 import s from "./style.module.css";
-import { Agents } from "./Agents";
+import { Agents, usePrompt } from "./Agents";
 import { Cable } from "lucide-react";
 import { TeamPanel } from "./TeamPanel";
 import { Workflow } from "lucide-react";
@@ -231,9 +231,9 @@ function Memory({ data, run }: { data: Snapshot; run: Run }) {
           Search
         </button>
       </form>
-      <h3>
+      <h2 className={s.caption}>
         Assistant / Projects / {name(data.root)} / {branch}
-      </h3>
+      </h2>
       {!note && branch && (
         <button onClick={() => expand(branch.replace(/[^/]+\/$/, ""))}>
           Parent folder
@@ -468,7 +468,7 @@ function Tools({
     <>
       <h1>Tools</h1>
       <button onClick={settings}>Folder permissions and settings</button>
-      <h3>Local comparison</h3>
+      <h2 className={s.caption}>Local comparison</h2>
       {data.sources.length >= 2 && data.project ? (
         <div className={s.row}>
           {[a, b].map((v, i) => (
@@ -501,7 +501,7 @@ function Tools({
       {data.tool?.comparison && (
         <pre>{data.tool.comparison.join("\n") || "No differences."}</pre>
       )}
-      <h3>GNOME Calculator</h3>
+      <h2 className={s.caption}>GNOME Calculator</h2>
       <button
         onClick={() =>
           run(
@@ -521,7 +521,7 @@ function Tools({
         </button>
       )}
       <p>{data.tool?.message}</p>
-      <h3>Routines</h3>
+      <h2 className={s.caption}>Routines</h2>
       <p>Scheduling is unavailable in this build.</p>
     </>
   );
@@ -532,13 +532,15 @@ export function App() {
     [busy, working] = useState(false);
   const [prefs, update] = useState(defaults),
     [goal, type] = useState(""),
-    [draft, draftSet] = useState(""),
     [detail, show] = useState(false),
     [palette, open] = useState(false),
     [cursor, highlight] = useState(0),
     [inspector, reveal] = useState(false),
     [recipient, focusAgent] = useState("");
   const input = useRef<HTMLInputElement>(null),
+    launcher = useRef<HTMLButtonElement>(null),
+    closePanel = useRef<HTMLButtonElement>(null),
+    previous = useRef<View>("Missions"),
     scope = useRef<string | null>(null),
     drag = useRef(0);
   const page = prefs.view,
@@ -566,7 +568,7 @@ export function App() {
             saved.view === "Thread" && !value.current ? "Missions" : saved.view,
         });
         focusAgent("");
-        draftSet("");
+        usePrompt.getState().reset();
         type("");
         reveal(false);
       }
@@ -597,6 +599,7 @@ export function App() {
     return () => clearTimeout(timer);
   }, [project, prefs]);
   const proc = data ? processes(data) : undefined;
+  const activity = useMemo(() => (data ? events(data) : []), [data]);
   const live = !!(proc?.solo || proc?.group);
   useEffect(() => {
     if (!live) return;
@@ -683,7 +686,7 @@ export function App() {
         fail("Interrupt the current fixture before drafting another prompt.");
         return;
       }
-      draftSet(intent.text);
+      usePrompt.getState().reset(intent.text);
       go("Agents");
     }
     if (intent.kind === "view") navigate(intent.view);
@@ -696,6 +699,7 @@ export function App() {
     focus();
   }
   function toggleCommands() {
+    reveal(false);
     open(!palette);
     highlight(0);
     focus();
@@ -714,13 +718,24 @@ export function App() {
         )[k],
       );
   }
+  function dismissPanel() {
+    reveal(false);
+    requestAnimationFrame(() => launcher.current?.focus());
+  }
+  useEffect(() => {
+    if (inspector) closePanel.current?.focus();
+    const wide = window.matchMedia("(min-width:1000px)");
+    const reset = () => reveal(false);
+    wide.addEventListener("change", reset);
+    return () => wide.removeEventListener("change", reset);
+  }, [inspector]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (document.querySelector('[role="dialog"]') || e.isComposing) return;
       if (e.key === "Escape") {
         open(false);
         show(false);
-        reveal(false);
+        if (inspector) dismissPanel();
         return;
       }
       if (e.ctrlKey && e.key.toLowerCase() === "k") {
@@ -765,8 +780,8 @@ export function App() {
       <ChevronRight />
     </button>
   );
-  const activity = events(data);
   function context(who: string) {
+    if (page !== "Memory") previous.current = page;
     focusAgent(who);
     void run(api.snapshot({}), "Memory");
   }
@@ -792,12 +807,15 @@ export function App() {
   ] as const;
   const resize = (height: number) =>
     patch({ dock: Math.min(420, Math.max(145, Math.round(height))) });
-  const useCommand = (c: string) => {
+  const chooseCommand = (c: string) => {
     if (c === "@codex ") {
       type(c);
       open(false);
       focus();
-    } else void submit(c);
+    } else {
+      if (goal.startsWith("/")) type("");
+      void submit(c);
+    }
   };
   return (
     <div
@@ -876,7 +894,7 @@ export function App() {
         </button>
       </header>
       <div className={s.area} style={{ fontSize: (prefs.zoom / 100) * 14 }}>
-        <main key={thread ? m.id : page} aria-busy={busy}>
+        <main key={thread ? m.id : page} aria-busy={busy} inert={inspector}>
           <div className={s.row}>
             {page !== "Settings" && folder}
             <span className={s.fill} />
@@ -893,6 +911,7 @@ export function App() {
             </button>
             <button
               className={s.drawer}
+              ref={launcher}
               aria-label="Inspector"
               onClick={() => reveal(true)}
             >
@@ -903,7 +922,7 @@ export function App() {
             <>
               <h1>Missions</h1>
               <div className={s.row + " " + s.filters}>
-                <h3>Recent missions</h3>
+                <h2 className={s.caption}>Recent missions</h2>
                 <span className={s.fill} />
                 {(["All", "Open", "Verified"] as const).map((filter) => (
                   <button
@@ -940,7 +959,7 @@ export function App() {
                   </button>
                 </section>
               )}
-              <h3>Processes</h3>
+              <h2 className={s.caption}>Processes</h2>
               <Processes data={data} select={context} />
             </>
           )}
@@ -978,7 +997,7 @@ export function App() {
               </p>
               <div className={s.row}>
                 {commands.map((c) => (
-                  <button key={c} onClick={() => useCommand(c)}>
+                  <button key={c} onClick={() => chooseCommand(c)}>
                     {c}
                   </button>
                 ))}
@@ -1007,7 +1026,7 @@ export function App() {
           )}
           {thread && (
             <>
-              <h3>Thread · {m.state}</h3>
+              <div className={s.caption}>Thread · {m.state}</div>
               <h1>{p?.goal || "Local content removed"}</h1>
               {p && (
                 <>
@@ -1077,7 +1096,12 @@ export function App() {
             </>
           )}
           {page === "Memory" && recipient && (
-            <p>{recipient} · No confirmed context delivery.</p>
+            <div className={s.row}>
+              <p>{recipient} · No confirmed context delivery.</p>
+              <button onClick={() => go(previous.current)}>
+                Return to {previous.current}
+              </button>
+            </div>
           )}
           {page === "Memory" &&
             (project ? (
@@ -1090,9 +1114,7 @@ export function App() {
                 <p>Choose a folder to index Markdown and text files locally.</p>
               </>
             ))}
-          {page === "Agents" && (
-            <Agents key={draft} draft={draft} data={data} run={run} />
-          )}
+          {page === "Agents" && <Agents data={data} run={run} />}
           {page === "Team" && <TeamPanel data={data} run={run} />}
           {page === "Settings" && (
             <>
@@ -1146,16 +1168,17 @@ export function App() {
             className={s.shade}
             tabIndex={-1}
             aria-label="Dismiss inspector"
-            onClick={() => reveal(false)}
+            onClick={dismissPanel}
           />
         )}
         <aside data-open={inspector}>
           <div className={s.row}>
-            <h3>Workspace</h3>
+            <h2 className={s.caption}>Workspace</h2>
             <button
               className={s.drawer}
+              ref={closePanel}
               aria-label="Close inspector"
-              onClick={() => reveal(false)}
+              onClick={dismissPanel}
             >
               <X />
             </button>
@@ -1293,15 +1316,19 @@ export function App() {
                   id={"opt" + i}
                   key={c}
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => useCommand(c)}
+                  tabIndex={-1}
+                  onClick={() => chooseCommand(c)}
                 >
                   {c}
                 </button>
               ))}
             </div>
           )}
-          <strong>relay &gt;</strong>
+          <label htmlFor="relay-prompt">
+            <strong>relay &gt;</strong>
+          </label>
           <input
+            id="relay-prompt"
             ref={input}
             aria-label="Mission goal"
             role="combobox"
@@ -1322,12 +1349,7 @@ export function App() {
               if (e.nativeEvent.isComposing) return;
               if (e.key === "Enter") {
                 e.preventDefault();
-                if (
-                  palette &&
-                  options[cursor] &&
-                  (!goal.trim() || goal.startsWith("/"))
-                )
-                  useCommand(options[cursor]);
+                if (palette && options[cursor]) chooseCommand(options[cursor]);
                 else void submit();
               }
               if (

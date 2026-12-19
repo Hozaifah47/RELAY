@@ -54,6 +54,8 @@ test("offline desktop, authority, verified digest and restart", async ({}, info)
     await expect(page.locator("main")).toContainText(
       "No confirmed context delivery",
     );
+    await click("Return to Diff");
+    await expect(page.getByRole("heading", { name: "Diff" })).toBeVisible();
     await click("Agents");
     await page
       .getByLabel(/Improved goal/)

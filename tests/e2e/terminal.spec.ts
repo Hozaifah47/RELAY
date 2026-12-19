@@ -9,6 +9,9 @@ test("terminal navigation, keyboard review, dock, persisted preferences and resp
     notes = join(home, "notes");
   await cp("sample", notes, { recursive: true });
   const { app, page, errors } = await launchDesktop(home, notes);
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
   try {
     const key = (k: string) => page.keyboard.press(k);
     const input = page.getByLabel("Mission goal");
@@ -21,11 +24,17 @@ test("terminal navigation, keyboard review, dock, persisted preferences and resp
       await input.fill(text);
       await key("Enter");
     };
+    await input.fill("Keep this goal");
     await key("Control+k");
     await expect(page.getByRole("listbox")).toBeVisible();
     await key("ArrowDown");
     await key("Enter");
     await title("Agents");
+    await expect(input).toHaveValue("Keep this goal");
+    await input.clear();
+    await click("Commands");
+    await key("Escape");
+    await expect(page.getByRole("listbox")).toBeHidden();
     await key("F1");
     await title("Commands");
     await key("F2");
@@ -39,10 +48,21 @@ test("terminal navigation, keyboard review, dock, persisted preferences and resp
       "Review sample",
     );
     await expect(page.getByText("Approve and run fixture")).toBeVisible();
+    await page.getByLabel(/Improved goal/).fill("Check the evidence");
+    await click("F3 Memory");
+    await click("F2 Agents");
+    await expect(page.getByLabel(/Improved goal/)).toHaveValue(
+      "Check the evidence",
+    );
+    await click("Reset goal");
+    await expect(page.getByLabel(/Improved goal/)).toHaveValue("Review sample");
+    await page.getByText(/Solo prompt and context/).click();
+    await expect(page.locator("details pre")).toContainText("Review sample");
     await send("/bad");
     await expect(page.getByRole("alert")).toContainText("Unknown command");
     await click("Dismiss");
     await send("/attach");
+    await click("Relay home");
     await expect(page.getByText("3 indexed notes")).toBeVisible();
     await input.fill("Find playback decisions");
     await key("F5");
@@ -107,6 +127,7 @@ test("terminal navigation, keyboard review, dock, persisted preferences and resp
     await expect(button("Open")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByText("110%")).toBeVisible();
     await click("Zoom out");
+    await click("Verified");
     await click("All");
     for (const [w, h] of [
       [1366, 768],
@@ -128,8 +149,10 @@ test("terminal navigation, keyboard review, dock, persisted preferences and resp
         await click("agents log");
         await click("Inspector");
         await expect(button("Approvals")).toBeVisible();
+        await expect(button("Close inspector")).toBeFocused();
         await key("Escape");
         await expect(button("Approvals")).toBeHidden();
+        await expect(button("Inspector")).toBeFocused();
       }
       await page.screenshot({
         path: info.outputPath("missions-" + w + ".png"),
@@ -142,7 +165,24 @@ test("terminal navigation, keyboard review, dock, persisted preferences and resp
         ),
       ).toEqual([]);
     }
+    await page.emulateMedia({ contrast: "more", reducedMotion: "reduce" });
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          getComputedStyle(document.documentElement)
+            .getPropertyValue("--dim")
+            .trim(),
+        ),
+      )
+      .toBe("#f2e9d8");
+    await expect(input).toHaveCSS("animation-name", "none");
+    await click("Inspector");
+    await click("Close inspector");
+    await expect(button("Inspector")).toBeFocused();
     await click("Settings");
+    await click("Revoke access");
+    await click("Cancel");
+    await expect(button("Revoke access")).toBeVisible();
     await click("Revoke access");
     await page
       .getByRole("dialog")
