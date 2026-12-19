@@ -31,7 +31,13 @@ Copy `sample/` to a writable folder, choose it in Relay, select the playback exa
 | `/stop` or Stop | Interrupt the current fixture, cancel work or stop a pending digest. This cannot undo a completed write. |
 | Drag the dock divider or focus it and press Up or Down | Resize the activity area. Below 1000 pixels, use dock tabs and the inspector button. |
 
-**Tools** offers local note comparison and Calculator permission review. **Settings** manages approved folders. Memory shows authorized notes and retrieval evidence. The Atlas awaits recipient-specific delivery receipts.
+**Tools** offers local note comparison and Calculator permission review. **Settings** manages approved folders. Memory shows authorized notes and ObjectGraph files.
+
+## ObjectGraph
+
+Copy [playback.og](Relay-Codex-Kit/relay-briefs/playback.og) to a test folder and choose the folder in Relay. Folders approved before Phase 3 retain note-only access until selected again. Press F3, open the document, select **seek-behavior** and preview at depth 3. Check the prerequisites and warning, then send to the local worker. Checkmarks identify nodes acknowledged by the local reader for the selected turn. The source button rechecks access and opens the permitted text with its line range.
+
+Reviewer access requires a separate native approval. A role switch clears the previous turns. The graph reader runs locally with no model or provider. The interactive Atlas is scheduled for Phase 7. See [supported syntax, privacy limits and benchmarks](docs/OBJECTGRAPH.md).
 
 ## Verify
 
@@ -47,6 +53,7 @@ The full unit suite also tests a local web reader. Install Playwright's matching
 npm run browser:install
 npm test
 npm run test:og
+npm run bench:og
 ```
 
 The test harness accepts `RELAY_TEST_UNSANDBOXED=1` solely for disposable runs with trusted fixtures on restricted hosts. This reduces test isolation. Keep the default for normal use and never use the exception with private data.

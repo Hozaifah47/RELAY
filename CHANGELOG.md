@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added scoped ObjectGraph indexing, typed relationships, source ranges, diagnostics, durable node exclusions and opt-in folder preferences. Existing note-only grants keep their scope.
+- Added local packet previews with offline token counts, evidence checks, budget conflicts and revision-bound receipts. The Memory list distinguishes selection from confirmation and drops stale views after source changes.
+- Added upgrade, disclosure and delivery regression tests, an offline benchmark and desktop coverage for reviewer approval, revocation, source navigation and turn selection.
+
 - Replaced the sidebar and composer with a keyboard-driven terminal, resizable activity dock, project preferences and responsive inspector.
 - Added reviewed prompt drafts, digest and fixture diffs, process timing, source selection, local comparison and Calculator permission controls.
 - Bundled Source Serif 4 with its license and added desktop checks for shortcuts, approval flows, recovery and virtualized activity.

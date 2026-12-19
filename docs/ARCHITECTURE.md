@@ -20,7 +20,13 @@ Each granted directory has a canonical path and device/inode identity. The Linux
 
 Each source carries project scope, relative location, revision, time, summary and pin/lock controls. The tree derives directories from source paths. Source bodies are untrusted. The FTS index stores heading and line chunks. A scan checks hashes, rewrites changed rows and invalidates the local packet cache. Reconciliation currently reads the eligible folder on each search and before effects. Large trees will cost more I/O. Ranking prioritizes pins, FTS weights and freshness. Archive directories, stale filenames and stale status markers are filtered heuristically. The token estimate uses four UTF-8 bytes per token. Only excerpt bodies count toward this local retrieval limit.
 
-Forget removes the selected path's index, dependent mission content and cache entries. A scoped path hash prevents automatic reimport until restored. A copy at another path can still be indexed. Local deletion cannot remove originals, independent exports, external provider records, OS backups or guarantee forensic erasure. User-edited summaries are local annotations. Lock protects annotations from refresh and editing. Preference memory and full typed knowledge relationships remain pending.
+Forget removes the selected path's index, dependent mission content and cache entries. A scoped path hash prevents automatic reimport until restored. A copy at another path can still be indexed. Local deletion cannot remove originals, independent exports, external provider records, OS backups or guarantee forensic erasure. User-edited summaries are local annotations. Lock protects annotations from refresh and editing.
+
+### ObjectGraph
+
+The same scan separates graph sources before note indexing. A native folder pick grants local graph indexing. A separate native dialog permits temporary reviewer access for a specific document revision. Migration 006 stores role variants and their typed edges, ordered evidence, receipts and exclusion markers. A watcher change sends only the invalidated project ID through the supervised preload subscription. The Memory view discards stale text and requests a fresh snapshot.
+
+The [ObjectGraph contract](OBJECTGRAPH.md) describes the two host operations, fixed local recipient, full-frame tokenizer, opt-in disclosure settings, change handling and unsupported features. Relay Core sends a single serialized packet to a local reader over a MessageChannel. The reader has no document handles, database connection or tool interface. It shares the utility process and is trusted application code. This transport does not isolate arbitrary executables.
 
 ## Authority and recovery
 
@@ -32,4 +38,4 @@ The [interface brief](../Relay-Codex-Kit/relay-briefs/Relay-UI.md) governs the m
 
 Validated layout settings use the active project ID in SQLite. They contain only the view, dock height and tab, history filter, text zoom and budget. Revoking a project clears its settings. Prompt drafts stay in memory and reset on a project switch. The shell polls while a local exercise is active and merges only team and session state so the current review stays open. Activity merges timestamped records and virtualizes long lists. Earlier records can lack timestamps.
 
-Opening a process in Memory shows the authorized list and a delivery status. Nothing glows. Atlas highlighting in Phase 7 depends on recipient-specific delivery receipts from Phase 3.
+Opening an exercise process in Memory shows its current delivery status. The local reader's turns are separate. The Memory list marks confirmed IDs and the dock shows receipt stages. Atlas highlighting in Phase 7 must use the same authorized turn evidence.

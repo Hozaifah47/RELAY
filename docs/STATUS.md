@@ -1,5 +1,18 @@
 # Relay development
 
+## Phase 3 · Memory engine and ObjectGraph complete
+
+Verified on 19 December 2026 at `402221c` on `feature/memory-engine`. See the [compatibility matrix, walkthrough and measurements](OBJECTGRAPH.md) and [interface review](MEMORY-REVIEW.md).
+
+- The playback worker received timing-contract, audio-clock and seek-behavior in that order. The backward-seek warning survived dense disclosure. Neither theme nor the reviewer marker appeared in the delivered frame. The inspector separately exposes permitted typed links.
+- Migration 006, note-only upgrade permissions, review grants, source checks, cache isolation, failed acknowledgments, consent, restart, rebuild and durable exclusions have regression coverage. File edits and ignore-rule changes cleared open evidence. Original fixture bytes remained unchanged.
+- `npm test` passed 72 tests, including all 38 in `npm run test:og`. Both `npm run bench:og` cases passed. The 1,204-node case used 298 total tokens against 54,694 for the normalized whole frame. All three evidence checks passed and 10 of 11 previews reused the assembly. The tiny document used 103 tokens versus 121 for its selective alternative.
+- `RELAY_TEST_UNSANDBOXED=1 npm run verify:foundation` passed SQLite upgrade and reopen under Node 24.24.0 and Electron 45.8.1, type checking, ESLint, formatting, the 22-test Foundation subset, the production build and seven desktop scenarios in 24.9 seconds of Playwright time. Both runtimes reported SQLite 3.54.1. `npm ls --all` passed and `npm audit` reported zero findings.
+- On Ubuntu 26.04.1 the default Electron launch stopped at the Chromium SUID helper ownership and mode check. The test-only exception reduces isolation. No host permissions or production sandbox defaults changed. Tests used temporary profiles, stubbed native picker and consent responses, real SQLite, real files and a local message channel. No live provider or authenticated agent was tested.
+- The terminal list uses receipt-backed checkmarks. The interactive canvas and synchronized Atlas actions remain in Phase 7. The current reader is local to the utility process. Graph inputs remain disabled for external agents. This alpha checkpoint has no release tag.
+
+**Paused before Phase 4.** Lower GPT-6.3 Astra effort from `xhigh` to **high** for Codex integration and permissions. Use **low** for routine documentation or test reruns.
+
 ## Phase 2 · Core interface complete
 
 Checked on 19 December 2026 at `2b7d40f`. See the [interface review](INTERFACE-REVIEW.md), [1366 × 768 capture](screenshots/missions-1366.png), [1024 × 700 capture](screenshots/missions-1024.png) and [360 × 620 capture](screenshots/missions-360.png).
@@ -10,7 +23,7 @@ Checked on 19 December 2026 at `2b7d40f`. See the [interface review](INTERFACE-R
 - The native folder picker was stubbed. A mocked denial prevented a real calculator launch. Agent and team work used local fixtures. The previous packaging check applies to Phase 1. Normal sandboxed launch remains unverified on this host.
 - Memory displays authorized sources. The process shortcut reports no confirmed delivery. ObjectGraph indexing, dispatch and receipts belong to Phase 3. The interactive Atlas belongs to Phase 7.
 
-**Paused before Phase 3.** Lower effort to low for routine checks. When the user starts the memory engine phase, use GPT-6.3 Astra `xhigh` for scoping and invalidation work. See the [roadmap](ROADMAP.md).
+The [roadmap](ROADMAP.md) records the effort recommendations for each phase.
 
 ## Phase 1 · Foundation complete
 

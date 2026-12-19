@@ -4,7 +4,7 @@ Relay is a local-first assistant for one Ubuntu user. This roadmap follows the t
 
 ## Phase status and effort
 
-**Phases 1 and 2 passed their exit checks on 19 December 2026.** The [verification record](STATUS.md) explains the host sandbox limitation. Work is paused before Phase 3.
+**Phases 1–3 passed their exit checks on 19 December 2026.** The [verification record](STATUS.md) explains the host sandbox limitation and the [ObjectGraph matrix](OBJECTGRAPH.md) records the offline delivery boundary. Work is paused before Phase 4.
 
 The effort column suggests a starting setting for GPT-6.3 Astra based on the work involved. These are engineering recommendations without comparative benchmarks. Use **low** for routine documentation and reruns. Raise effort for a difficult diagnosis, then lower it again when the diagnosis is complete.
 
@@ -12,7 +12,7 @@ The effort column suggests a starting setting for GPT-6.3 Astra based on the wor
 | --- | --- | --- | --- |
 | 1. Foundation | Complete | High | Check process boundaries, durable writes and failure recovery together. |
 | 2. Core interface | Complete | Medium | Work from the supplied reference and check each interaction at multiple sizes. |
-| 3. Memory engine and ObjectGraph | Partial | `xhigh` | Trace scoped dependencies, invalidation and evidence across recipients. |
+| 3. Memory engine and ObjectGraph | Complete | `xhigh` | Trace scoped dependencies, invalidation and evidence across recipients. |
 | 4. Codex integration and permission system | Partial | High | Verify consent, revocation and protocol behavior around real effects. |
 | 5. Multi-agent orchestration | Partial | `xhigh` | Reason through concurrent work, recovery and conflicting edits. |
 | 6. Model gateway and free-tier provider integration | Pending | High | Enforce destination, eligibility, usage and spending rules. |
@@ -73,12 +73,12 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 - [x] Index scoped Markdown and text with Chokidar, ignore rules, FTS5, hashes, line ranges and source revalidation. Preserve local edits, pinning, locking, exclusion markers, preview and approved exports.
 - [x] Parse explicit and implicit nodes, preambles, typed blocks, attributes, headings, escapes, fences, terminators, reverse links, disjoint scopes and stale index rows. Preserve input text. Run `npm run test:og`.
 - [x] Compute multi-source breadth-first closure and stable depth-first postorder. Respect depth, active requires links and visibility. Preserve warnings and policies and handle cycles and missing IDs.
-- [ ] Pin [ObjectGraph revision 2](https://arxiv.org/html/2604.27820v2) in a compatibility matrix. Document supported grammar, limits, disabled extensions and local diagnostics.
-- [ ] Extend the existing migrations for scoped document handles, variants, ordered blocks, normalized edges and revision-bound receipts. Prevent raw mixed-scope files from entering legacy search, comparison, preview or export.
-- [ ] Bind project, document, runtime, role, task and destination in Relay. Expose validated `search_index` and `resolve_context` operations. Filter before ranking, counting, caching or returning links. Recheck permissions and source revisions at dispatch and on source navigation.
-- [ ] Build a packet per recipient with the adjustable 2,000-token default, index and tool overhead, output reserve, budget conflicts and safe reuse. Compare adequate whole and selective views. Do not silently remove required evidence.
-- [ ] Distinguish retrieval, preview, dispatch, sent but unconfirmed, and confirmed delivery. Record scoped IDs, role, agent, mission, turn, reason, revision, measurement and acknowledgment without private text in permanent logs.
-- [ ] Invalidate dependent caches, summaries, receipts and projections after edits, role changes, revocation and forgetting. Prevent reimport after rebuild and restart. Add preference consent, typed relationships and provenance.
+- [x] Pin [ObjectGraph revision 2](https://arxiv.org/html/2604.27820v2) in a [compatibility matrix](OBJECTGRAPH.md). Document supported grammar, limits, disabled extensions and local diagnostics.
+- [x] Extend the existing migrations for scoped document handles, variants, ordered blocks, normalized edges and revision-bound receipts. Prevent raw mixed-scope files from entering legacy search, comparison, preview or export.
+- [x] Bind project, document, runtime, role, task and destination in Relay. Expose validated `search_index` and `resolve_context` operations. Filter before ranking, counting, caching or returning links. Recheck permissions and source revisions at dispatch and on source navigation.
+- [x] Build a packet per recipient with the adjustable 2,000-token default, index and tool overhead, output reserve, budget conflicts and safe reuse. Compare adequate whole and selective views. Do not silently remove required evidence.
+- [x] Distinguish retrieval, preview, dispatch, sent but unconfirmed, and confirmed delivery. Record scoped IDs, role, agent, mission, turn, reason, revision, measurement and acknowledgment without private text in permanent logs.
+- [x] Invalidate dependent caches, summaries, receipts and projections after edits, role changes, revocation and forgetting. Prevent reimport after rebuild and restart. Add preference consent, typed relationships and provenance.
 
 **Exit check** — Resolve the [playback fixture](../Relay-Codex-Kit/relay-briefs/playback.og) offline as a worker. Require timing-contract, audio-clock and seek-behavior exactly once in that order. Verify the backward-seek warning, reviewer isolation, stale revision and cache rejection, zero command execution, no source mutation and durable forgetting. Benchmark large and tiny documents with token estimates, offline tokenizer counts, index cost, latency, evidence recall and cache hits.
 
