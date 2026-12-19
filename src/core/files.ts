@@ -5,8 +5,8 @@ import { createHash } from "node:crypto";
 import ignore from "ignore";
 export const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 export const estimate = (s: string) => Math.ceil(Buffer.byteLength(s) / 4);
-export const sensitive =
-  /(?:-----BEGIN [^\n]*PRIVATE KEY|(?:password|passwd|api[_-]?key|token|secret|authorization)\s*[:=]\s*\S|\b(?:sk-|ghp_|github_pat_)[\w-]{12,})/i;
+import { sensitive } from "../shared/privacy";
+export { sensitive };
 export const skip =
   /(^\.|^(node_modules|vendor|target|out|dist|release|coverage|build|cache|venv)$|secret|password|credential|private.key|token|^relay-[\da-f-]+\.md$|[\x00-\x1f])/i;
 export type Project = { id: string; root: string; identity: string };

@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { result, toolCommands } from "./tools";
 import { team, profile } from "./team";
-import { sessionState } from "./agent";
+import { sessionState, draft, version } from "./agent";
+import { policyCommands, permissions, lifetime } from "./permissions";
 import { connection, modelName } from "./connections";
 import { graphCommands, graphDocument, graphResult } from "./graph";
 const id = z.uuid();
@@ -93,6 +94,8 @@ export const snapshot = z.object({
   calculatorAllowed: z.boolean().optional(),
   team: team.optional(),
   agent: sessionState.optional(),
+  versions: z.array(version).optional(),
+  permissions: permissions.optional(),
   runtime: z.string().optional(),
   connections: z
     .object({ installed: connection, fixture: connection })
@@ -114,6 +117,7 @@ export const snapshot = z.object({
 export type Snapshot = z.infer<typeof snapshot>;
 const project = { project: id };
 export const commands = {
+  ...policyCommands,
   agentProbe: z.strictObject({ target: z.enum(["installed", "fixture"]) }),
   agentModel: z.strictObject({
     target: z.enum(["installed", "fixture"]),
@@ -125,12 +129,17 @@ export const commands = {
   teamStop: z.object({ id }),
   teamResume: z.object({ id, owner: profile.optional() }),
   teamStatus: z.object({}),
-  agentStart: z.object({
-    original: z.string().trim().min(1).max(2000),
-    goal: z.string().trim().min(1).max(2000),
-  }),
+  agentStart: draft,
+  agentSave: draft,
+  agentCorrect: draft.omit({ original: true, model: true }).extend({ id }),
+  agentReconcile: z.strictObject({ id }),
   agentStatus: z.object({}),
-  agentDecide: z.object({ id, digest: hash, allow: z.boolean() }),
+  agentDecide: z.object({
+    id,
+    digest: hash,
+    allow: z.boolean(),
+    lifetime: lifetime.optional(),
+  }),
   agentInterrupt: z.object({ id }),
   agentResume: z.object({ id }),
   snapshot: z.object({}),

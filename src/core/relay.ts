@@ -256,6 +256,7 @@ export class Relay extends Store {
     }
     if (op !== "approve" || m.state !== "waiting")
       throw Error("Approval unavailable.");
+    this.authority.guard("digest", "create", p.id);
     await this.sync(p, signal);
     if (!this.valid(p, data) || data.expires <= Date.now()) {
       this.transition(
@@ -268,6 +269,20 @@ export class Relay extends Store {
     const dir = await directory(p.root, p.identity);
     try {
       signal.throwIfAborted();
+      const output = render(data);
+      this.authority.reviewed(
+        {
+          project: p.id,
+          task: m.id,
+          worker: "owner",
+          tool: "digest",
+          action: "create",
+          path: data.target,
+          destination: p.identity,
+          revision: data.digest,
+        },
+        signal,
+      );
       this.transaction(() => {
         if (
           !this.run(
@@ -288,7 +303,7 @@ export class Relay extends Store {
         const out = await open(join(dir.base, data.target), "wx", 0o600);
         try {
           signal.throwIfAborted();
-          await out.writeFile(render(data));
+          await out.writeFile(output);
           await out.sync();
         } finally {
           await out.close();

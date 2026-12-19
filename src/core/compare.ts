@@ -11,6 +11,7 @@ export async function compare(
 ) {
   if (!core.active || core.active.id !== project || a === b)
     throw Error("Select two different notes in the current folder.");
+  core.authority.guard("compare", "read", project);
   await core.sync(core.active, signal);
   const sources = core.sources(project);
   const lines = [a, b].map((id) => {
@@ -29,6 +30,7 @@ export async function compare(
     },
     async () => {
       signal.throwIfAborted();
+      core.authority.guard("compare", "read", project);
       const out: string[] = [];
       for (let n = 0; n < Math.max(lines[0].length, lines[1].length); n++) {
         if (lines[0][n] !== lines[1][n])
@@ -53,6 +55,24 @@ export async function compare(
   try {
     await server.connect(s);
     await client.connect(c);
+    core.authority.reviewed(
+      {
+        project,
+        worker: "owner",
+        tool: "compare",
+        action: "read",
+        destination: "in-memory",
+        task: "comparison",
+        revision: JSON.stringify([
+          a,
+          b,
+          sources
+            .filter((s) => s.id === a || s.id === b)
+            .map((s) => s.revision),
+        ]),
+      },
+      signal,
+    );
     const result = await client.callTool(
       { name: "compare_lines", arguments: { left: a, right: b } },
       undefined,

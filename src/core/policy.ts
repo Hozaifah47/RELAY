@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Store } from "./store";
+import type { Intent } from "./authority";
 import { hash } from "./files";
 export type Rights = {
   worker: string;
@@ -25,34 +26,52 @@ export function authorize(
 }
 export class Broker {
   constructor(private db: Store) {}
-  remember(tool: string, args: unknown, expires: number) {
-    this.db.run(
-      "INSERT OR REPLACE INTO grants VALUES(?,?,?)",
+  private intent(tool: "launch" | "research", args: unknown): Intent {
+    const target = args as { path?: string; url?: string };
+    return {
+      project: this.db.authority.project,
+      task: "desktop",
+      worker: "owner",
       tool,
-      hash(JSON.stringify(args)),
+      action: tool === "research" ? "read" : "execute",
+      executable: target.path,
+      domain: target.url ? new URL(target.url).host : undefined,
+      destination: target.url ?? target.path ?? "",
+      revision: hash(JSON.stringify(args)),
+    };
+  }
+  remember(
+    tool: "launch" | "research",
+    args: unknown,
+    expires: number,
+    once = tool === "research",
+  ) {
+    const intent = this.intent(tool, args);
+    this.db.authority.grant(
+      intent,
+      once ? "once" : "day",
+      intent.worker,
       expires,
     );
   }
   revoke(tool: string) {
-    this.db.run("DELETE FROM grants WHERE tool=?", tool);
-  }
-  permits(tool: string, args: unknown) {
-    return !!this.db.rows(
-      "SELECT 1 FROM grants WHERE tool=? AND revision=? AND expires>?",
+    this.db.run(
+      "DELETE FROM permissions WHERE project=? AND tool=? AND kind!='deny'",
+      this.db.authority.project,
       tool,
-      hash(JSON.stringify(args)),
-      Date.now(),
-    ).length;
+    );
+  }
+  permits(tool: "launch" | "research", args: unknown) {
+    return this.db.authority.decision(this.intent(tool, args)) === "allow";
   }
   async execute<T>(
-    tool: string,
+    tool: "launch" | "research",
     args: unknown,
     signal: AbortSignal,
     action: () => Promise<T>,
   ) {
     signal.throwIfAborted();
-    if (!this.permits(tool, args))
-      throw Error("Permission required for these exact inputs.");
+    this.db.authority.consume(this.intent(tool, args), signal);
     const id = randomUUID();
     this.db.run(
       "INSERT INTO tool_runs VALUES(?,?,?,?,?)",

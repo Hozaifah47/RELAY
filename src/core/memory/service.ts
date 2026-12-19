@@ -237,6 +237,18 @@ export class GraphService {
         hash(wire) !== record.digest
       )
         throw Error("Context changed. Preview again.");
+      this.core.authority.reviewed(
+        {
+          project,
+          task: record.turn,
+          worker: record.agent,
+          tool: "context",
+          action: "send",
+          destination: record.destination,
+          revision: record.digest,
+        },
+        signal,
+      );
       record.events.push(event("dispatch"));
       this.persist(record);
       const delivery = this.send(wire).catch(() => undefined);

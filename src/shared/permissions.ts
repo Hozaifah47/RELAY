@@ -1,0 +1,35 @@
+import { z } from "zod";
+export const mode = z.enum(["Observe", "Supervised", "Autopilot"]);
+export const lifetime = z.enum(["once", "task", "hour", "project"]);
+export const tools = z.enum([
+  "relay_note",
+  "digest",
+  "launch",
+  "research",
+  "compare",
+  "context",
+  "team",
+  "codex",
+]);
+export const permissions = z.strictObject({
+  mode,
+  project: z.string(),
+  rules: z.array(
+    z.strictObject({
+      id: z.uuid(),
+      principal: z.string(),
+      tool: tools,
+      kind: z.union([lifetime, z.literal("deny"), z.literal("day")]),
+      expires: z.number().nullable(),
+      scope: z.string(),
+    }),
+  ),
+});
+export type Mode = z.infer<typeof mode>;
+export type Lifetime = z.infer<typeof lifetime>;
+export type Tool = z.infer<typeof tools>;
+export const policyCommands = {
+  policyMode: z.strictObject({ mode }),
+  policyBlock: z.strictObject({ project: z.string(), tool: tools }),
+  policyRevoke: z.strictObject({ project: z.string(), id: z.uuid() }),
+};

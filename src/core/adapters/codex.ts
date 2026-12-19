@@ -240,6 +240,7 @@ export class Codex implements AgentAdapter {
     this.turn = z
       .object({ turn: z.object({ id: z.string().min(1) }) })
       .parse(result).turn.id;
+    const messages = new Map<string, string>();
     while (true) {
       if (this.failure) throw this.failure;
       if (!this.frames.length)
@@ -296,6 +297,7 @@ export class Codex implements AgentAdapter {
         if (c.threadId !== this.thread || c.turn.id !== this.turn) continue;
         this.turn = "";
         this.awaiting.clear();
+        for (const text of messages.values()) yield { kind: "message", text };
         yield { kind: "end", status: c.turn.status };
         return;
       }
@@ -307,12 +309,21 @@ export class Codex implements AgentAdapter {
       )
         continue;
       if (method === "item/agentMessage/delta") {
-        const { delta } = scope
+        const { delta, itemId } = scope
           .extend({ delta: z.string(), itemId: z.string() })
           .parse(params);
-        if (sensitive.test(delta) || delta.length > 8192)
+        const text = (messages.get(itemId) ?? "") + delta;
+        if (sensitive.test(text) || text.length > 8192 || messages.size > 64)
           throw Error("Unsafe provider message.");
-        yield { kind: "message", text: delta };
+        messages.set(itemId, text);
+      }
+      if (method === "item/completed") {
+        const { item } = z
+          .object({ item: z.object({ id: z.string() }) })
+          .parse(params);
+        const text = messages.get(item.id);
+        messages.delete(item.id);
+        if (text) yield { kind: "message", text };
       }
       if (method === "thread/tokenUsage/updated") {
         const { tokenUsage } = scope

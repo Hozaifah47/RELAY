@@ -93,14 +93,38 @@ function start() {
     }
     const r = checked.data,
       controller = new AbortController();
-    if (["stop", "revoke", "revokeReview", "forgetNode"].includes(r.op))
+    const halt =
+      r.op.startsWith("policy") ||
+      ["stop", "revoke", "pick", "select"].includes(r.op);
+    if (
+      halt ||
+      [
+        "revokeCalculator",
+        "agentInterrupt",
+        "agentCorrect",
+        "teamStop",
+        "revokeReview",
+        "forgetNode",
+      ].includes(r.op)
+    )
       for (const job of jobs) job.abort();
+    if (halt) team.stop();
+    const cancelled = halt ? session.stop() : undefined;
     jobs.add(controller);
     chain = chain
       .then(async () => {
         try {
           controller.signal.throwIfAborted();
           const cmd = validate(r.op, r.args);
+          await cancelled;
+          const policy = core.authority;
+          const previous = policy.project;
+          controller.signal.throwIfAborted();
+          if (cmd.op === "policyMode") policy.setMode(cmd.args.mode);
+          if (cmd.op === "policyBlock")
+            policy.block(cmd.args.project, cmd.args.tool);
+          if (cmd.op === "policyRevoke")
+            policy.revoke(cmd.args.project, cmd.args.id);
           const teamBusy =
             team.state && ["running", "stopping"].includes(team.state.status);
           const agentBusy =
@@ -114,6 +138,8 @@ function start() {
             (agentBusy && ["teamStart", "teamResume"].includes(cmd.op))
           )
             throw Error("Stop active sessions before switching exercises.");
+          if (cmd.op === "teamStart" || cmd.op === "teamResume")
+            policy.guard("team", "exercise");
           if (cmd.op === "teamStart")
             void team.start(cmd.args.mode, cmd.args.limit);
           if (cmd.op === "teamStop" && team.state?.id === cmd.args.id)
@@ -121,20 +147,32 @@ function start() {
           if (cmd.op === "teamResume")
             void team.resume(cmd.args.id, cmd.args.owner);
           if (cmd.op === "agentProbe") {
+            policy.guard("codex", "probe");
             if (cmd.args.target === "installed" && !runtime)
               throw Error("Codex installation unavailable.");
             await connections[cmd.args.target].test(controller.signal);
           }
           if (cmd.op === "agentModel")
             connections[cmd.args.target].select(cmd.args.model);
-          if (cmd.op === "agentStart")
-            session.start(
-              cmd.args.original,
-              cmd.args.goal,
-              connections.fixture.state.selected,
-            );
+          if (cmd.op === "agentStart" || cmd.op === "agentSave") {
+            const { original, goal, model, options } = cmd.args;
+            const selected = connections.fixture.state.selected ?? "fixture";
+            if ((model ?? "fixture") !== selected)
+              throw Error("Model changed. Review the brief again.");
+            if (cmd.op === "agentStart")
+              session.start(original, goal, selected, options);
+            else session.save(original, goal, selected, options);
+          }
+          if (cmd.op === "agentCorrect")
+            await session.correct(cmd.args.id, cmd.args.goal, cmd.args.options);
+          if (cmd.op === "agentReconcile") session.reconcile(cmd.args.id);
           if (cmd.op === "agentDecide")
-            session.decide(cmd.args.id, cmd.args.digest, cmd.args.allow);
+            session.decide(
+              cmd.args.id,
+              cmd.args.digest,
+              cmd.args.allow,
+              cmd.args.lifetime,
+            );
           if (cmd.op === "agentInterrupt") await session.interrupt(cmd.args.id);
           if (cmd.op === "agentResume") session.resume(cmd.args.id);
           let tool: Snapshot["tool"];
@@ -169,6 +207,7 @@ function start() {
                 "launch",
                 target,
                 Date.now() + (r.grant === "day" ? 86400000 : 10000),
+                r.grant === "once",
               );
             try {
               const pid = await launch(broker, target, controller.signal);
@@ -188,13 +227,21 @@ function start() {
           }
           const result =
             cmd.op.startsWith("agent") ||
+            cmd.op.startsWith("policy") ||
             cmd.op.startsWith("team") ||
             Object.hasOwn(toolCommands, cmd.op)
               ? core.view()
               : await core.handle(cmd, r.folder, controller.signal, r.grant);
+          if (previous !== policy.project) session.select();
           result.agent = session.state;
+          result.versions = session.versions();
+          result.permissions = policy.summary();
           result.tool = tool;
-          if (core.rows("SELECT 1 FROM grants WHERE tool='launch'").length) {
+          if (
+            result.permissions.rules.some(
+              (rule) => rule.tool === "launch" && rule.kind !== "deny",
+            )
+          ) {
             try {
               result.calculatorAllowed = broker.permits(
                 "launch",

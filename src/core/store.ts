@@ -1,5 +1,6 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { openDatabase } from "./database";
+import { Authority } from "./authority";
 import { GraphIndex, structured } from "./memory/graph-index";
 import { tokenizer } from "./memory/packet";
 import { randomUUID } from "node:crypto";
@@ -17,10 +18,15 @@ export class Store {
   db: DatabaseSync;
   cache = new Map<string, Excerpt[]>();
   readonly graphs = new GraphIndex(this);
+  readonly authority = new Authority(this);
   constructor(profile: string, migrations: string) {
     this.db = openDatabase(profile, migrations);
     this.transaction(() => {
       this.graphs.endReview();
+      this.run(
+        "DELETE FROM permissions WHERE kind IN ('task','once') OR expires<=?",
+        Date.now(),
+      );
       // An older profile could have treated a scoped .md file as plain text.
       // Reclassify the cached source before any history or offline view opens.
       if (
@@ -291,6 +297,16 @@ export class Store {
         this.run("DELETE FROM sources WHERE id=?", sourceId);
       } else {
         this.graphs.purge(project);
+        this.run("DELETE FROM permissions WHERE project=?", project);
+        this.run("DELETE FROM brief_versions WHERE project=?", project);
+        for (const { id } of this.rows(
+          "SELECT id FROM sessions WHERE json_extract(payload,'$.project')=?",
+          project,
+        )) {
+          this.run("DELETE FROM session_events WHERE session=?", id);
+          this.run("DELETE FROM session_actions WHERE session=?", id);
+          this.run("DELETE FROM sessions WHERE id=?", id);
+        }
         this.run(
           "DELETE FROM settings WHERE key='project' AND value=?",
           project,

@@ -85,6 +85,7 @@ input.on("line", (line) => {
           : "Requesting two local notes.",
       },
     });
+    send({ method: "item/completed", params: { ...scope, item: { id: "1" } } });
     send({
       method: "thread/tokenUsage/updated",
       params: { ...scope, tokenUsage: { total: { totalTokens: 42 } } },
@@ -108,7 +109,7 @@ input.on("line", (line) => {
       },
     });
   } else if (result && id === 501) propose(502, "result.md");
-  else if (result && id === 502)
+  else if (result && id === 502) {
     send({
       method: "item/agentMessage/delta",
       params: {
@@ -117,4 +118,6 @@ input.on("line", (line) => {
         delta: " Checkpoint saved. Interrupt to exercise recovery.",
       },
     });
+    send({ method: "item/completed", params: { ...scope, item: { id: "2" } } });
+  }
 });

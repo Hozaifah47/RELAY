@@ -45,6 +45,9 @@ export class CoreSupervisor {
       data.op === "revoke" ||
       data.op === "revokeReview" ||
       data.op === "teamStop" ||
+      data.op.startsWith("policy") ||
+      data.op === "revokeCalculator" ||
+      data.op === "agentCorrect" ||
       data.op === "agentInterrupt";
     if (this.pending.size >= this.capacity + (priority ? 1 : 0))
       throw Error(

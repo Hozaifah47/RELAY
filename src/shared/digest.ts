@@ -1,7 +1,10 @@
 import type { Packet } from "./protocol";
+import { sensitive } from "./privacy";
 
 export function render(p: Pick<Packet, "items">) {
   const blocks = p.items.map(({ path, first, last, body }) => {
+    if (sensitive.test(path) || sensitive.test(body))
+      throw Error("Sensitive content cannot be exported.");
     const link = path
       .split("/")
       .map((part) =>
