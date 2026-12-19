@@ -108,7 +108,7 @@ export function roles(scope: string | true | undefined, n: number) {
 export function unavailable(a: Attributes, block = false) {
   return Object.keys(a).some(
     (k) =>
-      /^(when|condition|role|roles|access|permission|permissions|visibility|acl|unless|if|requires-access)$/i.test(
+      /(?:^|[-_])(when|conditions?|roles?|access|permissions?|visibility|acl|unless|if|allow|deny|restricted|private|visible|audience|auth|scopes|expires|expiry)(?:$|[-_])/i.test(
         k,
       ) ||
       (/^scope$/i.test(k) && (k !== "scope" || block)),

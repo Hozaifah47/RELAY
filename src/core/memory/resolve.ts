@@ -56,7 +56,7 @@ export function indexRows(
     const name = node.id.toLowerCase(),
       title = (node.title + " " + row(node).keywords.join(" ")).toLowerCase();
     const body = node.blocks
-      .filter((b) => !["edges", "tests"].includes(b.kind))
+      .filter((b) => !["edges", "tests", "route"].includes(b.kind))
       .map((b) => b.text)
       .join("\n")
       .toLowerCase();
@@ -97,7 +97,8 @@ export function renderNode(
     const critical =
       block.kind === "warning" ||
       block.kind === "policy" ||
-      node.type === "warning";
+      node.type === "warning" ||
+      node.type === "policy";
     if (level === "dense" && !critical && block !== concise) continue;
     const prefix = block.kind === "full" ? "" : "[" + block.kind + "] ";
     if (block.text.trim()) sections.push(prefix + block.text);

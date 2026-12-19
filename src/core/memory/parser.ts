@@ -222,6 +222,12 @@ export function parseObjectGraph(original: string): Parsed {
       : verbatim && !/^ {0,3}::end(?:[ \t]|$)/.test(raw)
         ? undefined
         : tag(raw, n);
+    if (!t && !inFence && !verbatim && /^ {0,3}::node(?=$|\s|\[)/i.test(raw))
+      bad(
+        n,
+        "node",
+        "Use ::node[id=name] with no space before the bracket. Escape examples with a backslash.",
+      );
     if (t) {
       explicit = true;
       if (block && !block.implicit) {

@@ -1,5 +1,6 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { openDatabase } from "./database";
+import { GraphIndex } from "./memory/graph-index";
 import { randomUUID } from "node:crypto";
 import {
   mission,
@@ -14,9 +15,11 @@ import { scan, chunks, terms, hash, estimate, type Project } from "./files";
 export class Store {
   db: DatabaseSync;
   cache = new Map<string, Excerpt[]>();
+  readonly graphs = new GraphIndex(this);
   constructor(profile: string, migrations: string) {
     this.db = openDatabase(profile, migrations);
     this.transaction(() => {
+      this.graphs.endReview();
       this.run(
         "DELETE FROM settings WHERE key='project' AND NOT EXISTS (SELECT 1 FROM projects WHERE id=settings.value AND active=1)",
       );
@@ -75,6 +78,7 @@ export class Store {
     signal.throwIfAborted();
     const old = new Map(this.sources(project.id).map((s) => [s.path, s]));
     this.transaction(() => {
+      this.graphs.sync(project.id, files, rebuild);
       for (const [path, s] of old)
         if (!files.has(path)) {
           this.run("DELETE FROM sources WHERE id=?", s.id);
@@ -260,6 +264,7 @@ export class Store {
         );
         this.run("DELETE FROM sources WHERE id=?", sourceId);
       } else {
+        this.graphs.purge(project);
         this.run(
           "DELETE FROM settings WHERE key='project' AND value=?",
           project,

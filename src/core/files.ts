@@ -103,7 +103,7 @@ export async function scan(
         }
         if (
           !entry.isFile() ||
-          !/[.](md|markdown|txt)$/i.test(name) ||
+          !/[.](md|markdown|txt|og)$/i.test(name) ||
           excluded.has(hash(project.id + path))
         )
           continue;

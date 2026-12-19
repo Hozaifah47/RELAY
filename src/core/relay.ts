@@ -27,6 +27,7 @@ export class Relay extends Store {
       id,
     )[0];
     if (!p) throw Error("Folder permission unavailable.");
+    this.graphs.endReview();
     this.active = { id, root: String(p.root), identity: String(p.identity) };
     this.run("INSERT OR REPLACE INTO settings VALUES('project',?)", id);
     this.current =
