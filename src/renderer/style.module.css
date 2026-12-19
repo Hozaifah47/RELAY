@@ -303,6 +303,7 @@ label {
   color: var(--dim);
   margin: 8px 0;
 }
+textarea,
 input,
 select {
   display: block;
@@ -312,8 +313,32 @@ select {
   max-width: 100%;
   accent-color: var(--clay);
 }
+textarea,
 input {
   width: 100%;
+}
+textarea {
+  resize: vertical;
+  min-height: 4.5em;
+  line-height: 1.5;
+}
+.brief {
+  max-width: 86ch;
+  overflow-wrap: anywhere;
+}
+.brief summary {
+  padding: 8px 0;
+}
+.brief textarea[rows="1"] {
+  field-sizing: content;
+  min-height: calc(1.5em + 18px);
+  max-height: 12em;
+}
+.brief .row {
+  margin-block: 8px;
+}
+.brief select {
+  min-width: 0;
 }
 .feed {
   max-height: clamp(150px, 29vh, 360px);

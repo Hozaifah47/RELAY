@@ -33,6 +33,7 @@ import {
 import type { Snapshot, Source, Excerpt, Args } from "../shared/protocol";
 import s from "./style.module.css";
 import { Agents, usePrompt } from "./Agents";
+import { Permissions } from "./Permissions";
 import { Cable } from "lucide-react";
 import { TeamPanel } from "./TeamPanel";
 import { GraphMemory } from "./GraphMemory";
@@ -683,7 +684,14 @@ export function App() {
         const next = await api.agentStatus({});
         if (!ended)
           set((old) =>
-            old ? { ...old, agent: next.agent, team: next.team } : old,
+            old && old.project === next.project
+              ? {
+                  ...old,
+                  agent: next.agent,
+                  team: next.team,
+                  permissions: next.permissions,
+                }
+              : old,
           );
       } catch {
         if (!ended) fail("Status unavailable. Refresh to reconnect.");
@@ -971,8 +979,13 @@ export function App() {
           <div className={s.row}>
             {page !== "Settings" && folder}
             <span className={s.fill} />
-            <span className={s.mode}>
-              <ShieldCheck /> {busy ? "Working…" : "Supervised"}
+            <span
+              className={s.mode}
+              role="status"
+              aria-label="Current execution mode"
+            >
+              <ShieldCheck />{" "}
+              {busy ? "Working…" : (data.permissions?.mode ?? "Supervised")}
             </span>
             <button
               aria-label="New mission"
@@ -1201,6 +1214,7 @@ export function App() {
           {page === "Settings" && (
             <>
               <h1>Settings</h1>
+              <Permissions data={data} run={run} />
               <h2>Folder permissions</h2>
               <p>
                 Approve local indexing of Markdown, text and ObjectGraph files.
