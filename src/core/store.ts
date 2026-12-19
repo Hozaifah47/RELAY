@@ -1,6 +1,7 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { openDatabase } from "./database";
-import { GraphIndex } from "./memory/graph-index";
+import { GraphIndex, structured } from "./memory/graph-index";
+import { tokenizer } from "./memory/packet";
 import { randomUUID } from "node:crypto";
 import {
   mission,
@@ -20,6 +21,21 @@ export class Store {
     this.db = openDatabase(profile, migrations);
     this.transaction(() => {
       this.graphs.endReview();
+      // An older profile could have treated a scoped .md file as plain text.
+      // Reclassify the cached source before any history or offline view opens.
+      if (
+        !this.rows("SELECT 1 FROM settings WHERE key='graph-classified'").length
+      ) {
+        const candidates = this.rows(
+          "SELECT s.id,s.path,s.project,group_concat(c.body,char(10) ORDER BY c.first) AS body FROM sources s JOIN chunks c ON s.id=c.source WHERE s.id IN (SELECT source FROM chunks WHERE body LIKE '%::node%') GROUP BY s.id",
+        );
+        for (const row of candidates) {
+          if (!structured(String(row.path), String(row.body))) continue;
+          this.clearMissions(String(row.project), String(row.id));
+          this.run("DELETE FROM sources WHERE id=?", row.id);
+        }
+        this.run("INSERT INTO settings VALUES('graph-classified','1')");
+      }
       this.run(
         "DELETE FROM settings WHERE key='project' AND NOT EXISTS (SELECT 1 FROM projects WHERE id=settings.value AND active=1)",
       );
@@ -70,15 +86,25 @@ export class Store {
     );
   }
   async sync(project: Project, signal: AbortSignal, rebuild = false) {
+    const approved = this.graphs.authorized(project.id);
     const files = await scan(
       project,
       new Set(this.exclusions(project.id)),
       signal,
+      approved,
     );
+    const countTokens =
+      approved &&
+      [...files.values()].some((file) => file.body.includes("::dense"))
+        ? await tokenizer()
+        : undefined;
     signal.throwIfAborted();
     const old = new Map(this.sources(project.id).map((s) => [s.path, s]));
     this.transaction(() => {
-      this.graphs.sync(project.id, files, rebuild);
+      const reclassified = [...old.values()].filter((s) => files.has(s.path));
+      this.graphs.sync(project.id, files, rebuild, approved, countTokens);
+      for (const s of reclassified)
+        if (!files.has(s.path)) this.clearMissions(project.id, s.id);
       for (const [path, s] of old)
         if (!files.has(path)) {
           this.run("DELETE FROM sources WHERE id=?", s.id);
@@ -273,19 +299,22 @@ export class Store {
         this.run("UPDATE projects SET active=0 WHERE id=?", project);
         this.run("DELETE FROM sources WHERE project=?", project);
       }
-      for (const row of this.rows(
-        "SELECT id,payload FROM missions WHERE project=?",
-        project,
-      )) {
-        if (sourceId && !String(row.payload).includes(sourceId)) continue;
-        const id = String(row.id);
-        this.run("UPDATE missions SET payload=NULL WHERE id=?", id);
-        this.run("DELETE FROM actions WHERE mission=?", id);
-        this.run("DELETE FROM artifacts WHERE mission=?", id);
-        this.event(id, "forgotten", "Local content removed.");
-      }
+      this.clearMissions(project, sourceId);
     });
     this.cache.clear();
     this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  }
+  private clearMissions(project: string, sourceId?: string) {
+    for (const row of this.rows(
+      "SELECT id,payload FROM missions WHERE project=?",
+      project,
+    )) {
+      if (sourceId && !String(row.payload).includes(sourceId)) continue;
+      const id = String(row.id);
+      this.run("UPDATE missions SET payload=NULL WHERE id=?", id);
+      this.run("DELETE FROM actions WHERE mission=?", id);
+      this.run("DELETE FROM artifacts WHERE mission=?", id);
+      this.event(id, "forgotten", "Local content removed.");
+    }
   }
 }

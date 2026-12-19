@@ -77,7 +77,10 @@ function validateIndex(
     });
 }
 
-export function parseObjectGraph(original: string): Parsed {
+export function parseObjectGraph(
+  original: string,
+  countTokens?: (text: string) => number,
+): Parsed {
   const lines = original.replace(/^\uFEFF/, "").split(/\r?\n/);
   if (lines.at(-1) === "") lines.pop();
   const nodes: Variant[] = [],
@@ -165,6 +168,12 @@ export function parseObjectGraph(original: string): Parsed {
     if (!block) return;
     block.last = last;
     block.text = buffer.join("\n");
+    if (block.kind === "dense" && countTokens && countTokens(block.text) > 32)
+      bad(
+        block.first,
+        "dense-length",
+        "Shorten the dense keywords to 32 tokens or fewer.",
+      );
     if (node) {
       if (block.kind === "edges") {
         for (const [i, s] of buffer.entries()) {

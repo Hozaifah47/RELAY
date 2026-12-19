@@ -53,6 +53,7 @@ export class Relay extends Store {
         ? layout.safeParse(JSON.parse(String(saved))).data
         : undefined,
       project: id,
+      graphApprovalNeeded: !!id && !this.graphs.authorized(id),
       graphs: id ? this.graphs.documents(id) : [],
       root: this.active?.root ?? "",
       projects: this.rows("SELECT id,root FROM projects WHERE active=1"),
@@ -91,6 +92,10 @@ export class Relay extends Store {
         id,
         root,
         dir.key,
+      );
+      this.run(
+        "INSERT OR REPLACE INTO settings VALUES(?,'allowed')",
+        "graph-root:" + id,
       );
       this.select(id);
     }

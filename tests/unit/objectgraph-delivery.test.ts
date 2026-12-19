@@ -140,6 +140,7 @@ it("delivers the ordered worker closure exactly once, meters the actual frame an
   expect(reader).toHaveBeenCalledOnce();
   expect(seen[0]).toContain("backwards seek");
   expect(seen[0]).not.toMatch(marker);
+  expect(seen[0]).not.toContain("theme");
   expect(seen[0]).not.toContain(home);
   const record = sent.turns[0];
   expect(record.events.map((e) => e.stage)).toEqual([

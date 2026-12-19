@@ -188,7 +188,12 @@ export function resolve(
         id,
         type: node.type,
         title: node.title,
-        text: renderNode(node, view.links.get(id) ?? [], chosen, query),
+        text: renderNode(
+          node,
+          (view.links.get(id) ?? []).filter((edge) => distance.has(edge.to)),
+          chosen,
+          query,
+        ),
         reason: d === 0 ? "direct" : "required",
         distance: d,
         via: via.get(id),

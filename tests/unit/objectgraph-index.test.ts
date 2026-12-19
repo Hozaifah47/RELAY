@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {
+  copyFileSync,
   mkdtempSync,
   mkdirSync,
   writeFileSync,
@@ -10,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Relay } from "../../src/core/relay";
+import { openDatabase } from "../../src/core/database";
 import { compare } from "../../src/core/compare";
 import { resolve } from "../../src/core/memory/resolve";
 const playback = readFileSync(
@@ -34,6 +36,110 @@ afterEach(() => {
 });
 const refresh = () => core.sync(core.active!, signal);
 const document = () => core.graphs.documents(project)[0];
+it("decodes quoted titles and enforces the dense token limit during indexing", async () => {
+  const input = (n: number) =>
+    "::node[id=t title='Reader\\'s guide']\n::dense\n" +
+    " unit".repeat(n) +
+    "\n::end\n::end";
+  writeFileSync(file, input(32));
+  await refresh();
+  const id = document().documentId;
+  expect(core.graphs.open(project, id).view.nodes.get("t")?.title).toBe(
+    "Reader's guide",
+  );
+  writeFileSync(file, input(33));
+  await refresh();
+  expect(document().diagnostics[0]).toMatchObject({
+    code: "dense-length",
+    line: 2,
+  });
+  expect(core.graphs.open(project, id).view.nodes.size).toBe(0);
+  expect(readFileSync(file, "utf8")).toBe(input(33));
+});
+it("upgrades a note-only profile without extending consent or exposing legacy mixed-scope digest content", async () => {
+  const migrations = join(home, "migrations"),
+    profile = join(home, "legacy");
+  mkdirSync(migrations);
+  for (let n = 1; n <= 5; n++) {
+    const file = "00" + n + ".sql";
+    copyFileSync(join("migrations", file), join(migrations, file));
+  }
+  const db = openDatabase(profile, migrations);
+  const draft = (
+    await core.handle({
+      op: "plan",
+      args: { project, goal: "Timing", budget: 2000 },
+    })
+  ).current!;
+  const note = draft.payload!.items[0];
+  const mixed = "mixed.md";
+  writeFileSync(join(root, mixed), playback);
+  db.prepare("INSERT INTO projects VALUES(?,?,?,1)").run(
+    project,
+    root,
+    core.active!.identity,
+  );
+  db.prepare("INSERT INTO settings VALUES('project',?)").run(project);
+  db.prepare("INSERT INTO sources VALUES(?,?,?,?,?,?,0,0)").run(
+    note.id,
+    project,
+    mixed,
+    note.revision,
+    1,
+    "old",
+  );
+  db.prepare("INSERT INTO chunks VALUES(?,?,?,?,?,?)").run(
+    note.id,
+    mixed,
+    "",
+    playback,
+    1,
+    36,
+  );
+  db.prepare(
+    "INSERT INTO missions(id,project,state,seq,stamp,payload) VALUES(?,?,'waiting',0,1,?)",
+  ).run(
+    draft.id,
+    project,
+    JSON.stringify({
+      ...draft.payload,
+      items: [{ ...note, path: mixed, body: playback }],
+    }),
+  );
+  db.close();
+  const upgraded = new Relay(profile, "migrations");
+  try {
+    expect(upgraded.view().current?.payload).toBeNull();
+    expect(upgraded.rows("SELECT * FROM chunks")).toEqual([]);
+    const scoped = await upgraded.handle({ op: "snapshot", args: {} });
+    expect(scoped.graphApprovalNeeded).toBe(true);
+    expect(scoped.graphs).toEqual([]);
+    expect(scoped.sources.map((n) => n.path)).toEqual(["notes.md"]);
+    expect(JSON.stringify(scoped)).not.toContain("REVIEWER_ONLY");
+    const approved = await upgraded.handle({ op: "pick", args: {} }, root);
+    expect(approved.graphApprovalNeeded).toBe(false);
+    expect(approved.graphs).toHaveLength(2);
+    await upgraded.handle({ op: "revoke", args: { project } });
+    expect(upgraded.graphs.authorized(project)).toBe(false);
+  } finally {
+    upgraded.db.close();
+  }
+});
+it("removes a pending plain digest when the source becomes scoped", async () => {
+  const draft = (
+    await core.handle({
+      op: "plan",
+      args: { project, goal: "Timing", budget: 2000 },
+    })
+  ).current!;
+  writeFileSync(join(root, "notes.md"), playback);
+  await refresh();
+  expect(core.get(project, draft.id).payload).toBeNull();
+  expect(core.rows("SELECT * FROM actions WHERE mission=?", draft.id)).toEqual(
+    [],
+  );
+  expect(core.sources(project)).toHaveLength(0);
+});
 it("keeps mixed sources out of FTS, comparison, inspection and export", async () => {
   writeFileSync(join(root, "copy.txt"), playback);
   writeFileSync(join(root, "example.md"), "~~~\n::node[id=example]\n~~~");

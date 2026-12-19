@@ -39,12 +39,7 @@ export function attrs(input: string, line: number, offset = 1) {
         i++;
         value = "";
         while (i < input.length && input[i] !== q) {
-          if (
-            q === '"' &&
-            input[i] === "\\" &&
-            ["\\", '"'].includes(input[i + 1])
-          )
-            i++;
+          if (input[i] === "\\" && ["\\", q].includes(input[i + 1])) i++;
           value += input[i++];
         }
         if (input[i] !== q) return problem("Close the quoted value.");
@@ -75,7 +70,7 @@ export function tag(line: string, n: number) {
   for (let i = 1; i < tail.length; i++) {
     const c = tail[i];
     if (quote) {
-      if (quote === '"' && c === "\\" && ["\\", '"'].includes(tail[i + 1])) {
+      if (c === "\\" && ["\\", quote].includes(tail[i + 1])) {
         i++;
         continue;
       }

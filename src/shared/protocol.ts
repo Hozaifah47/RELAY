@@ -85,6 +85,7 @@ export const layout = z.strictObject({
 export type Layout = z.infer<typeof layout>;
 export const snapshot = z.object({
   graphs: z.array(graphDocument).optional(),
+  graphApprovalNeeded: z.boolean().optional(),
   graph: graphResult.optional(),
   layout: layout.optional(),
   tool: result.optional(),

@@ -8,7 +8,7 @@ import { fence } from "./grammar";
 
 // Plain notes with actual node declarations also go through scoped indexing.
 // Fenced examples in ordinary Markdown stay ordinary Markdown.
-function structured(path: string, body: string) {
+export function structured(path: string, body: string) {
   if (/\.og$/i.test(path)) return true;
   if (!/::node\b/i.test(body)) return false;
   let marker: string | undefined;
@@ -33,6 +33,13 @@ export class GraphIndex {
     this.endReview();
     this.store.run("DELETE FROM graph_documents WHERE project=?", project);
     this.store.run("DELETE FROM settings WHERE key=?", "disclosure:" + project);
+    this.store.run("DELETE FROM settings WHERE key=?", "graph-root:" + project);
+  }
+  authorized(project: string) {
+    return !!this.store.rows(
+      "SELECT 1 FROM settings WHERE key=? AND value='allowed'",
+      "graph-root:" + project,
+    ).length;
   }
   // A restart cannot resume a native approval. Revoke temporary handles even
   // after a crash, while retaining worker receipts across normal restarts.
@@ -67,6 +74,8 @@ export class GraphIndex {
     this.store.transaction(() => this.rotate(id, review));
   }
   check(project: string, id: string, revision?: string) {
+    if (!this.authorized(project))
+      throw Error("Folder permission unavailable.");
     const doc = this.store.rows(
       "SELECT * FROM graph_documents WHERE id=? AND project=?",
       id,
@@ -113,6 +122,8 @@ export class GraphIndex {
     project: string,
     files: Awaited<ReturnType<typeof scan>>,
     rebuild: boolean,
+    approved: boolean,
+    countTokens?: (text: string) => number,
   ) {
     const old = new Map(
       this.store
@@ -122,6 +133,7 @@ export class GraphIndex {
     for (const [path, file] of files) {
       if (!structured(path, file.body)) continue;
       files.delete(path);
+      if (!approved) continue;
       const before = old.get(path);
       old.delete(path);
       if (
@@ -137,7 +149,7 @@ export class GraphIndex {
       let nodes: Variant[] = [],
         diagnostics: Diagnostic[];
       try {
-        const parsed = parseObjectGraph(file.body);
+        const parsed = parseObjectGraph(file.body, countTokens);
         nodes = parsed.nodes;
         diagnostics = parsed.diagnostics;
       } catch (error) {
