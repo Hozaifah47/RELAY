@@ -1,10 +1,10 @@
 # Relay roadmap
 
-Relay is a local-first assistant for one Ubuntu user. This roadmap follows the ten-phase order requested on 18 December 2026. The [master brief](../Relay-Codex-Prompt.md) still governs engineering, permissions and verification. The [ObjectGraph brief](../Relay-Codex-Kit/relay-briefs/Relay-ObjectGraph.md) specifies memory semantics. The [UI brief](../Relay-Codex-Kit/relay-briefs/Relay-UI.md) and [reference image](../Relay-Codex-Kit/relay-briefs/Relay-Atlas.png) supersede the original visual direction.
+Relay is a local-first assistant for one Ubuntu user. This roadmap follows the ten-phase order requested on 18 December 2026. The [master brief](../Relay-Codex-Prompt.md) still governs engineering, permissions and verification. The [ObjectGraph brief](../Relay-Codex-Kit/relay-briefs/Relay-ObjectGraph.md) specifies memory semantics. The [UI brief](../Relay-Codex-Kit/relay-briefs/Relay-UI.md) and [reference image](../Relay-Codex-Kit/relay-briefs/Relay-Yggdrasil.png) supersede the original visual direction.
 
 ## Phase status and effort
 
-**Phases 1–7 passed their offline exit checks by 20 December 2026.** The [verification record](STATUS.md) explains the host sandbox limitation. The [ObjectGraph matrix](OBJECTGRAPH.md), [Codex review](CODEX-REVIEW.md) and [team review](TEAM-REVIEW.md) distinguish local evidence from live coverage. The [Phase 6 review](GATEWAY-REVIEW.md) covers installed CLI sessions and anonymous model discovery. See the [Atlas review](ATLAS-REVIEW.md) and [Ember X11 checks](EMBER-REVIEW.md) for Phase 7. Work is paused before Phase 8.
+**Phases 1–7 passed their offline exit checks by 20 December 2026.** The [verification record](STATUS.md) explains the host sandbox limitation. The [ObjectGraph matrix](OBJECTGRAPH.md), [Codex review](CODEX-REVIEW.md) and [team review](TEAM-REVIEW.md) distinguish local evidence from live coverage. The [Phase 6 review](GATEWAY-REVIEW.md) covers installed CLI sessions and anonymous model discovery. See the [Yggdrasil review](YGGDRASIL-REVIEW.md) and [Ember X11 checks](EMBER-REVIEW.md) for Phase 7. Work is paused before Phase 8.
 
 The effort column suggests a starting setting for GPT-6.3 Astra based on the work involved. These are engineering recommendations without comparative benchmarks. Use **low** for routine documentation and reruns. Raise effort for a difficult diagnosis, then lower it again when the diagnosis is complete.
 
@@ -16,7 +16,7 @@ The effort column suggests a starting setting for GPT-6.3 Astra based on the wor
 | 4. Codex integration and permission system | Complete offline | High | Verify consent, revocation and protocol behavior around real effects. |
 | 5. Multi-agent orchestration | Complete offline | `xhigh` | Reason through concurrent work, recovery and conflicting edits. |
 | 6. Model gateway and free-tier provider integration | Complete offline | High | Enforce destination, eligibility, usage and spending rules. |
-| 7. Interactive Memory Atlas and Ember V3 | Complete offline | High | Combine layout, performance, receipt-backed highlighting and desktop lifecycle checks. |
+| 7. Interactive Yggdrasil and Ember V3 | Complete offline | High | Combine layout, performance, receipt-backed highlighting and desktop lifecycle checks. |
 | 8. Personal assistant and external tools | Partial | High | Test tool permissions, data exposure and external side effects. |
 | 9. Autonomous workflows | Pending | High | Check recurrence, time zones, consent and crash-safe retries. |
 | 10. Optimization, testing and distribution | Partial | High | Profile representative workloads and verify release artifacts. |
@@ -35,7 +35,7 @@ The audit includes the work on `feature/objectgraph` at `302ddbd`, including `fe
 | 4. Codex integration and permission system | Partial | A local App Server fixture exercises approvals and recovery. Live isolation and general grants are pending. |
 | 5. Multi-agent orchestration | Partial | The ACP exercise supports two sessions, repair, conflict checks and handoff. General mission orchestration remains. |
 | 6. Model gateway and free-tier provider integration | Pending | No model gateway, provider catalog or enforced free-tier route exists. |
-| 7. Interactive Memory Atlas | Pending | No receipt-backed tree or synchronized Atlas inspector exists. The React Flow team view serves a different purpose. |
+| 7. Interactive Yggdrasil | Pending | No receipt-backed tree or synchronized Yggdrasil inspector exists. The React Flow team view serves a different purpose. |
 | 8. Personal assistant and external tools | Partial | Offline digests, a local research reader, application grants and MCP comparison exist. Tool controls and broader personal workflows remain. |
 | 9. Autonomous workflows | Pending | Scheduling, routines and a persistent inbox remain. |
 | 10. Optimization, testing and distribution | Partial | Local tests and an early Linux package smoke run exist. Full release validation and performance targets remain. |
@@ -60,7 +60,7 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 
 - [x] Preserve working mission history, folder attachment, approval, pause, stop, agent prompts, team graph, handoff, activity, memory and settings actions.
 - [x] Replace the rail and chat composer with the reference's 48 px masthead, compact workspace, resizable dock, shortcut strip and real `relay >` entry. Keep Stop available at all sizes.
-- [x] Build the pixel firefly and RELAY wordmark. Bundle Source Serif 4 and JetBrains Mono with licenses. Use matte charcoal, cream, sand, fired clay and warm gold. Reserve glow for verified Atlas paths.
+- [x] Build the pixel firefly and RELAY wordmark. Bundle Source Serif 4 and JetBrains Mono with licenses. Use matte charcoal, cream, sand, fired clay and warm gold. Reserve glow for verified Yggdrasil paths.
 - [x] Link Missions, Agents, Memory and Tools. Show actual process state, task, elapsed time, measured usage, pending reviews, diffs and events. Use an em dash for unknown values.
 - [x] Route ordinary goals, @mentions, attachments and slash commands through typed intents. Never interpret prompt text as shell input.
 - [x] Support Ctrl+K, F1–F5, arrows, Enter, Escape, visible focus, keyboard equivalents, high contrast and reduced motion. Persist layout and filters per project. Use a drawer and tabbed dock below 1000 px.
@@ -118,7 +118,7 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 
 **Exit check** — Exercise missing credentials, zero quota, rate limiting, cancellation, provider switch and prohibited fallback with deterministic transports. Run live checks only with authorization and record exact limits.
 
-## 7. Interactive Memory Atlas
+## 7. Interactive Yggdrasil
 
 - [x] Build the reference's responsive 72/28 canvas and inspector split, project breadcrumb, search, zoom, fit, synchronized terminal tree, token meter and low-memory List mode.
 - [x] Use stable IDs for deterministic Canvas 2D geometry, tapered ivory fibers and accessible DOM labels. Handle collision, clustering, duplicate names and non-tree links. Keep React Flow for team tasks.
@@ -154,7 +154,7 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 ## 10. Optimization, testing and distribution
 
 - [x] Maintain Vitest and Electron regression suites, temporary profiles and an initial Linux AppImage build path. Retain early fixture measurements as historical evidence.
-- [ ] Measure cold and warm startup, idle and two-worker peak memory, disk use, indexing, packet delivery, long feeds and Atlas frame time on documented hardware. Distinguish live and fixture results.
+- [ ] Measure cold and warm startup, idle and two-worker peak memory, disk use, indexing, packet delivery, long feeds and Yggdrasil frame time on documented hardware. Distinguish live and fixture results.
 - [ ] Repeat Ember checks under native composited Ubuntu Xorg with the normal sandbox, multi-monitor and scaling changes, real minimize and restore, and sustained CPU and private-memory measurements on an 8 GB laptop.
 - [ ] Profile rendering and indexing, bound caches, batch stream updates, shut down idle workers and offer safe cleanup and single-worker operation.
 - [ ] Run accessibility, high contrast, reduced motion, keyboard, resize, failure recovery, authority, no-network and missing-runtime regressions. Preserve screenshots and measured benchmarks.

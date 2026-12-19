@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { launchDesktop } from "./harness";
 
-test("Atlas follows the selected reader, never lights an unconfirmed turn and supports List", async () => {
-  const home = await mkdtemp(join(tmpdir(), "relay-atlas-")),
+test("Yggdrasil follows the selected reader, never lights an unconfirmed turn and supports List", async () => {
+  const home = await mkdtemp(join(tmpdir(), "relay-yggdrasil-")),
     notes = join(home, "notes");
   await mkdir(notes);
   await copyFile(
@@ -19,7 +19,7 @@ test("Atlas follows the selected reader, never lights an unconfirmed turn and su
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true }).first();
     const click = (name: string) => button(name).click();
-    const map = page.getByRole("group", { name: "Memory map" });
+    const map = page.getByRole("group", { name: "Yggdrasil memory map" });
     const confirmed = map.locator('[data-mark="confirmed"]');
     const turn = page.getByLabel("Context turn");
     await click("New mission");
@@ -28,8 +28,12 @@ test("Atlas follows the selected reader, never lights an unconfirmed turn and su
     await page.keyboard.press("F3");
     await click("List");
     await expect(map).toHaveCount(0);
-    await click("Atlas");
+    await click("Yggdrasil");
+    const title = page.getByRole("heading", { name: "Yggdrasil", exact: true });
+    await expect(title).toBeVisible();
     await map.getByRole("button").first().click();
+    await expect(button("Focus timing-contract")).toBeVisible();
+    await expect(title).toBeVisible();
     await expect(confirmed).toHaveCount(0);
     await button("Focus timing-contract").press("ArrowRight");
     await expect(button("Focus audio-clock")).toBeFocused();
@@ -105,7 +109,7 @@ test("Atlas follows the selected reader, never lights an unconfirmed turn and su
     await click("List");
     await expect(page.locator("canvas")).toHaveCount(0);
     await expect(page.locator('[data-confirmed="true"]')).toHaveCount(1);
-    await click("Atlas");
+    await click("Yggdrasil");
     await page.evaluate(async () => {
       const { project } = await window.relay.snapshot({});
       await window.relay.agentStart({
@@ -133,7 +137,7 @@ test("Atlas follows the selected reader, never lights an unconfirmed turn and su
 });
 
 test("clusters a thousand duplicate labels and resizes without overlap", async () => {
-  const home = await mkdtemp(join(tmpdir(), "relay-atlas-large-")),
+  const home = await mkdtemp(join(tmpdir(), "relay-yggdrasil-large-")),
     notes = join(home, "notes");
   await mkdir(notes);
   await writeFile(
@@ -151,7 +155,7 @@ test("clusters a thousand duplicate labels and resizes without overlap", async (
         .getByRole("button", { name, exact: true })
         .first()
         .click({ timeout: 5000 });
-    const map = page.getByRole("group", { name: "Memory map" });
+    const map = page.getByRole("group", { name: "Yggdrasil memory map" });
     const points = map.locator("button[data-point]");
     const frame = () =>
       page.evaluate(
@@ -208,7 +212,7 @@ test("clusters a thousand duplicate labels and resizes without overlap", async (
     await expect(points).toHaveCount(1);
     await click("Focus n-999");
     await frame();
-    console.log("Atlas 1000 nodes ms", {
+    console.log("Yggdrasil 1000 nodes ms", {
       open,
       resize,
       searchAndFocus: Date.now() - start,

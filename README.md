@@ -47,7 +47,7 @@ Copy [playback.og](Relay-Codex-Kit/relay-briefs/playback.og) to a test folder an
 
 Reviewer access requires a separate native approval. A role switch clears the previous turns. The graph reader runs locally without a model or provider. See [supported syntax, privacy limits and benchmarks](docs/OBJECTGRAPH.md).
 
-In **Memory**, open an ObjectGraph file from the map or file list. Use the arrow keys and Enter on map labels. Expand groups, search by ID, zoom or choose **Fit**. A ring marks focus. Dashes show a preview, dots show an unconfirmed send and coral tips mark acknowledged nodes. Select a reader in the dock to return to its last confirmed turn. **List** removes both canvases and keeps the source and context controls. Mode, zoom and filter are saved per folder. See the [Atlas checks and screenshots](docs/ATLAS-REVIEW.md).
+In **Memory**, open an ObjectGraph file from **Yggdrasil** or the file list. Use the arrow keys and Enter on map labels. Expand groups, search by ID, zoom or choose **Fit**. A ring marks focus. Dashes show a preview, dots show an unconfirmed send and coral tips mark acknowledged nodes. Select a reader in the dock to return to its last confirmed turn. **List** removes both canvases and keeps the source and context controls. Mode, zoom and filter are saved per folder. See the [Yggdrasil checks and screenshots](docs/YGGDRASIL-REVIEW.md).
 
 ## Ember desktop companion
 

@@ -42,4 +42,4 @@ The [terminal brief](../Relay-Codex-Kit/relay-briefs/Relay-UI.md) guided this de
 | R-26, R-27, R-35 | The desktop test exercised absent installation, empty permissions, valid selection, disabled secret submission, saved versions, correction, revoke, block, unblock, all three modes and recovery from an existing file. No page or console errors were recorded. |
 | R-36 | In the final walkthrough the app became ready in 1,046 ms. The first pending approval appeared in 852 ms including Playwright scrolling, the child launch and polling. This is a single fixture measurement. |
 
-The installation was unavailable in the screenshots because the test harness intentionally limits PATH. Installed metadata was tested separately. Multi-agent scheduling and interactive Atlas work remain outside this phase.
+The installation was unavailable in the screenshots because the test harness intentionally limits PATH. Installed metadata was tested separately. Multi-agent scheduling and interactive Yggdrasil work remain outside this phase.

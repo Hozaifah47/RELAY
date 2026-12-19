@@ -6,7 +6,7 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
-import { layoutTree, type Branch, type Mark } from "./atlas";
+import { layoutTree, type Branch, type Mark } from "./yggdrasil-layout";
 import { drawMarks, drawTree } from "./fibers";
 import g from "./graph.module.css";
 
@@ -59,7 +59,7 @@ function paint(
     draw(c);
   }
 }
-export function Atlas({ nodes, focus, marks, zoom, setZoom, pick }: Props) {
+export function Yggdrasil({ nodes, focus, marks, zoom, setZoom, pick }: Props) {
   const box = useRef<HTMLDivElement>(null),
     base = useRef<HTMLCanvasElement>(null),
     overlay = useRef<HTMLCanvasElement>(null);
@@ -151,7 +151,7 @@ export function Atlas({ nodes, focus, marks, zoom, setZoom, pick }: Props) {
         ref={box}
         onKeyDown={moveFocus}
         role="group"
-        aria-label="Memory map"
+        aria-label="Yggdrasil memory map"
       >
         <div className={g.scene} style={{ width, height: h }}>
           <canvas aria-hidden="true" ref={base} />

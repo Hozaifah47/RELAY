@@ -38,7 +38,7 @@ import { containsSecret } from "../shared/privacy";
 import { Cable } from "lucide-react";
 import { TeamPanel } from "./TeamPanel";
 import { GraphMemory } from "./GraphMemory";
-import { Atlas } from "./Atlas";
+import { Yggdrasil } from "./Yggdrasil";
 import { CompanionPreferences } from "./CompanionSettings";
 import { Tools } from "./Tools";
 import { Workflow } from "lucide-react";
@@ -269,7 +269,11 @@ function Memory({
     );
   return (
     <>
-      <h1>Memory</h1>
+      <h1>
+        {data.graphs?.length && !note && prefs.memoryMode !== "List"
+          ? "Yggdrasil"
+          : "Memory"}
+      </h1>
       {data.graphApprovalNeeded && (
         <p>
           This folder has note access only. Choose it again with the folder
@@ -282,10 +286,10 @@ function Memory({
             <>
               <div className={s.row}>
                 <span className={s.fill}>Projects / {name(data.root)}</span>
-                {(["Atlas", "List"] as const).map((mode) => (
+                {(["Yggdrasil", "List"] as const).map((mode) => (
                   <button
                     key={mode}
-                    aria-pressed={(prefs.memoryMode ?? "Atlas") === mode}
+                    aria-pressed={(prefs.memoryMode ?? "Yggdrasil") === mode}
                     onClick={() => change({ memoryMode: mode })}
                   >
                     {mode}
@@ -294,12 +298,12 @@ function Memory({
               </div>
               {prefs.memoryMode !== "List" && (
                 <div className={s.fileMap}>
-                  <Atlas
+                  <Yggdrasil
                     nodes={files}
                     focus=""
                     marks={new Map()}
-                    zoom={prefs.atlasZoom ?? 100}
-                    setZoom={(atlasZoom) => change({ atlasZoom })}
+                    zoom={prefs.yggdrasilZoom ?? 100}
+                    setZoom={(yggdrasilZoom) => change({ yggdrasilZoom })}
                     pick={(id) => {
                       if (busy) return;
                       if (data.graphs?.some((d) => d.documentId === id))

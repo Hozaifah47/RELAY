@@ -37,6 +37,55 @@ function oldDatabase() {
 }
 
 describe("local database foundation", () => {
+  it("preserves saved map zoom, List and unrelated settings through the Yggdrasil upgrade", () => {
+    for (let n = 1; n <= 9; n++) {
+      const name = String(n).padStart(3, "0") + ".sql";
+      copyFileSync(join("migrations", name), join(dir, name));
+    }
+    const prior = openDatabase(home, dir);
+    try {
+      const insert = prior.prepare("INSERT INTO settings VALUES(?,?)");
+      insert.run(
+        "layout:a",
+        JSON.stringify({
+          memoryMode: "Atlas",
+          atlasZoom: 140,
+          memoryFilter: "Direct",
+          dock: 220,
+        }),
+      );
+      insert.run(
+        "layout:b",
+        JSON.stringify({ memoryMode: "List", atlasZoom: 80 }),
+      );
+      insert.run("layout:c", "invalid");
+      insert.run("preference", "Atlas");
+    } finally {
+      prior.close();
+    }
+    const upgraded = openDatabase(home, "migrations");
+    try {
+      const get = (key: string) =>
+        String(
+          upgraded.prepare("SELECT value FROM settings WHERE key=?").get(key)
+            ?.value,
+        );
+      expect(JSON.parse(get("layout:a"))).toEqual({
+        memoryMode: "Yggdrasil",
+        yggdrasilZoom: 140,
+        memoryFilter: "Direct",
+        dock: 220,
+      });
+      expect(JSON.parse(get("layout:b"))).toEqual({
+        memoryMode: "List",
+        yggdrasilZoom: 80,
+      });
+      expect(get("layout:c")).toBe("invalid");
+      expect(get("preference")).toBe("Atlas");
+    } finally {
+      upgraded.close();
+    }
+  });
   it("uses a private WAL database with FTS5, foreign keys and secure deletion", () => {
     const db = openDatabase(home, "migrations");
     try {

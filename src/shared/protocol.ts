@@ -90,8 +90,8 @@ export const layout = z.strictObject({
   tab: z.enum(["agents", "activity"]),
   filter: z.enum(["All", "Open", "Verified"]),
   zoom: z.number().int().min(90).max(130),
-  atlasZoom: z.number().int().min(60).max(220).optional(),
-  memoryMode: z.enum(["Atlas", "List"]).optional(),
+  yggdrasilZoom: z.number().int().min(60).max(220).optional(),
+  memoryMode: z.enum(["Yggdrasil", "List"]).optional(),
   memoryFilter: z.enum(["All", "Turn", "Direct"]).optional(),
   budget,
 });

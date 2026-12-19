@@ -15,8 +15,8 @@ import {
   X,
 } from "lucide-react";
 import type { Snapshot, Layout } from "../shared/protocol";
-import { Atlas, moveFocus } from "./Atlas";
-import { delivery, hierarchy } from "./atlas";
+import { Yggdrasil, moveFocus } from "./Yggdrasil";
+import { delivery, hierarchy } from "./yggdrasil-layout";
 import type { GraphDocument, GraphResult, Receipt } from "../shared/graph";
 import s from "./style.module.css";
 import g from "./graph.module.css";
@@ -165,19 +165,19 @@ export function GraphMemory({
     marks.size > 0 && marks.values().next().value === "confirmed";
   const current =
     focus || active?.nodes.find((n) => n.reason === "direct")?.id || "";
-  const point = graph.atlas.find((n) => n.id === current);
+  const point = graph.yggdrasil.find((n) => n.id === current);
   const reason = active?.nodes.find((n) => n.id === current);
   const filter = query.trim().toLowerCase();
   const scopeFilter = active ? (prefs.memoryFilter ?? "All") : "All";
   const rows = useMemo(() => {
-    if (!filter && scopeFilter === "All") return graph.atlas;
+    if (!filter && scopeFilter === "All") return graph.yggdrasil;
     const keywords = new Map(graph.rows.map((r) => [r.id, r.keywords]));
     const include = new Set(
       active?.nodes
         .filter((n) => scopeFilter !== "Direct" || n.reason === "direct")
         .map((n) => n.id),
     );
-    return graph.atlas.filter(
+    return graph.yggdrasil.filter(
       (r) =>
         (scopeFilter === "All" || include.has(r.id)) &&
         (!filter ||
@@ -331,12 +331,12 @@ export function GraphMemory({
     <div className={g.columns}>
       <div className={g.map} inert={drawer}>
         <div className={g.top}>
-          <h1>Memory {list ? "list" : "atlas"}</h1>
+          <h1>{list ? "Memory list" : "Yggdrasil"}</h1>
           <div className={g.modes}>
-            {(["Atlas", "List"] as const).map((mode) => (
+            {(["Yggdrasil", "List"] as const).map((mode) => (
               <button
                 key={mode}
-                aria-pressed={(list ? "List" : "Atlas") === mode}
+                aria-pressed={(list ? "List" : "Yggdrasil") === mode}
                 onClick={() => change({ memoryMode: mode })}
               >
                 {mode}
@@ -420,7 +420,7 @@ export function GraphMemory({
         {list ? (
           <div className={g.full}>{directory}</div>
         ) : rows.length ? (
-          <Atlas
+          <Yggdrasil
             key={JSON.stringify([
               filter,
               scopeFilter,
@@ -429,8 +429,8 @@ export function GraphMemory({
             nodes={rows}
             focus={current}
             marks={marks}
-            zoom={prefs.atlasZoom ?? 100}
-            setZoom={(atlasZoom) => change({ atlasZoom })}
+            zoom={prefs.yggdrasilZoom ?? 100}
+            setZoom={(yggdrasilZoom) => change({ yggdrasilZoom })}
             pick={(id) => {
               focusPoint(id);
               if (window.innerWidth < 1000) openDrawer(true);

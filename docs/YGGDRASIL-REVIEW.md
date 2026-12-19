@@ -1,12 +1,14 @@
-# Interactive Memory Atlas
+# Yggdrasil
 
-Verified locally on 20 December 2026. Compare the [1366 × 768 capture](screenshots/atlas-1366.png) and [1024 × 700 capture](screenshots/atlas-1024.png) with the [reference](../Relay-Codex-Kit/relay-briefs/Relay-Atlas.png). Both retain the warm terminal masthead, serif title, dark canvas, inspector, dock and keyboard strip. The smaller view keeps a 300 px inspector with scrolling. The supplied playback document has four authorized worker nodes, three confirmed in this turn. The narrow layout moves the inspector into a drawer. See also the [Ember verification](EMBER-REVIEW.md).
+The Phase 8 rename retains the **Memory** workspace, F3 and `/memory`. Migration 010 carries forward the map selection and zoom without changing List mode or the reader filter. The screenshots below were recaptured with the new name. The supplied reference retains its original lettering.
+
+Verified locally on 20 December 2026. Compare the [1366 × 768 capture](screenshots/yggdrasil-1366.png) and [1024 × 700 capture](screenshots/yggdrasil-1024.png) with the [reference](../Relay-Codex-Kit/relay-briefs/Relay-Yggdrasil.png). Both retain the warm terminal masthead, serif title, dark canvas, inspector, dock and keyboard strip. The smaller view keeps a 300 px inspector with scrolling. The supplied playback document has four authorized worker nodes, three confirmed in this turn. The narrow layout moves the inspector into a drawer. See also the [Ember verification](EMBER-REVIEW.md).
 
 ## Behavior and measurements
 
-F3 shows a project map for folders with ObjectGraph documents. Plain notes retain their existing browser. The [layout](../src/renderer/atlas.ts) visits authorized parents and dependencies, including disconnected cycles. Each ID occupies one slot or belongs to one expandable group. Layout uses document order, stable ID seeds and available size. The [canvas](../src/renderer/Atlas.tsx) keeps a separate selection layer, no continuous animation and a 3.5 million pixel budget per layer. Groups have counts and no receipt glow. List removes the canvases. The inspector pages 64 entries at a time. Text bodies enter the inspector through checked source or preview requests.
+F3 shows a project map for folders with ObjectGraph documents. Plain notes retain their existing browser. The [layout](../src/renderer/yggdrasil-layout.ts) visits authorized parents and dependencies, including disconnected cycles. Each ID occupies one slot or belongs to one expandable group. Layout uses document order, stable ID seeds and available size. The [canvas](../src/renderer/Yggdrasil.tsx) keeps a separate selection layer, no continuous animation and a 3.5 million pixel budget per layer. Groups have counts and no receipt glow. List removes the canvases. The inspector pages 64 entries at a time. Text bodies enter the inspector through checked source or preview requests.
 
-On Ubuntu 26.04.1, Intel i5-1135G7 and 7,237,200 KiB visible memory, Electron 45.8.1 ran with GPU acceleration disabled in disposable profiles. One foundation run measured the following actions. Timings include Playwright and two animation frames for the Atlas. They do not predict sustained frame rates.
+On Ubuntu 26.04.1, Intel i5-1135G7 and 7,237,200 KiB visible memory, Electron 45.8.1 ran with GPU acceleration disabled in disposable profiles. One foundation run measured the following actions. Timings include Playwright and two animation frames for Yggdrasil. They do not predict sustained frame rates.
 
 | Check | Observed |
 | --- | --- |
@@ -19,7 +21,7 @@ On Ubuntu 26.04.1, Intel i5-1135G7 and 7,237,200 KiB visible memory, Electron 45
 
 ## Interaction checks
 
-- [Atlas tests](../tests/e2e/atlas.spec.ts) opened the project map, switched List and Atlas, opened a file, moved focus by arrow and Enter, added and removed a preview selection, opened source and returned. Preview showed dashed marks. Send produced three confirmations. A newer unconfirmed receipt in the disposable database produced zero coral IDs. Selecting the reader twice returned to the confirmed turn. The unrelated Codex exercise showed no delivery. Return left the reader view.
+- [Yggdrasil tests](../tests/e2e/yggdrasil.spec.ts) opened the project map, switched List and Yggdrasil, opened a file, moved focus by arrow and Enter, added and removed a preview selection, opened source and returned. Preview showed dashed marks. Send produced three confirmations. A newer unconfirmed receipt in the disposable database produced zero coral IDs. Selecting the reader twice returned to the confirmed turn. The unrelated Codex exercise showed no delivery. Return left the reader view.
 - Turn and Direct filters changed membership. Zoom in, Fit and Zoom out changed scale. List removed both canvas elements. Expanding a cluster and going Back restored the overview. Next and Previous paged distinct ranges. Search isolated n-999 among duplicate titles. The geometry test checked label rectangles while resizing.
 - [ObjectGraph tests](../tests/e2e/objectgraph.spec.ts) exercised keyword submission, selection, depth, detail, token breakdown, dependency links, source range, clearing, saving and removing preferences, grant denial, approval and revocation, forgetting, restoration and live source changes. At 360 px the inspector opened, closed, dismissed from the shade and reopened for source inspection. The same test checks 780, 1024 and 1366 px and collects console errors.
 - [Ember tests](../tests/e2e/companion.spec.ts) opened Settings, switched Off, Perch and Roam, changed corner, toggled updates, trail and motion, and verified stored values on restart. Off disabled dependent fields at 360 px. The overlay accepts no clicks. The private desktop run verified the receiving window underneath.
@@ -48,7 +50,7 @@ Design read from the [UI brief](../Relay-Codex-Kit/relay-briefs/Relay-UI.md) and
 | R-16 | PASS. Labels describe memory and desktop behavior directly. |
 | R-17 | PASS. Measurements above come from local test runs. |
 | R-18 | PASS. No endorsements appear. |
-| R-19 | PASS. Atlas redraws on demand. Ember can be still or Off. |
+| R-19 | PASS. Yggdrasil redraws on demand. Ember can be still or Off. |
 | R-20 | PASS. The supplied tree direction and terminal identity remain visible together. |
 | R-21 | PASS. The brief specifies the charcoal workspace. |
 | R-22 | PASS. All interactive tips have authorized IDs. Ember uses the provided pixels. |

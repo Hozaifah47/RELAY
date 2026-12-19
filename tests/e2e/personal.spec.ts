@@ -161,7 +161,7 @@ test("selects a screenshot, denies a script and checks reviewed counts without a
   const path = join(home, "notes.txt"),
     png = join(home, "screen.png");
   await writeFile(path, "Review one\n\nReview two\n");
-  await copyFile("docs/screenshots/atlas-1024.png", png);
+  await copyFile("docs/screenshots/yggdrasil-1024.png", png);
   const click = (name: string) =>
     page
       .getByRole("button", { name, exact: true })

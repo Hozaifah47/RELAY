@@ -149,7 +149,7 @@ export class GraphService {
       preference,
       markers,
       rows: indexRows(view, query),
-      atlas: Array.from(
+      yggdrasil: Array.from(
         view.nodes.values(),
         ({ id, title, type, first, last, attrs }) => ({
           id,

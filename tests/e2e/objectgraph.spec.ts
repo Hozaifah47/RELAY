@@ -122,7 +122,12 @@ test("shows only authorized nodes and verified local turns, invalidates live vie
             .map((el) => el.tagName),
         ),
       ).toEqual([]);
-      await page.screenshot({ path: info.outputPath("memory-" + w + ".png") });
+      await expect(
+        page.getByRole("heading", { name: "Yggdrasil", exact: true }),
+      ).toBeVisible();
+      await page.screenshot({
+        path: info.outputPath("yggdrasil-" + w + ".png"),
+      });
     }
     await click("Inspector");
     await click("Close inspector");

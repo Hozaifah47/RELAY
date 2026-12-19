@@ -1,5 +1,5 @@
-import type { AtlasNode, GraphResult, Receipt } from "../shared/graph";
-export type Branch = Pick<AtlasNode, "id" | "title" | "parent" | "links">;
+import type { YggdrasilNode, GraphResult, Receipt } from "../shared/graph";
+export type Branch = Pick<YggdrasilNode, "id" | "title" | "parent" | "links">;
 export type Mark = "confirmed" | "preview" | "unconfirmed";
 export function delivery(graph: GraphResult, turn?: Receipt) {
   const marks = new Map<string, Mark>();
@@ -18,7 +18,7 @@ export function delivery(graph: GraphResult, turn?: Receipt) {
       : stage === "preview"
         ? "preview"
         : "unconfirmed";
-  const visible = new Set(graph.atlas.map((n) => n.id));
+  const visible = new Set(graph.yggdrasil.map((n) => n.id));
   if (turn.nodes.every((n) => visible.has(n.id)))
     for (const n of turn.nodes) marks.set(n.id, mark);
   return marks;

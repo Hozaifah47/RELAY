@@ -1,6 +1,6 @@
 # Phase 2 interface review
 
-The [UI brief](../Relay-Codex-Kit/relay-briefs/Relay-UI.md) and [reference](../Relay-Codex-Kit/relay-briefs/Relay-Atlas.png) set the direction. The terminal uses the reference's masthead, split workspace, ruled dock and prompt. Missions replaces the reference's Atlas canvas with history and processes for this phase. Review captures at [1366 × 768](screenshots/missions-1366.png), [1024 × 700](screenshots/missions-1024.png) and [360 × 620](screenshots/missions-360.png).
+The [UI brief](../Relay-Codex-Kit/relay-briefs/Relay-UI.md) and [reference](../Relay-Codex-Kit/relay-briefs/Relay-Yggdrasil.png) set the direction. The terminal uses the reference's masthead, split workspace, ruled dock and prompt. Missions replaces the reference's Yggdrasil canvas with history and processes for this phase. Review captures at [1366 × 768](screenshots/missions-1366.png), [1024 × 700](screenshots/missions-1024.png) and [360 × 620](screenshots/missions-360.png).
 
 ## Anti-slop checks
 
@@ -42,7 +42,7 @@ The user selected During mode after the first shell implementation. These checks
 | R-09 | Pass. The count reports current work. No promotional badges. |
 | R-10 | Pass. Opaque panes keep text clear during scrolling. |
 | R-12 | Pass. Thin borders separate panes without floating shadows. |
-| R-13 | Pass. Glow is reserved for confirmed Atlas paths in Phase 7. |
+| R-13 | Pass. Glow is reserved for confirmed Yggdrasil paths in Phase 7. |
 | R-14 | Pass. Lists and columns preserve reading order across tasks and events. |
 | R-19 | Pass. Immediate selection and focus changes work without animation. |
 | R-22 | Pass. The pixel firefly provides the requested brand mark. |

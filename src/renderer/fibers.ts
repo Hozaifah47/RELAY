@@ -1,4 +1,4 @@
-import { seed, type Geometry, type Mark, type Tip } from "./atlas";
+import { seed, type Geometry, type Mark, type Tip } from "./yggdrasil-layout";
 type Pen = CanvasRenderingContext2D;
 const tau = Math.PI * 2;
 function generator(id: string) {

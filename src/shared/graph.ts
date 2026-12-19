@@ -112,7 +112,7 @@ export const receipt = z.strictObject({
   acknowledgment: hash.optional(),
 });
 export type Receipt = z.infer<typeof receipt>;
-export const atlasNode = z.strictObject({
+export const yggdrasilNode = z.strictObject({
   id: name,
   title: z.string(),
   type: z.string(),
@@ -121,12 +121,12 @@ export const atlasNode = z.strictObject({
   parent: name.optional(),
   links: z.array(z.strictObject({ label: z.string(), to: name })),
 });
-export type AtlasNode = z.infer<typeof atlasNode>;
+export type YggdrasilNode = z.infer<typeof yggdrasilNode>;
 export const graphResult = z.strictObject({
   ...location,
   role,
   rows: z.array(indexRow),
-  atlas: z.array(atlasNode).max(5000),
+  yggdrasil: z.array(yggdrasilNode).max(5000),
   capped: z.boolean(),
   markers: z.array(hash),
   turns: z.array(receipt),

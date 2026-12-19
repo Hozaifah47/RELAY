@@ -1,5 +1,9 @@
 import { expect, it } from "vitest";
-import { delivery, hierarchy, layoutTree } from "../../src/renderer/atlas";
+import {
+  delivery,
+  hierarchy,
+  layoutTree,
+} from "../../src/renderer/yggdrasil-layout";
 import type { GraphResult, Receipt } from "../../src/shared/graph";
 
 const nodes = Array.from({ length: 1000 }, (_, i) => ({
@@ -47,7 +51,7 @@ it("requires a matching recipient, revision, ID set and final acknowledgment", (
     documentId: "doc",
     revision: "rev",
     role: "worker",
-    atlas: [{ id: "a" }],
+    yggdrasil: [{ id: "a" }],
   } as GraphResult;
   const receipt = {
     documentId: "doc",

@@ -58,4 +58,4 @@ The [terminal brief](../Relay-Codex-Kit/relay-briefs/Relay-UI.md) guided the cha
 | R-26, R-27, R-35, C-2 | The [desktop scenarios](../tests/e2e/team.spec.ts) exercised invalid limits, empty Room, queued and delivered messages, a correction, profile changes, review expiry refresh, denial, rollback and history. The production build passed. |
 | R-05, R-06, R-07, R-11, R-20, R-21, R-29 through R-31, C-1, C-3 | Source Serif identifies the goal. JetBrains Mono aligns task names and hashes. Gold draws attention to review. The existing map grid locates related tasks. The terminal keeps its square controls, dark surface and persistent dock. |
 
-The Atlas, branding and other shell views were outside this edit.
+Yggdrasil, branding and other shell views were outside this edit.
