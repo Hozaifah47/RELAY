@@ -1,7 +1,13 @@
 import { z } from "zod";
 import { companionSettings } from "./companion";
 import { gateway, gatewayCommands } from "./gateway";
-import { result, toolCommands } from "./tools";
+import {
+  result,
+  toolCommands,
+  toolReview,
+  reviewedTools,
+  toolEvidence,
+} from "./tools";
 import { team, profile, options, post, change, note } from "./team";
 import { sessionState, draft, version } from "./agent";
 import { policyCommands, permissions, lifetime } from "./permissions";
@@ -100,6 +106,7 @@ export const snapshot = z.object({
   companion: companionSettings.optional(),
   companionAvailable: z.boolean().optional(),
   tool: result.optional(),
+  toolHistory: z.array(toolEvidence).max(10).optional(),
   calculatorAllowed: z.boolean().optional(),
   team: team.optional(),
   teamHistory: z
@@ -129,6 +136,7 @@ export const snapshot = z.object({
 export type Snapshot = z.infer<typeof snapshot>;
 const project = { project: id };
 export const commands = {
+  toolStatus: z.strictObject({}),
   saveCompanion: companionSettings,
   ...gatewayCommands,
   agentCliStart: z.strictObject({
@@ -232,6 +240,7 @@ export function validate(op: string, args: unknown): Command {
 export const request = z
   .strictObject({
     grant: z.enum(["once", "day"]).optional(),
+    review: toolReview.optional(),
     id,
     op: z.enum(Object.keys(commands) as Operation[]),
     args: z.unknown(),
@@ -239,12 +248,21 @@ export const request = z
   })
   .superRefine((data, ctx) => {
     if (
+      reviewedTools.has(data.op) !== !!data.review ||
+      (data.review &&
+        (!data.grant ||
+          (data.op === "selectFile") !== !!data.review.file ||
+          ["grantCalculator", "runScript"].includes(data.op) !==
+            !!data.review.binary)) ||
       !commands[data.op].strict().safeParse(data.args).success ||
       (data.folder !== undefined && data.op !== "pick") ||
       (data.grant !== undefined &&
         data.op !== "grantCalculator" &&
         !(
           [
+            "selectFile",
+            "runScript",
+            "compare",
             "research",
             "grantReview",
             "teamChange",

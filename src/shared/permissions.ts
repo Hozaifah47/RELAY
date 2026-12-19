@@ -7,6 +7,8 @@ export const tools = z.enum([
   "launch",
   "research",
   "compare",
+  "document",
+  "script",
   "context",
   "team",
   "codex",

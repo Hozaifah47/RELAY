@@ -58,7 +58,13 @@ it("reopens a grant, launches a disposable process, rejects changed inputs and r
     const snap = await r.handle({ op: "pick", args: {} }, "sample");
     const changes = await compare(
       r,
-      { project: snap.project!, a: snap.sources[0].id, b: snap.sources[1].id },
+      {
+        project: snap.project!,
+        a: snap.sources[0].id,
+        b: snap.sources[1].id,
+        left: snap.sources[0].revision,
+        right: snap.sources[1].revision,
+      },
       controller.signal,
     );
     expect(changes.join("")).toContain("Playback");
@@ -90,6 +96,7 @@ it("extracts a cited local page without contacting a form, a redirect target or 
       signal = new AbortController().signal;
     const report = await browser.extract(origin + "/", signal);
     expect(report.text).toContain("Playback review");
+    expect(report.engine).toBe("Chromium");
     expect(report.url).toBe(origin + "/");
     expect(report.forms).toBe(1);
     expect(browser.deny(report.revision)).toContain("denied");

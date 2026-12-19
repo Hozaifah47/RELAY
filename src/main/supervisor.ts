@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { activity, type Activity } from "../shared/companion";
+import type { ToolReview } from "../shared/tools";
 import {
   coreFailure,
   graphInvalidation,
@@ -20,7 +21,11 @@ interface Pending {
   reject: (reason: Error) => void;
   timer: ReturnType<typeof setTimeout>;
 }
-export type Invocation = Command & { folder?: string; grant?: "once" | "day" };
+export type Invocation = Command & {
+  folder?: string;
+  grant?: "once" | "day";
+  review?: ToolReview;
+};
 
 const lost = "Relay Core stopped. Refresh to reconcile any interrupted action.";
 
@@ -44,6 +49,7 @@ export class CoreSupervisor {
       throw Error("Relay Core is shutting down. Refresh after it exits.");
     const priority =
       data.op === "stop" ||
+      data.op === "clearTool" ||
       data.op === "revoke" ||
       data.op === "revokeReview" ||
       data.op === "teamStop" ||

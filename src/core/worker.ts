@@ -11,11 +11,8 @@ import { installation } from "../shared/connections";
 import { join } from "node:path";
 import { TeamRunner } from "./team";
 import { Gateway } from "./gateway";
-import { toolCommands } from "../shared/tools";
-import { Research } from "./research";
-import { Broker } from "./policy";
-import { application, launch } from "./apps";
-import type { Snapshot } from "../shared/protocol";
+import { toolCommands, toolEvidence } from "../shared/tools";
+import { PersonalTools } from "./personal";
 
 const port = process.parentPort;
 function start() {
@@ -29,8 +26,7 @@ function start() {
     : defaultCompanion;
   core.activity = (activity) => port.postMessage({ activity });
   const gateway = new Gateway(core);
-  const browser = new Research(),
-    broker = new Broker(core);
+  const personal = new PersonalTools(core);
   const team = new TeamRunner(
     core,
     process.argv[2],
@@ -60,6 +56,7 @@ function start() {
     watched = "",
     timer: NodeJS.Timeout | undefined;
   const jobs = new Set<AbortController>();
+  const toolJobs = new Set<AbortController>();
   async function observe() {
     const root = core.active?.root ?? "";
     if (root === watched) return;
@@ -116,6 +113,8 @@ function start() {
     const r = checked.data,
       controller = new AbortController();
     const cmd = validate(r.op, r.args);
+    const toolOperation = Object.hasOwn(toolCommands, cmd.op);
+    if (cmd.op === "clearTool") for (const job of toolJobs) job.abort();
     const halt =
       r.op.startsWith("policy") ||
       ["stop", "revoke", "pick", "select"].includes(r.op);
@@ -151,6 +150,7 @@ function start() {
       resetModel ||
       [
         "revokeCalculator",
+        "clearTool",
         "revokeReview",
         "teamStop",
         "teamCancel",
@@ -168,6 +168,7 @@ function start() {
       () => false,
     );
     if (!urgent) jobs.add(controller);
+    if (toolOperation && !urgent) toolJobs.add(controller);
     chain = chain
       .then(async () => {
         try {
@@ -177,6 +178,7 @@ function start() {
             throw Error("No active turn. Refresh the workspace.");
           const policy = core.authority;
           const previous = policy.project;
+          if (halt || cmd.op === "forget") personal.clear();
           controller.signal.throwIfAborted();
           if (cmd.op === "policyMode") policy.setMode(cmd.args.mode);
           if (cmd.op === "policyBlock")
@@ -297,56 +299,8 @@ function start() {
               cmd.args.lifetime,
             );
           if (cmd.op === "agentResume") session.resume(cmd.args.id);
-          let tool: Snapshot["tool"];
-          if (cmd.op === "research") {
-            if (r.grant !== "once") throw Error("Explicit approval required.");
-            broker.remember("research", cmd.args, Date.now() + 10000);
-            try {
-              tool = {
-                report: await broker.execute(
-                  "research",
-                  cmd.args,
-                  controller.signal,
-                  () => browser.extract(cmd.args.url, controller.signal),
-                ),
-              };
-            } finally {
-              broker.revoke("research");
-            }
-          }
-          if (cmd.op === "denyForm")
-            tool = { message: browser.deny(cmd.args.revision) };
-          if (cmd.op === "compare") {
-            const { compare } = await import("./compare");
-            tool = {
-              comparison: await compare(core, cmd.args, controller.signal),
-            };
-          }
-          if (cmd.op === "launchCalculator" || cmd.op === "grantCalculator") {
-            const target = application();
-            if (cmd.op === "grantCalculator" && r.grant)
-              broker.remember(
-                "launch",
-                target,
-                Date.now() + (r.grant === "day" ? 86400000 : 10000),
-                r.grant === "once",
-              );
-            try {
-              const pid = await launch(broker, target, controller.signal);
-              tool = {
-                message:
-                  "Calculator process started · PID " +
-                  pid +
-                  ". Window unverified.",
-              };
-            } finally {
-              if (r.grant === "once") broker.revoke("launch");
-            }
-          }
-          if (cmd.op === "revokeCalculator") {
-            broker.revoke("launch");
-            tool = { message: "Saved app permission removed." };
-          }
+          if (toolOperation)
+            await personal.handle(cmd, controller.signal, r.review, r.grant);
           if (cmd.op === "saveCompanion") {
             core.run(
               "INSERT OR REPLACE INTO settings VALUES('companion',?)",
@@ -360,7 +314,8 @@ function start() {
             cmd.op.startsWith("model") ||
             cmd.op.startsWith("policy") ||
             cmd.op.startsWith("team") ||
-            Object.hasOwn(toolCommands, cmd.op)
+            toolOperation ||
+            cmd.op === "toolStatus"
               ? core.view()
               : await core.handle(cmd, r.folder, controller.signal, r.grant);
           if (previous !== policy.project) {
@@ -388,20 +343,22 @@ function start() {
           result.agent = session.state;
           result.versions = session.versions();
           result.permissions = policy.summary();
-          result.tool = tool;
+          if (
+            toolOperation ||
+            cmd.op === "toolStatus" ||
+            cmd.op === "snapshot" ||
+            personal.current?.report?.manual
+          )
+            result.tool = personal.current;
+          result.toolHistory = personal
+            .history()
+            .map((entry) => toolEvidence.parse(entry));
           if (
             result.permissions.rules.some(
               (rule) => rule.tool === "launch" && rule.kind !== "deny",
             )
           ) {
-            try {
-              result.calculatorAllowed = broker.permits(
-                "launch",
-                application(),
-              );
-            } catch {
-              broker.revoke("launch");
-            }
+            result.calculatorAllowed = personal.calculatorAllowed();
           }
           result.team = team.state;
           result.gateway = gateway.state;
@@ -417,7 +374,11 @@ function start() {
           await observe();
           port.postMessage(reply.parse({ id: r.id, ok: true, data: result }));
         } catch (e) {
-          if (!controller.signal.aborted) core.activity?.("blocked");
+          if (
+            !controller.signal.aborted &&
+            !Object.hasOwn(toolCommands, cmd.op)
+          )
+            core.activity?.("blocked");
           const message = controller.signal.aborted
             ? "Stopped."
             : e instanceof Error && !("code" in e) && e.name === "Error"
@@ -426,6 +387,7 @@ function start() {
           port.postMessage(reply.parse({ id: r.id, ok: false, message }));
         } finally {
           jobs.delete(controller);
+          toolJobs.delete(controller);
         }
       })
       .catch(() => {

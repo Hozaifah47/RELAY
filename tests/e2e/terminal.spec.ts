@@ -75,6 +75,34 @@ test("terminal navigation, keyboard review, dock, persisted preferences and resp
     await click("Tools");
     await page.getByLabel("Left note").selectOption({ index: 1 });
     await page.getByLabel("Right note").selectOption({ index: 2 });
+    await app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = async () => ({
+        response: 0,
+        checkboxChecked: false,
+      });
+    });
+    await click("Compare");
+    await expect(page.getByRole("alert")).toContainText("Permission denied");
+    await expect(page.locator("main pre")).toHaveCount(0);
+    expect(
+      await page.evaluate(
+        async () => (await window.relay.toolStatus({})).toolHistory,
+      ),
+    ).toEqual([]);
+    await click("Dismiss");
+    await app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = async (
+        _win,
+        options?: Electron.MessageBoxOptions,
+      ) => {
+        if (
+          !options?.message.includes("compare_lines") ||
+          options.defaultId !== 0
+        )
+          throw Error("Unexpected MCP consent");
+        return { response: 1, checkboxChecked: false };
+      };
+    });
     await click("Compare");
     await expect(page.locator("main pre")).toContainText("L1");
     await app.evaluate(({ dialog }) => {

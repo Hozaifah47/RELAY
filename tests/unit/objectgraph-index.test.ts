@@ -159,7 +159,17 @@ it("keeps mixed sources out of FTS, comparison, inspection and export", async ()
   ).toEqual([]);
   expect(core.retrieve(core.active!, "", 2000, id).items).toEqual([]);
   await expect(
-    compare(core, { project, a: id, b: core.sources(project)[0].id }, signal),
+    compare(
+      core,
+      {
+        project,
+        a: id,
+        b: core.sources(project)[0].id,
+        left: "0".repeat(64),
+        right: core.sources(project)[0].revision,
+      },
+      signal,
+    ),
   ).rejects.toThrow("unavailable");
   const result = await core.handle({
     op: "plan",

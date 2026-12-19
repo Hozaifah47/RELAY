@@ -26,6 +26,38 @@ export function authorize(
 }
 export class Broker {
   constructor(private db: Store) {}
+  async record<T>(
+    tool: Intent["tool"],
+    revision: string,
+    action: () => Promise<T>,
+    state = "verified",
+  ) {
+    const id = randomUUID();
+    const project = this.db.authority.project;
+    this.db.transaction(() => {
+      this.db.run(
+        "INSERT INTO tool_runs VALUES(?,?,?,?,?)",
+        id,
+        tool,
+        revision,
+        "intent",
+        Date.now(),
+      );
+      this.db.run("INSERT INTO tool_scopes VALUES(?,?)", id, project);
+    });
+    try {
+      const result = await action();
+      this.db.run("UPDATE tool_runs SET state=? WHERE id=?", state, id);
+      return result;
+    } catch (e) {
+      this.db.run(
+        "UPDATE tool_runs SET state=? WHERE id=?",
+        tool === "launch" || tool === "research" ? "uncertain" : "failed",
+        id,
+      );
+      throw e;
+    }
+  }
   private intent(tool: "launch" | "research", args: unknown): Intent {
     const target = args as { path?: string; url?: string };
     return {
@@ -72,22 +104,11 @@ export class Broker {
   ) {
     signal.throwIfAborted();
     this.db.authority.consume(this.intent(tool, args), signal);
-    const id = randomUUID();
-    this.db.run(
-      "INSERT INTO tool_runs VALUES(?,?,?,?,?)",
-      id,
+    return this.record(
       tool,
       hash(JSON.stringify(args)),
-      "intent",
-      Date.now(),
+      action,
+      tool === "launch" ? "spawned" : "read",
     );
-    try {
-      const result = await action();
-      this.db.run("UPDATE tool_runs SET state='returned' WHERE id=?", id);
-      return result;
-    } catch (e) {
-      this.db.run("UPDATE tool_runs SET state='uncertain' WHERE id=?", id);
-      throw e;
-    }
   }
 }

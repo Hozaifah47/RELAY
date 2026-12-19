@@ -40,6 +40,7 @@ import { TeamPanel } from "./TeamPanel";
 import { GraphMemory } from "./GraphMemory";
 import { Atlas } from "./Atlas";
 import { CompanionPreferences } from "./CompanionSettings";
+import { Tools } from "./Tools";
 import { Workflow } from "lucide-react";
 
 const api = window.relay;
@@ -589,79 +590,6 @@ function Diff({ data }: { data: Snapshot }) {
     </>
   );
 }
-function Tools({
-  data,
-  run,
-  settings,
-}: {
-  data: Snapshot;
-  run: Run;
-  settings: () => void;
-}) {
-  const [a, left] = useState(""),
-    [b, right] = useState("");
-  return (
-    <>
-      <h1>Tools</h1>
-      <button onClick={settings}>Folder permissions and settings</button>
-      <h2 className={s.caption}>Local comparison</h2>
-      {data.sources.length >= 2 && data.project ? (
-        <div className={s.row}>
-          {[a, b].map((v, i) => (
-            <label key={i}>
-              {i ? "Right note" : "Left note"}
-              <select
-                aria-label={i ? "Right note" : "Left note"}
-                value={v}
-                onChange={(e) => (i ? right : left)(e.target.value)}
-              >
-                <option value="">Select note</option>
-                {data.sources.map((n) => (
-                  <option key={n.id} value={n.id}>
-                    {n.path}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-          <button
-            disabled={!a || !b || a === b}
-            onClick={() => run(api.compare({ project: data.project!, a, b }))}
-          >
-            Compare
-          </button>
-        </div>
-      ) : (
-        <p>Choose a folder with at least two notes.</p>
-      )}
-      {data.tool?.comparison && (
-        <pre>{data.tool.comparison.join("\n") || "No differences."}</pre>
-      )}
-      <h2 className={s.caption}>GNOME Calculator</h2>
-      <button
-        onClick={() =>
-          run(
-            data.calculatorAllowed
-              ? api.launchCalculator({})
-              : api.grantCalculator({}),
-          )
-        }
-      >
-        {data.calculatorAllowed
-          ? "Launch calculator"
-          : "Review launch permission"}
-      </button>
-      {data.calculatorAllowed && (
-        <button onClick={() => run(api.revokeCalculator({}))}>
-          Revoke calculator access
-        </button>
-      )}
-      <p>{data.tool?.message}</p>
-      <h2 className={s.caption}>Routines</h2>
-      <p>Scheduling is unavailable in this build.</p>
-    </>
-  );
-}
 export function App() {
   const [data, set] = useState<Snapshot>(),
     [error, fail] = useState(""),
@@ -818,7 +746,8 @@ export function App() {
       "Thread",
     );
   function stop() {
-    if (cliActive) void run(api.stop({}));
+    if (page === "Tools" && busy) void run(api.clearTool({}));
+    else if (cliActive) void run(api.stop({}));
     else if (data?.gateway?.current?.status === "running")
       void run(api.modelClear({ project: data.project }));
     else if (proc?.group && data?.team)
@@ -835,7 +764,9 @@ export function App() {
       type("");
       focus();
     }
-    if (view === "Memory") {
+    if (view === "Tools") {
+      void run(api.toolStatus({}), view);
+    } else if (view === "Memory") {
       focusAgent("");
       readTurn(undefined);
       void run(api.snapshot({}), view);
@@ -868,6 +799,25 @@ export function App() {
     const intent = parse(raw);
     open(false);
     fail("");
+    if (intent.kind === "tool") {
+      if (busy) return;
+      if (data?.tool?.report?.manual) {
+        fail("Return browser control or clear the snapshot first.");
+        go("Tools");
+        return;
+      }
+      go("Tools");
+      const job =
+        intent.action === "file"
+          ? api.selectFile({})
+          : intent.action === "read"
+            ? api.research({ url: intent.url })
+            : data?.calculatorAllowed
+              ? api.launchCalculator({})
+              : api.grantCalculator({});
+      if (await run(job, "Tools")) type("");
+      return;
+    }
     if (intent.kind === "error") {
       fail(intent.text);
       return;
@@ -1026,7 +976,7 @@ export function App() {
   const resize = (height: number) =>
     patch({ dock: Math.min(420, Math.max(145, Math.round(height))) });
   const chooseCommand = (c: string) => {
-    if (c === "@codex ") {
+    if (c === "@codex " || c === "/read ") {
       type(c);
       open(false);
       focus();
@@ -1235,7 +1185,9 @@ export function App() {
               <h1>Commands</h1>
               <p>
                 Enter a goal to preview a local digest. Attach a folder with
-                /attach. @codex opens a local fixture draft for review.
+                /attach. @codex opens a local fixture draft for review. Use
+                /file for a document or screenshot, /read followed by a page
+                address, or /calculator for a reviewed launch.
               </p>
               <p>
                 Ctrl K opens commands. Use ↑ ↓ and Enter to select. Escape
@@ -1268,7 +1220,13 @@ export function App() {
             </>
           )}
           {page === "Tools" && (
-            <Tools data={data} run={run} settings={() => go("Settings")} />
+            <Tools
+              key={project}
+              data={data}
+              run={run}
+              busy={busy}
+              settings={() => go("Settings")}
+            />
           )}
           {thread && (
             <>

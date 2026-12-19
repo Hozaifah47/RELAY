@@ -1,4 +1,5 @@
 import type { Layout, Snapshot } from "../shared/protocol";
+import { webPage } from "../shared/tools";
 export type View = Layout["view"];
 export const defaults: Layout = {
   view: "Missions",
@@ -22,13 +23,35 @@ export const routes = {
   "/help": "Help",
   "/new": "New mission",
 } as const;
-export const commands = [...Object.keys(routes), "/attach", "/stop", "@codex "];
+export const commands = [
+  ...Object.keys(routes),
+  "/attach",
+  "/stop",
+  "@codex ",
+  "/file",
+  "/read ",
+  "/calculator",
+];
 export type Intent =
+  | { kind: "tool"; action: "file" | "calculator" }
+  | { kind: "tool"; action: "read"; url: string }
   | { kind: "view"; view: View }
   | { kind: "stop" | "attach" }
   | { kind: "plan" | "draft" | "error"; text: string };
 export function parse(raw: string): Intent {
   const text = raw.trim();
+  if (/^(?:\/calculator|(?:open|launch) (?:gnome )?calculator)$/i.test(text))
+    return { kind: "tool", action: "calculator" };
+  if (/^\/file$/i.test(text)) return { kind: "tool", action: "file" };
+  if (/^(?:\/read(?:\s|$)|read https?:\/\/)/i.test(text)) {
+    const parsed = webPage.safeParse(text.replace(/^\/?read\s*/i, ""));
+    return parsed.success
+      ? { kind: "tool", action: "read", url: parsed.data }
+      : {
+          kind: "error",
+          text: "Use /read with a public HTTPS address or local test URL. Include a path and omit queries.",
+        };
+  }
   if (!text)
     return { kind: "error", text: "Enter a goal or choose a command." };
   if (text.startsWith("/")) {
@@ -161,6 +184,11 @@ export function events(data: Snapshot) {
               : e.stage),
         })),
       ),
+    ...(data.toolHistory ?? []).map((e) => ({
+      who: "Tools",
+      time: e.stamp,
+      text: e.tool + " · " + e.state,
+    })),
     ...(data.current?.events ?? []).map((e) => ({
       who: "Relay",
       time: e.stamp,

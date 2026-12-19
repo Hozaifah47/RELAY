@@ -6,21 +6,27 @@ import type { Relay } from "./relay";
 import type { Args } from "../shared/protocol";
 export async function compare(
   core: Relay,
-  { project, a, b }: Args<"compare">,
+  { project, a, b, left, right }: Args<"compare">,
   signal: AbortSignal,
+  expires = Infinity,
 ) {
   if (!core.active || core.active.id !== project || a === b)
     throw Error("Select two different notes in the current folder.");
   core.authority.guard("compare", "read", project);
   await core.sync(core.active, signal);
   const sources = core.sources(project);
-  const lines = [a, b].map((id) => {
+  const lines = [a, b].map((id, i) => {
     const source = sources.find((s) => s.id === id);
     if (!source) throw Error("Source unavailable.");
+    if ([left, right][i] !== source.revision)
+      throw Error("Source changed. Review both notes again.");
     return core
       .rows("SELECT body FROM chunks WHERE source=? ORDER BY first", id)
       .flatMap((r) => String(r.body).split("\n"));
   });
+  signal.throwIfAborted();
+  if (Date.now() >= expires) throw Error("Comparison approval expired.");
+  core.authority.guard("compare", "read", project);
   const server = new McpServer({ name: "relay-documents", version: "1.0.0" });
   server.registerTool(
     "compare_lines",
@@ -30,6 +36,7 @@ export async function compare(
     },
     async () => {
       signal.throwIfAborted();
+      if (Date.now() >= expires) throw Error("Comparison approval expired.");
       core.authority.guard("compare", "read", project);
       const out: string[] = [];
       for (let n = 0; n < Math.max(lines[0].length, lines[1].length); n++) {
@@ -55,6 +62,12 @@ export async function compare(
   try {
     await server.connect(s);
     await client.connect(c);
+    const registration = await client.listTools({}, { signal, timeout: 3000 });
+    if (
+      registration.tools.length !== 1 ||
+      registration.tools[0].name !== "compare_lines"
+    )
+      throw Error("Unexpected MCP registration.");
     core.authority.reviewed(
       {
         project,

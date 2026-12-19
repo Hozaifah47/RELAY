@@ -31,6 +31,8 @@ const actions: Record<Tool, readonly string[]> = {
   launch: ["execute"],
   research: ["read"],
   compare: ["read"],
+  document: ["read"],
+  script: ["execute"],
   codex: ["exercise", "probe", "session"],
   opencode: ["session"],
   model: ["probe", "send"],
@@ -194,6 +196,7 @@ export class Authority {
         i.tool === "digest" ||
         i.tool === "team" ||
         i.tool === "model" ||
+        i.tool === "script" ||
         i.action === "session") &&
       kind !== "once"
     )

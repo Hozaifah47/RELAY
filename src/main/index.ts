@@ -19,6 +19,8 @@ import {
   startURL,
 } from "./renderer-policy";
 import { commands, validate } from "../shared/protocol";
+import { reviewedTools, scripts, type ToolReview } from "../shared/tools";
+import { application } from "../core/apps";
 import { spaces } from "../shared/gateway";
 import { CoreSupervisor } from "./supervisor";
 import { discover } from "./discovery";
@@ -136,6 +138,7 @@ async function openWindow() {
     }
   }
   const contents = window.webContents;
+  let toolGeneration = 0;
   let navigation = 0;
   contents.on("did-start-navigation", () => {
     navigation++;
@@ -163,6 +166,21 @@ async function openWindow() {
       }
       checkCaller();
       const cmd = validate(op, args);
+      if (
+        op.startsWith("policy") ||
+        [
+          "pick",
+          "select",
+          "revoke",
+          "forget",
+          "stop",
+          "clearTool",
+          "revokeCalculator",
+          "browserControl",
+        ].includes(op)
+      )
+        toolGeneration++;
+      const reviewGeneration = toolGeneration;
       let grant: "once" | "day" | undefined;
       if (cmd.op === "agentCliStart") {
         const state = await supervisor.invoke({ op: "agentStatus", args: {} });
@@ -296,26 +314,120 @@ async function openWindow() {
         if (response !== 1) throw Error("Permission denied.");
         grant = "once";
       }
-      if (cmd.op === "research" || cmd.op === "grantCalculator") {
-        const web = cmd.op === "research";
-        const { response } = await ask({
-          type: "question",
-          message: web
-            ? "Read this local test page?"
-            : "Launch GNOME Calculator?",
-          detail: web
-            ? "One HTTP GET to " +
+      let review: ToolReview | undefined;
+      if (reviewedTools.has(op)) {
+        const state = await supervisor.invoke({ op: "toolStatus", args: {} });
+        checkCaller();
+        if (reviewGeneration !== toolGeneration || !state.permissions)
+          throw Error("Review cancelled.");
+        review = {
+          project: state.permissions.project,
+          expires: Date.now() + 120000,
+        };
+        if (cmd.op === "selectFile") {
+          const choice = await dialog.showOpenDialog(window, {
+            title: "Read one document or screenshot locally",
+            buttonLabel: "Read once",
+            filters: [
+              {
+                name: "Text or screenshot",
+                extensions: ["md", "txt", "csv", "png"],
+              },
+            ],
+            properties: ["openFile"],
+          });
+          if (choice.canceled || choice.filePaths.length !== 1)
+            throw Error("No file selected.");
+          review.file = choice.filePaths[0];
+          grant = "once";
+        } else {
+          let message: string, detail: string;
+          if (cmd.op === "research") {
+            message = "Read this page once?";
+            detail =
+              "One GET to " +
               cmd.args.url +
-              " with no credentials. Only approve a trusted test server."
-            : "Run /usr/bin/gnome-calculator with no arguments. Future launches still require your click.",
-          buttons: web
-            ? ["Cancel", "Allow once"]
-            : ["Cancel", "Once", "Allow for 24 hours"],
-          cancelId: 0,
-          defaultId: 0,
-        });
-        if (!response) throw Error("Permission denied.");
-        grant = response === 1 ? "once" : "day";
+              "\nOrigin " +
+              new URL(cmd.args.url).origin +
+              "\nNo cookies, redirects or form submission. Only approve a trusted destination.";
+          } else if (cmd.op === "compare") {
+            const { a, b, left, right, project } = cmd.args;
+            const paths = [a, b].map(
+              (id, i) =>
+                state.sources.find(
+                  (s) => s.id === id && s.revision === [left, right][i],
+                )?.path,
+            );
+            if (!paths.every(Boolean) || project !== state.project || a === b)
+              throw Error("Refresh the two selected notes.");
+            message = "Register and run compare_lines once?";
+            detail =
+              "Relay Documents 1.0.0 · in-process MCP\nCompare indexed text from the two notes in " +
+              state.root +
+              ". No writes or network.\n" +
+              paths[0] +
+              " · " +
+              left +
+              "\n" +
+              paths[1] +
+              " · " +
+              right;
+          } else if (cmd.op === "runScript" || cmd.op === "grantCalculator") {
+            const script = cmd.op === "runScript";
+            let target;
+            try {
+              target = application(script ? "/usr/bin/mawk" : undefined);
+            } catch {
+              throw Error("Reviewed executable unavailable.");
+            }
+            review.binary = target.revision;
+            message = script
+              ? "Run this read-only script?"
+              : "Launch GNOME Calculator?";
+            if (cmd.op === "runScript") {
+              const file = state.tool?.file;
+              if (
+                file?.revision !== cmd.args.revision ||
+                file.text === undefined
+              )
+                throw Error("Select the document again.");
+              detail =
+                target.path +
+                " · one argument\n" +
+                scripts[cmd.args.script] +
+                "\nStandard input · " +
+                file.name +
+                " · " +
+                file.bytes +
+                " bytes\n" +
+                file.revision +
+                "\nNo writes or network.";
+            } else
+              detail =
+                target.path +
+                " with no arguments. Future launches still require your click.";
+            detail += "\nExecutable SHA-256 · " + target.revision;
+          } else throw Error("Unknown tool.");
+          const { response } = await ask({
+            type: "question",
+            message,
+            detail: "Owner · Tools · review expires in two minutes\n" + detail,
+            buttons:
+              cmd.op === "grantCalculator"
+                ? ["Cancel", "Once", "Allow for 24 hours"]
+                : ["Cancel", "Allow once"],
+            cancelId: 0,
+            defaultId: 0,
+          });
+          if (
+            response !== 1 &&
+            !(response === 2 && cmd.op === "grantCalculator")
+          )
+            throw Error("Permission denied.");
+          grant = response === 1 ? "once" : "day";
+        }
+        if (reviewGeneration !== toolGeneration || review.expires <= Date.now())
+          throw Error("Tool review expired or cancelled.");
       }
       let folder: string | undefined;
       if (cmd.op === "pick") {
@@ -328,7 +440,7 @@ async function openWindow() {
         if (!choice.canceled) folder = choice.filePaths[0];
       }
       checkCaller();
-      const result = await supervisor.invoke({ ...cmd, folder, grant });
+      const result = await supervisor.invoke({ ...cmd, folder, grant, review });
       if (
         ember &&
         result.companion &&
