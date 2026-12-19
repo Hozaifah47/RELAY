@@ -182,6 +182,8 @@ export class TeamRunner {
         const results = await Promise.allSettled(
           batch.map(async (s) => {
             s.status = "running";
+            s.started = Date.now();
+            s.finished = undefined;
             this.save();
             try {
               await this.execute(s, controller.signal);
@@ -190,6 +192,7 @@ export class TeamRunner {
               s.status = controller.signal.aborted ? "paused" : "failed";
               throw e;
             } finally {
+              s.finished = Date.now();
               this.save();
             }
           }),

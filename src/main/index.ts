@@ -98,7 +98,7 @@ async function openWindow() {
     height: 768,
     minWidth: 360,
     minHeight: 500,
-    backgroundColor: "#0B0E12",
+    backgroundColor: "#191816",
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, "../preload/index.js"),

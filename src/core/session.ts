@@ -39,7 +39,11 @@ export class Session {
   }
   private record(message?: string) {
     const s = this.state!;
-    if (message) s.log.push(message);
+    s.updated = Date.now();
+    if (message) {
+      s.log.push(message);
+      s.logTimes?.push(s.updated);
+    }
     this.store.transaction(() => {
       this.store.run(
         "INSERT INTO sessions VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET stamp=excluded.stamp,payload=excluded.payload",
@@ -68,6 +72,8 @@ export class Session {
       directory,
       brief: template(original, goal),
       status: "starting",
+      started: Date.now(),
+      logTimes: [],
       log: [],
     };
     this.record("Approved local template. No external data transfer.");
@@ -83,6 +89,7 @@ export class Session {
     )
       throw Error("No restorable checkpoint.");
     this.state.status = "starting";
+    this.state.started = Date.now();
     this.record("Resuming without replaying file actions.");
     void this.run(this.state.thread);
   }

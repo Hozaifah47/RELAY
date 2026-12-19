@@ -1,29 +1,24 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { template } from "../shared/agent";
 import type { Snapshot } from "../shared/protocol";
 import s from "./style.module.css";
 export function Agents({
   data,
+  draft,
   run,
 }: {
   data: Snapshot;
+  draft?: string;
   run: (job: Promise<Snapshot>) => Promise<boolean>;
 }) {
-  const [original, set] = useState("Test supervised note creation."),
+  const [original, set] = useState(draft || "Test supervised note creation."),
     [goal, edit] = useState(original);
   const session = data.agent;
   const active =
     session &&
     ["starting", "running", "waiting", "interrupting"].includes(session.status);
   const pending = session?.pending;
-  useEffect(() => {
-    if (active) {
-      const timer = setInterval(() => {
-        void run(window.relay.agentStatus({}));
-      }, 400);
-      return () => clearInterval(timer);
-    }
-  }, [active]);
+
   return (
     <>
       <h1>Agents</h1>

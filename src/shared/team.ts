@@ -18,6 +18,8 @@ export const step = z.object({
     "blocked",
   ]),
   evidence: z.string().optional(),
+  started: z.number().optional(),
+  finished: z.number().optional(),
 });
 export type Step = z.infer<typeof step>;
 export const team = z.object({

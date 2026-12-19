@@ -9,44 +9,10 @@ import {
   type Packet,
   type Args,
   snapshot,
+  layout,
 } from "../shared/protocol";
 
-export function render(p: Pick<Packet, "items">) {
-  return (
-    "# Notes digest\n\nDeterministic, extractive mode\n\n" +
-    p.items
-      .map((i) => {
-        const link = i.path
-          .split("/")
-          .map((s) =>
-            encodeURIComponent(s).replaceAll("(", "%28").replaceAll(")", "%29"),
-          )
-          .join("/");
-        const label = i.path.replace(/[^\p{L}\p{N} ._/-]/gu, "_");
-        return (
-          "## [" +
-          label +
-          " · L" +
-          i.first +
-          "–" +
-          i.last +
-          "](./" +
-          link +
-          "#L" +
-          i.first +
-          "-L" +
-          i.last +
-          ")\n\n" +
-          i.body
-            .split("\n")
-            .map((l) => "    " + l)
-            .join("\n")
-        );
-      })
-      .join("\n\n") +
-    "\n"
-  );
-}
+import { render } from "../shared/digest";
 export class Relay extends Store {
   active: Project | null = null;
   current: string | null = null;
@@ -72,7 +38,16 @@ export class Relay extends Store {
   }
   view(extra: Partial<Snapshot> = {}) {
     const id = this.active?.id ?? null;
+    const saved =
+      id &&
+      this.rows(
+        "SELECT value FROM settings WHERE key=? AND json_valid(value)",
+        "layout:" + id,
+      )[0]?.value;
     return snapshot.parse({
+      layout: saved
+        ? layout.safeParse(JSON.parse(String(saved))).data
+        : undefined,
       project: id,
       root: this.active?.root ?? "",
       projects: this.rows("SELECT id,root FROM projects WHERE active=1"),
@@ -118,6 +93,14 @@ export class Relay extends Store {
     if ("project" in cmd.args && p?.id !== cmd.args.project)
       throw Error("Wrong project scope.");
     if (!p || cmd.op === "stop") return this.view();
+    if (cmd.op === "saveLayout") {
+      this.run(
+        "INSERT OR REPLACE INTO settings VALUES(?,?)",
+        "layout:" + p.id,
+        JSON.stringify(cmd.args.layout),
+      );
+      return this.view();
+    }
     if (cmd.op === "revoke") {
       this.forget(p.id);
       this.active = null;

@@ -45,6 +45,9 @@ export const sessionState = z.object({
   ]),
   thread: z.string().optional(),
   log: z.array(z.string()),
+  logTimes: z.array(z.number()).optional(),
+  started: z.number().optional(),
+  updated: z.number().optional(),
   usage: z.number().optional(),
   directory: z.string(),
   pending: z

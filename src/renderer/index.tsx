@@ -1,6 +1,8 @@
 import { createRoot } from "react-dom/client";
 import { useEffect, useState, useRef, type ReactNode } from "react";
-import { create } from "zustand";
+import type { Layout } from "../shared/protocol";
+import { commands, defaults, parse, processes, events } from "./terminal";
+import { render } from "../shared/digest";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
@@ -12,7 +14,7 @@ import {
   Settings2,
   ShieldCheck,
   ArrowUp,
-  BookOpen,
+  Play,
   FileText,
   ChevronRight,
   Pause,
@@ -36,48 +38,10 @@ import { TeamPanel } from "./TeamPanel";
 import { Workflow } from "lucide-react";
 
 const api = window.relay;
-const views = {
-  Missions: History,
-  Agents: Cable,
-  Team: Workflow,
-  Memory: Network,
-  Approvals: Inbox,
-  Settings: Settings2,
-};
-type View = keyof typeof views | "Thread" | "New mission";
-const useView = create<{
-  page: View;
-  go: (page: View) => void;
-  compact: boolean;
-  toggle: () => void;
-}>((set) => ({
-  page: "New mission",
-  go: (page) => set({ page }),
-  compact: false,
-  toggle: () => set((v) => ({ compact: !v.compact })),
-}));
+type View = Layout["view"];
 const example = "Find the playback decisions in these notes and save a digest.";
 type Run = (job: Promise<Snapshot>, page?: View) => Promise<boolean>;
 const name = (path: string) => path.split("/").pop();
-function Mark() {
-  return (
-    <svg
-      width="32"
-      height="32"
-      viewBox="0 0 32 32"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path
-        d="M2 6h7c6 0 5 10 12 10M2 26h7c6 0 5-10 12-10"
-        stroke="currentColor"
-        strokeWidth="3.5"
-        strokeLinecap="round"
-      />
-      <circle cx="25" cy="16" r="5" stroke="currentColor" strokeWidth="3.5" />
-    </svg>
-  );
-}
 function Confirm({
   title,
   detail,
@@ -336,21 +300,276 @@ function Memory({ data, run }: { data: Snapshot; run: Run }) {
     </>
   );
 }
+function Mark() {
+  return (
+    <svg viewBox="0 0 36 24" aria-hidden="true" shapeRendering="crispEdges">
+      <path
+        fill="#f3c47b"
+        d="M14 0h2v2h-2zm2 2h2v4h-2zm9-2h2v2h-2zm-2 2h2v4h-2zM13 16h7v5h-7zM1 20h2v2H1zm6-4h2v2H7zm0 6h2v2H7z"
+      />
+      <path
+        fill="#e88b66"
+        d="M17 6h7v8h-3v3h-7v-5h3zM4 7h8v2h4v5H9v-2H4zm21 3h4V8h6v5h-4v3h-7z"
+      />
+      <path fill="#f2e9d8" d="M13 18h5v3h-5zm8-10h2v2h-2z" />
+    </svg>
+  );
+}
+function Processes({
+  data,
+  select,
+  compact = false,
+}: {
+  data: Snapshot;
+  select: (name: string) => void;
+  compact?: boolean;
+}) {
+  const { rows } = processes(data);
+  return (
+    <div className={s.table} data-compact={compact}>
+      {!compact && (
+        <div>
+          <span>Agent</span>
+          <span>Task</span>
+          <span>State</span>
+          <span>Elapsed</span>
+          <span>Tokens</span>
+        </div>
+      )}
+      {rows.length ? (
+        rows.map((r, i) => (
+          <button
+            key={i}
+            onClick={() => select(r.name + " · " + r.task)}
+            title={r.task}
+          >
+            <span>{r.name}</span>
+            <span>{r.task}</span>
+            <span>{r.state}</span>
+            {!compact && (
+              <>
+                <span>
+                  {r.started && (r.active || r.end)
+                    ? (
+                        Math.max(
+                          0,
+                          (r.active ? Date.now() : r.end!) - r.started,
+                        ) / 1000
+                      ).toFixed(1) + "s"
+                    : "—"}
+                </span>
+                <span>{r.tokens ?? "—"}</span>
+              </>
+            )}
+          </button>
+        ))
+      ) : (
+        <small>
+          {compact
+            ? "No active sessions."
+            : "Start a local exercise in Agents or Team."}
+        </small>
+      )}
+    </div>
+  );
+}
+function Log({
+  list,
+  compact = false,
+}: {
+  list: ReturnType<typeof events>;
+  compact?: boolean;
+}) {
+  if (!list.length) return <small>No activity yet.</small>;
+  const row = (e: (typeof list)[number]) => (
+    <div className={s.event}>
+      <time>
+        {e.time
+          ? new Date(e.time).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: false,
+            })
+          : "—"}
+      </time>
+      <b>{e.who}</b>
+      <span>{e.text}</span>
+    </div>
+  );
+  return compact ? (
+    <>
+      {list.slice(0, 30).map((e, i) => (
+        <div key={i}>{row(e)}</div>
+      ))}
+    </>
+  ) : (
+    <Feed items={list} row={row} />
+  );
+}
+function Diff({ data }: { data: Snapshot }) {
+  const [id, choose] = useState("");
+  const files = Object.entries(data.team?.patches ?? {});
+  const pending = data.agent?.pending;
+  if (pending) files.unshift([pending.name, pending.text]);
+  const digest = data.current?.payload;
+  if (
+    digest &&
+    data.current &&
+    ["waiting", "paused", "verified"].includes(data.current.state)
+  )
+    files.unshift([digest.target, render(digest)]);
+  const selected = files.find(([name]) => name === id) ?? files[0];
+  return (
+    <>
+      <h1>Diff</h1>
+      {!selected ? (
+        <p>No file changes to review.</p>
+      ) : (
+        <>
+          <div className={s.row}>
+            {files.map(([name]) => (
+              <button
+                key={name}
+                aria-pressed={selected[0] === name}
+                onClick={() => choose(name)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          <p>
+            {selected[0] === digest?.target
+              ? "Local digest · " + data.current?.state
+              : "Fixture · new file"}
+          </p>
+          <pre>
+            {selected[1]
+              .split("\n")
+              .map((line) => "+ " + line)
+              .join("\n")}
+          </pre>
+        </>
+      )}
+    </>
+  );
+}
+function Tools({
+  data,
+  run,
+  settings,
+}: {
+  data: Snapshot;
+  run: Run;
+  settings: () => void;
+}) {
+  const [a, left] = useState(""),
+    [b, right] = useState("");
+  return (
+    <>
+      <h1>Tools</h1>
+      <button onClick={settings}>Folder permissions and settings</button>
+      <h3>Local comparison</h3>
+      {data.sources.length >= 2 && data.project ? (
+        <div className={s.row}>
+          {[a, b].map((v, i) => (
+            <label key={i}>
+              {i ? "Right note" : "Left note"}
+              <select
+                aria-label={i ? "Right note" : "Left note"}
+                value={v}
+                onChange={(e) => (i ? right : left)(e.target.value)}
+              >
+                <option value="">Select note</option>
+                {data.sources.map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.path}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+          <button
+            disabled={!a || !b || a === b}
+            onClick={() => run(api.compare({ project: data.project!, a, b }))}
+          >
+            Compare
+          </button>
+        </div>
+      ) : (
+        <p>Choose a folder with at least two notes.</p>
+      )}
+      {data.tool?.comparison && (
+        <pre>{data.tool.comparison.join("\n") || "No differences."}</pre>
+      )}
+      <h3>GNOME Calculator</h3>
+      <button
+        onClick={() =>
+          run(
+            data.calculatorAllowed
+              ? api.launchCalculator({})
+              : api.grantCalculator({}),
+          )
+        }
+      >
+        {data.calculatorAllowed
+          ? "Launch calculator"
+          : "Review launch permission"}
+      </button>
+      {data.calculatorAllowed && (
+        <button onClick={() => run(api.revokeCalculator({}))}>
+          Revoke calculator access
+        </button>
+      )}
+      <p>{data.tool?.message}</p>
+      <h3>Routines</h3>
+      <p>Scheduling is unavailable in this build.</p>
+    </>
+  );
+}
 export function App() {
   const [data, set] = useState<Snapshot>(),
     [error, fail] = useState(""),
-    [busy, working] = useState(false),
+    [busy, working] = useState(false);
+  const [prefs, update] = useState(defaults),
     [goal, type] = useState(""),
-    [budget, limit] = useState(2000),
+    [draft, draftSet] = useState(""),
     [detail, show] = useState(false),
-    [log, drawer] = useState(false);
-  const input = useRef<HTMLTextAreaElement>(null);
-  const { page, go, compact, toggle } = useView();
+    [palette, open] = useState(false),
+    [cursor, highlight] = useState(0),
+    [inspector, reveal] = useState(false),
+    [recipient, focusAgent] = useState("");
+  const input = useRef<HTMLInputElement>(null),
+    scope = useRef<string | null>(null),
+    drag = useRef(0);
+  const page = prefs.view,
+    budget = prefs.budget;
+  const patch = (change: Partial<Layout>) =>
+    update((old) => ({ ...old, ...change }));
+  const go = (view: View) => {
+    patch({ view });
+    reveal(false);
+    open(false);
+    show(false);
+  };
+  const focus = () => requestAnimationFrame(() => input.current?.focus());
   const run: Run = async (job, destination) => {
     working(true);
     fail("");
     try {
       const value = await job;
+      if (scope.current !== value.project) {
+        scope.current = value.project;
+        const saved = value.layout ?? defaults;
+        update({
+          ...saved,
+          view:
+            saved.view === "Thread" && !value.current ? "Missions" : saved.view,
+        });
+        focusAgent("");
+        draftSet("");
+        type("");
+        reveal(false);
+      }
       set(value);
       if (destination) go(destination);
       return true;
@@ -363,64 +582,167 @@ export function App() {
       working(false);
     }
   };
+  useEffect(() => {
+    void run(api.snapshot({})).then(focus);
+  }, []);
+  const project = data?.project;
+  useEffect(() => {
+    if (!project) return;
+    const timer = setTimeout(() => {
+      void api.saveLayout({ project, layout: prefs }).catch(() => {
+        if (scope.current === project)
+          fail("Unable to save workspace preferences.");
+      });
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [project, prefs]);
+  const proc = data ? processes(data) : undefined;
+  const live = !!(proc?.solo || proc?.group);
+  useEffect(() => {
+    if (!live) return;
+    let ended = false,
+      timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const next = await api.agentStatus({});
+        if (!ended)
+          set((old) =>
+            old ? { ...old, agent: next.agent, team: next.team } : old,
+          );
+      } catch {
+        if (!ended) fail("Status unavailable. Refresh to reconnect.");
+        return;
+      }
+      if (!ended) timer = setTimeout(poll, 400);
+    };
+    timer = setTimeout(poll, 300);
+    return () => {
+      ended = true;
+      clearTimeout(timer);
+    };
+  }, [live]);
+  const m = data?.current,
+    p = m?.payload,
+    thread = page === "Thread" && m;
+  const waiting = !!(p && m && ["waiting", "paused"].includes(m.state));
+  const pending =
+    data?.history.filter((i) => ["waiting", "paused"].includes(i.state)) ?? [];
+  const reviews = pending.length + Number(!!data?.agent?.pending);
+  const decide = (decision: Args<"decide">["decision"]) =>
+    m &&
+    p &&
+    project &&
+    run(
+      api.decide({ project, id: m.id, seq: m.seq, digest: p.digest, decision }),
+      "Thread",
+    );
+  function stop() {
+    if (proc?.group && data?.team) void run(api.teamStop({ id: data.team.id }));
+    else if (proc?.solo && data?.agent)
+      void run(api.agentInterrupt({ id: data.agent.id }));
+    else if (busy) void run(api.stop({}));
+    else if (waiting) void decide("stop");
+    else fail("Nothing is running.");
+  }
+  const pick = () => run(api.pick({}), "New mission");
+  function navigate(view: View) {
+    if (view === "New mission") {
+      type("");
+      focus();
+    }
+    if (view === "Memory") {
+      focusAgent("");
+      void run(api.snapshot({}), view);
+    } else go(view);
+  }
+  const options = commands.filter(
+    (c) => !goal.startsWith("/") || c.startsWith(goal.trim().toLowerCase()),
+  );
+  async function submit(raw = goal) {
+    const intent = parse(raw);
+    open(false);
+    fail("");
+    if (intent.kind === "error") {
+      fail(intent.text);
+      return;
+    }
+    if (intent.kind === "plan") {
+      if (busy) return;
+      if (!project) {
+        await pick();
+        type(raw);
+        focus();
+        return;
+      }
+      if (await run(api.plan({ project, goal: intent.text, budget }), "Thread"))
+        type("");
+      return;
+    }
+    if (intent.kind === "draft") {
+      if (proc?.solo) {
+        fail("Interrupt the current fixture before drafting another prompt.");
+        return;
+      }
+      draftSet(intent.text);
+      go("Agents");
+    }
+    if (intent.kind === "view") navigate(intent.view);
+    if (intent.kind === "stop") stop();
+    if (intent.kind === "attach") void pick();
+    if (raw === goal) type("");
+  }
   function compose() {
     go("New mission");
-    requestAnimationFrame(() => input.current?.focus());
+    focus();
+  }
+  function toggleCommands() {
+    open(!palette);
+    highlight(0);
+    focus();
+  }
+  function shortcut(k: string) {
+    if (k === "F5") {
+      if (goal.trim()) void submit();
+      else focus();
+    } else
+      navigate(
+        (
+          { F1: "Help", F2: "Agents", F3: "Memory", F4: "Diff" } as Record<
+            string,
+            View
+          >
+        )[k],
+      );
   }
   useEffect(() => {
-    void run(api.snapshot({})).then(() => {
-      if (useView.getState().page === "New mission") input.current?.focus();
-    });
     const key = (e: KeyboardEvent) => {
+      if (document.querySelector('[role="dialog"]') || e.isComposing) return;
+      if (e.key === "Escape") {
+        open(false);
+        show(false);
+        reveal(false);
+        return;
+      }
       if (e.ctrlKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        compose();
+        toggleCommands();
+        return;
       }
-      if (e.key === "Escape") {
-        drawer(false);
-        show(false);
+      if (!e.ctrlKey && !e.altKey && !e.metaKey && /^F[1-5]$/.test(e.key)) {
+        e.preventDefault();
+        shortcut(e.key);
       }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, []);
-  if (!data)
+  });
+  if (!data || !proc)
     return (
       <main>
         {error || "Opening local history…"}
         {error && <button onClick={() => run(api.snapshot({}))}>Retry</button>}
       </main>
     );
-  const project = data.project!,
-    m = data.current,
-    p = m?.payload,
-    thread = page === "Thread" && m;
-  const pending = data.history.filter((i) =>
-    ["waiting", "paused"].includes(i.state),
-  );
-  const waiting = thread && p && ["waiting", "paused"].includes(m.state);
-  const pick = () => run(api.pick({}), "New mission");
-  const decide = (decision: Args<"decide">["decision"]) =>
-    m &&
-    p &&
-    run(
-      api.decide({ project, id: m.id, seq: m.seq, digest: p.digest, decision }),
-      "Thread",
-    );
-  const submit = async () => {
-    if (!project) {
-      await pick();
-      return;
-    }
-    if (
-      goal.trim() &&
-      !busy &&
-      (await run(api.plan({ project, goal, budget }), "Thread"))
-    ) {
-      type("");
-      show(false);
-    }
-  };
   const folder = (
     <button onClick={pick} title={data.root || "Allow local indexing"}>
       <FolderOpen />
@@ -430,397 +752,632 @@ export function App() {
   const row = (item: Snapshot["history"][number]) => (
     <button
       className={s.line}
-      onClick={() => run(api.history({ project, id: item.id }), "Thread")}
+      onClick={() =>
+        run(api.history({ project: item.project, id: item.id }), "Thread")
+      }
     >
       <FileText />
       <span>
         {item.goal}
         <small>{new Date(item.stamp).toLocaleString()}</small>
       </span>
-      <em data-state={item.state}>{item.state}</em>
+      <em>{item.state}</em>
       <ChevronRight />
     </button>
   );
+  const activity = events(data);
+  function context(who: string) {
+    focusAgent(who);
+    void run(api.snapshot({}), "Memory");
+  }
+  const history = data.history.filter(
+    (h) =>
+      prefs.filter === "All" ||
+      (prefs.filter === "Open"
+        ? ["waiting", "paused"].includes(h.state)
+        : h.state === "verified"),
+  );
+  const home = page === "Missions" || page === "New mission";
+  const nav = [
+    ["Missions", History],
+    ["Agents", Cable],
+    ["Memory", Network],
+    ["Tools", SlidersHorizontal],
+  ] as const;
+  const panels = [
+    ["Team", Workflow],
+    ["Approvals", Inbox],
+    ["Diff", FileText],
+    ["Activity", Activity],
+  ] as const;
+  const resize = (height: number) =>
+    patch({ dock: Math.min(420, Math.max(145, Math.round(height))) });
+  const useCommand = (c: string) => {
+    if (c === "@codex ") {
+      type(c);
+      open(false);
+      focus();
+    } else void submit(c);
+  };
   return (
-    <div className={s.shell} data-compact={compact}>
-      <aside>
-        <div className={s.brand}>
-          <Mark />
-          <strong>Relay</strong>
-          <button
-            aria-label="Toggle navigation"
-            aria-expanded={!compact}
-            onClick={toggle}
-          >
-            <PanelLeft />
-          </button>
-        </div>
+    <div
+      className={s.shell}
+      style={{
+        gridTemplateRows:
+          "48px minmax(0,1fr) clamp(var(--min-dock,145px)," +
+          prefs.dock +
+          "px,43dvh)",
+      }}
+    >
+      <header>
         <button
-          className={s.new}
-          aria-label="New mission"
-          onClick={() => {
-            type("");
-            compose();
-          }}
+          className={s.brand}
+          onClick={() => navigate("Missions")}
+          aria-label="Relay home"
         >
-          <SquarePen />
-          <span>New mission</span>
-          <kbd>Ctrl K</kbd>
+          <Mark />
+          <strong>RELAY</strong>
         </button>
         <nav>
-          {(Object.keys(views) as Array<keyof typeof views>).map((item) => {
-            const Icon = views[item];
-            return (
-              <button
-                key={item}
-                aria-label={item}
-                aria-current={page === item ? "page" : undefined}
-                onClick={() => {
-                  if (item === "Memory") void run(api.snapshot({}), item);
-                  else go(item);
-                }}
-              >
-                <Icon />
-                <span>{item}</span>
-                {item === "Approvals" && !!pending.length && (
-                  <em>{pending.length}</em>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-        <div className={s.recent}>
-          <h3>Recent</h3>
-          {data.history.length === 0 && (
-            <small>Your missions will appear here.</small>
-          )}
-          {data.history.slice(0, 7).map((item) => (
+          {nav.map(([v, Icon]) => (
             <button
-              key={item.id}
-              title={item.goal}
-              onClick={() =>
-                run(api.history({ project, id: item.id }), "Thread")
+              key={v}
+              aria-label={v}
+              title={v}
+              aria-current={
+                v === page ||
+                (v === "Missions" &&
+                  (home || !!thread || panels.some(([x]) => x === page))) ||
+                (v === "Tools" && page === "Settings")
+                  ? "page"
+                  : undefined
               }
+              onClick={() => navigate(v)}
             >
-              <span>{item.goal}</span>
+              <Icon />
+              <span>{v}</span>
+            </button>
+          ))}
+        </nav>
+        <span className={s.fill} />
+        <span className={s.count} title="Active fixture processes">
+          <i />
+          {proc.count}
+          <span> active</span>
+        </span>
+        <button
+          title={m?.state === "paused" ? "Resume" : "Pause"}
+          aria-label={m?.state === "paused" ? "Resume" : "Pause"}
+          disabled={!waiting || busy || live}
+          onClick={() => decide(m?.state === "paused" ? "resume" : "pause")}
+        >
+          {m?.state === "paused" ? <Play /> : <Pause />}
+        </button>
+        <button
+          aria-label="Stop"
+          title={
+            live
+              ? "Stop active fixture"
+              : busy
+                ? "Cancel work"
+                : "Stop current mission"
+          }
+          disabled={!waiting && !busy && !live}
+          onClick={stop}
+        >
+          <Square fill="currentColor" />
+        </button>
+        <button
+          aria-label="Settings"
+          title="Settings"
+          onClick={() => go("Settings")}
+        >
+          <Settings2 />
+        </button>
+      </header>
+      <div className={s.area} style={{ fontSize: (prefs.zoom / 100) * 14 }}>
+        <main key={thread ? m.id : page} aria-busy={busy}>
+          <div className={s.row}>
+            {page !== "Settings" && folder}
+            <span className={s.fill} />
+            <span className={s.mode}>
+              <ShieldCheck /> {busy ? "Working…" : "Supervised"}
+            </span>
+            <button
+              aria-label="New mission"
+              title="New mission"
+              onClick={() => navigate("New mission")}
+            >
+              <SquarePen />
+              <span>New mission</span>
+            </button>
+            <button
+              className={s.drawer}
+              aria-label="Inspector"
+              onClick={() => reveal(true)}
+            >
+              <PanelLeft />
+            </button>
+          </div>
+          {home && (
+            <>
+              <h1>Missions</h1>
+              <div className={s.row + " " + s.filters}>
+                <h3>Recent missions</h3>
+                <span className={s.fill} />
+                {(["All", "Open", "Verified"] as const).map((filter) => (
+                  <button
+                    key={filter}
+                    aria-pressed={prefs.filter === filter}
+                    onClick={() => patch({ filter })}
+                  >
+                    {filter}
+                  </button>
+                ))}
+              </div>
+              {history.length ? (
+                <Feed items={history} row={row} />
+              ) : data.history.length ? (
+                <p>No matching missions.</p>
+              ) : (
+                <section className={s.start}>
+                  <h2>
+                    {project ? "Search your notes" : "Start with a folder"}
+                  </h2>
+                  <p>
+                    {project
+                      ? "Enter a goal below to preview matching excerpts."
+                      : "Choose a folder of Markdown or text notes. Relay reads it locally and asks before saving a digest."}
+                  </p>
+                  <button
+                    onClick={() => {
+                      type(example);
+                      focus();
+                    }}
+                  >
+                    <ChevronRight />
+                    {example}
+                  </button>
+                </section>
+              )}
+              <h3>Processes</h3>
+              <Processes data={data} select={context} />
+            </>
+          )}
+          {page === "Approvals" && (
+            <>
+              <h1>Approvals</h1>
+              {data.agent?.pending && (
+                <button onClick={() => go("Agents")}>
+                  Review Codex fixture · {data.agent.pending.name}
+                </button>
+              )}
+              {pending.length ? (
+                <Feed items={pending} row={row} />
+              ) : (
+                <p>No digest writes awaiting review.</p>
+              )}
+            </>
+          )}
+          {page === "Activity" && (
+            <>
+              <h1>Activity</h1>
+              <Log list={activity} />
+            </>
+          )}
+          {page === "Help" && (
+            <>
+              <h1>Commands</h1>
+              <p>
+                Enter a goal to preview a local digest. Attach a folder with
+                /attach. @codex opens a local fixture draft for review.
+              </p>
+              <p>
+                Ctrl K opens commands. Use ↑ ↓ and Enter to select. Escape
+                closes the list.
+              </p>
+              <div className={s.row}>
+                {commands.map((c) => (
+                  <button key={c} onClick={() => useCommand(c)}>
+                    {c}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {page === "Diff" && <Diff data={data} />}
+          {page === "Why" && (
+            <>
+              <h1>Context preview</h1>
+              {p?.items.length ? (
+                p.items.map((item) => (
+                  <article key={item.id + item.first}>
+                    {item.path} · L{item.first}–{item.last}
+                    <p>{item.why}</p>
+                  </article>
+                ))
+              ) : (
+                <p>No retrieved excerpts.</p>
+              )}
+              <p>Local selection only. No confirmed agent delivery.</p>
+            </>
+          )}
+          {page === "Tools" && (
+            <Tools data={data} run={run} settings={() => go("Settings")} />
+          )}
+          {thread && (
+            <>
+              <h3>Thread · {m.state}</h3>
+              <h1>{p?.goal || "Local content removed"}</h1>
+              {p && (
+                <>
+                  <div className={s.row}>
+                    <em data-state={m.state}>{m.state}</em>Deterministic,
+                    extractive mode
+                  </div>
+                  {m.state === "verified" && (
+                    <section>
+                      <h2>
+                        <Check /> {p.target}
+                      </h2>
+                      <p>
+                        File and linked source revisions verified at creation.
+                      </p>
+                      <button onClick={() => decide("reopen")}>
+                        Reopen digest
+                      </button>
+                      {data.opened && <pre>{data.opened}</pre>}
+                    </section>
+                  )}
+                  <p>{m.events.at(-1)?.kind}</p>
+                  {m.state === "uncertain" && (
+                    <button onClick={() => decide("reconcile")}>
+                      Reconcile file
+                    </button>
+                  )}
+                  <h2>Context · {p.items.length} excerpts</h2>
+                  <small>
+                    Estimated {p.used} / {p.budget} tokens · {p.hits} cache hits
+                    · No model calls
+                  </small>
+                  <Evidence items={p.items} />
+                  {waiting && (
+                    <section className={s.review}>
+                      <h2>Allow a new Markdown file?</h2>
+                      <p>
+                        Relay will save these excerpts with source links. Local
+                        only. One use, expires at{" "}
+                        {new Date(p.expires).toLocaleTimeString()}.
+                      </p>
+                      <code>
+                        {data.root}/{p.target}
+                      </code>
+                      <div className={s.row}>
+                        <button
+                          className={s.approve}
+                          disabled={busy || m.state !== "waiting"}
+                          onClick={() => decide("approve")}
+                        >
+                          Approve once
+                        </button>
+                        <button onClick={() => decide("deny")}>Deny</button>
+                      </div>
+                    </section>
+                  )}
+                  <button
+                    onClick={() => {
+                      type(p.goal);
+                      compose();
+                    }}
+                  >
+                    Edit goal
+                  </button>
+                </>
+              )}
+            </>
+          )}
+          {page === "Memory" && recipient && (
+            <p>{recipient} · No confirmed context delivery.</p>
+          )}
+          {page === "Memory" &&
+            (project ? (
+              <>
+                <Memory key={project} data={data} run={run} />
+              </>
+            ) : (
+              <>
+                <h1>Memory</h1>
+                <p>Choose a folder to index Markdown and text files locally.</p>
+              </>
+            ))}
+          {page === "Agents" && (
+            <Agents key={draft} draft={draft} data={data} run={run} />
+          )}
+          {page === "Team" && <TeamPanel data={data} run={run} />}
+          {page === "Settings" && (
+            <>
+              <h1>Settings</h1>
+              <h2>Folder permissions</h2>
+              <p>
+                Approve local indexing of Markdown and text files. Writes always
+                require review.
+              </p>
+              {folder}
+              {data.projects.map((i) => (
+                <button
+                  key={i.id}
+                  className={s.line}
+                  onClick={() => run(api.select({ project: i.id }))}
+                >
+                  {project === i.id && <Check />}
+                  {i.root}
+                </button>
+              ))}
+              {project && (
+                <>
+                  <h3>Current folder · {data.sources.length} sources</h3>
+                  <div className={s.row}>
+                    <button
+                      onClick={() => run(api.rebuild({ project }), "Memory")}
+                    >
+                      Rebuild index
+                    </button>
+                    <Confirm
+                      title="Revoke access"
+                      detail="Remove indexed content and related mission data for this folder. Saved files remain."
+                      action={() => run(api.revoke({ project }))}
+                    />
+                  </div>
+                  {data.excluded.map((marker) => (
+                    <button
+                      key={marker}
+                      onClick={() => run(api.restore({ project, marker }))}
+                    >
+                      Undo exclusion {marker.slice(0, 10)}
+                    </button>
+                  ))}
+                </>
+              )}
+            </>
+          )}
+        </main>
+        {inspector && (
+          <button
+            className={s.shade}
+            tabIndex={-1}
+            aria-label="Dismiss inspector"
+            onClick={() => reveal(false)}
+          />
+        )}
+        <aside data-open={inspector}>
+          <div className={s.row}>
+            <h3>Workspace</h3>
+            <button
+              className={s.drawer}
+              aria-label="Close inspector"
+              onClick={() => reveal(false)}
+            >
+              <X />
+            </button>
+          </div>
+          {panels.map(([v, Icon]) => (
+            <button
+              className={s.line}
+              aria-label={v}
+              key={v}
+              onClick={() => go(v)}
+              aria-current={page === v ? "page" : undefined}
+            >
+              <Icon />
+              <span>{v}</span>
+              {v === "Approvals" ? reviews : <ChevronRight />}
+            </button>
+          ))}
+          <h3>Local memory</h3>
+          <button onClick={() => navigate("Memory")}>
+            <Database />
+            {data.sources.length} indexed notes
+          </button>
+          <small>{(data.bytes / 1048576).toFixed(2)} MB · SQLite</small>
+          <h3>Context budget</h3>
+          <button onClick={() => show(!detail)} aria-expanded={detail}>
+            {budget.toLocaleString()} tokens <SlidersHorizontal />
+          </button>
+          {detail && (
+            <label>
+              Retrieved memory budget
+              <input
+                type="range"
+                min="100"
+                max="8000"
+                step="100"
+                value={budget}
+                onChange={(e) => patch({ budget: Number(e.target.value) })}
+              />
+            </label>
+          )}
+          {p && (
+            <button onClick={() => go("Why")}>
+              Why included? · ~{p.used} tokens
+            </button>
+          )}
+          <h3>Workspace text</h3>
+          <div className={s.row}>
+            <button
+              aria-label="Zoom out"
+              disabled={prefs.zoom === 90}
+              onClick={() => patch({ zoom: prefs.zoom - 10 })}
+            >
+              [−]
+            </button>
+            {prefs.zoom}%
+            <button
+              aria-label="Zoom in"
+              disabled={prefs.zoom === 130}
+              onClick={() => patch({ zoom: prefs.zoom + 10 })}
+            >
+              [+]
+            </button>
+          </div>
+        </aside>
+      </div>
+      <div className={s.dock} data-tab={prefs.tab}>
+        <div
+          role="separator"
+          aria-label="Resize dock"
+          aria-orientation="horizontal"
+          aria-valuenow={prefs.dock}
+          aria-valuemin={145}
+          aria-valuemax={420}
+          tabIndex={0}
+          className={s.split}
+          onPointerDown={(e) => {
+            drag.current =
+              e.clientY + e.currentTarget.parentElement!.offsetHeight;
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId))
+              resize(drag.current - e.clientY);
+          }}
+          onKeyDown={(e) => {
+            if (["ArrowUp", "ArrowDown"].includes(e.key)) {
+              e.preventDefault();
+              resize(prefs.dock + (e.key === "ArrowUp" ? 10 : -10));
+            }
+          }}
+        />
+        <div className={s.tabs}>
+          {(["agents", "activity"] as const).map((tab) => (
+            <button
+              key={tab}
+              aria-pressed={prefs.tab === tab}
+              onClick={() => patch({ tab })}
+            >
+              {tab} log
             </button>
           ))}
         </div>
-        <div className={s.local}>
-          <Database />
-          <span>
-            Local storage
-            <small>{(data.bytes / 1048576).toFixed(2)} MB · SQLite</small>
-          </span>
+        <div className={s.panes}>
+          <fieldset>
+            <legend>agents</legend>
+            <Processes compact data={data} select={context} />
+          </fieldset>
+          <fieldset>
+            <legend>activity</legend>
+            <Log compact list={activity} />
+          </fieldset>
         </div>
-      </aside>
-      <div className={s.workspace}>
-        <header>
-          {folder}
-          <span className={s.crumb}>/　{page}</span>
-          <div className={s.fill} />
-          <div className={s.mode}>
-            <ShieldCheck />
-            Supervised
-          </div>
-          {waiting && !busy && (
-            <button
-              onClick={() => decide(m.state === "paused" ? "resume" : "pause")}
-            >
-              <Pause />
-              {m.state === "paused" ? "Resume" : "Pause"}
-            </button>
+        <div className={s.entry}>
+          {(error || data.notice) && (
+            <div role="alert" className={s.alert}>
+              {error || data.notice}
+              <button onClick={() => run(api.snapshot({}))}>Refresh</button>
+              <button
+                aria-label="Dismiss"
+                onClick={() => {
+                  fail("");
+                  set({ ...data, notice: undefined });
+                }}
+              >
+                <X />
+              </button>
+            </div>
           )}
-          {(busy || waiting) && (
-            <button
-              className={s.danger}
-              onClick={() => (busy ? run(api.stop({})) : decide("stop"))}
-            >
-              <Square />
-              Stop
-            </button>
-          )}
-        </header>
-        {(error || data.notice) && (
-          <div role="alert" className={s.alert}>
-            {error || data.notice}
-            <button onClick={() => run(api.snapshot({}))}>Refresh</button>
-          </div>
-        )}
-        <main key={page}>
-          <div className={page === "New mission" ? s.home : s.content}>
-            {page === "New mission" && (
-              <>
-                <div className={s.hero}>
-                  <Mark />
-                  <h1>What should we work on?</h1>
-                </div>
-              </>
-            )}
-            {thread && (
-              <>
-                <h3>Thread · {m.state}</h3>
-                <h1>{p?.goal || "Local content removed"}</h1>
-                {p && (
-                  <>
-                    <div className={s.row}>
-                      <em data-state={m.state}>{m.state}</em>Deterministic,
-                      extractive mode
-                    </div>
-                    {m.state === "verified" && (
-                      <section>
-                        <h2>
-                          <Check /> {p.target}
-                        </h2>
-                        <p>
-                          File and linked source revisions verified at creation.
-                        </p>
-                        <button onClick={() => decide("reopen")}>
-                          Reopen digest
-                        </button>
-                        {data.opened && <pre>{data.opened}</pre>}
-                      </section>
-                    )}
-                    <p>{m.events.at(-1)?.kind}</p>
-                    {m.state === "uncertain" && (
-                      <button onClick={() => decide("reconcile")}>
-                        Reconcile file
-                      </button>
-                    )}
-                    <h2>Context · {p.items.length} excerpts</h2>
-                    <small>
-                      Estimated {p.used} / {p.budget} tokens · {p.hits} cache
-                      hits · No model calls
-                    </small>
-                    <Evidence items={p.items} />
-                    {waiting && (
-                      <section className={s.review}>
-                        <h2>Allow a new Markdown file?</h2>
-                        <p>
-                          Relay will save these excerpts with source links.
-                          Local only. One use, expires at{" "}
-                          {new Date(p.expires).toLocaleTimeString()}.
-                        </p>
-                        <code>
-                          {data.root}/{p.target}
-                        </code>
-                        <div className={s.row}>
-                          <button
-                            className={s.approve}
-                            disabled={busy || m.state !== "waiting"}
-                            onClick={() => decide("approve")}
-                          >
-                            Approve once
-                          </button>
-                          <button onClick={() => decide("deny")}>Deny</button>
-                        </div>
-                      </section>
-                    )}
-                    <button
-                      onClick={() => {
-                        type(p.goal);
-                        compose();
-                      }}
-                    >
-                      Edit goal
-                    </button>
-                  </>
-                )}
-              </>
-            )}
-            {(page === "New mission" || thread) && (
-              <>
-                <section className={s.composer}>
-                  <textarea
-                    ref={input}
-                    aria-label="Mission goal"
-                    maxLength={3000}
-                    value={goal}
-                    placeholder={
-                      thread
-                        ? "Start another mission…"
-                        : "Describe a goal or ask about your notes…"
-                    }
-                    onChange={(e) => type(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (
-                        e.key === "Enter" &&
-                        !e.shiftKey &&
-                        !e.nativeEvent.isComposing
-                      ) {
-                        e.preventDefault();
-                        void submit();
-                      }
-                    }}
-                  />
-                  <div className={s.tools}>
-                    <button onClick={pick}>
-                      <FolderPlus />
-                      {project ? "Change folder" : "Attach folder"}
-                    </button>
-                    <button
-                      aria-expanded={detail}
-                      onClick={() => show(!detail)}
-                    >
-                      <SlidersHorizontal />
-                      {budget.toLocaleString()} tokens
-                    </button>
-                    <div className={s.fill} />
-                    <button
-                      className={s.primary}
-                      aria-label="Preview mission"
-                      disabled={!goal.trim() || busy}
-                      onClick={submit}
-                    >
-                      <ArrowUp />
-                    </button>
-                  </div>
-                  {detail && (
-                    <label>
-                      Retrieved memory budget · {budget} estimated tokens
-                      <input
-                        type="range"
-                        min={100}
-                        max={8000}
-                        step={100}
-                        value={budget}
-                        onChange={(e) => limit(+e.target.value)}
-                      />
-                    </label>
-                  )}
-                </section>
-                <small className={s.caption}>
-                  {busy
-                    ? "Checking local files…"
-                    : "Deterministic, extractive mode · No model calls"}
-                </small>
-              </>
-            )}
-            {page === "New mission" && (
-              <div className={s.suggestions}>
-                <h3>{data.history.length ? "Recent work" : "Try a mission"}</h3>
-                {data.history.length
-                  ? data.history
-                      .slice(0, 3)
-                      .map((i) => <div key={i.id}>{row(i)}</div>)
-                  : [example, "Create a digest of all my notes."].map(
-                      (text, i) => (
-                        <button
-                          key={text}
-                          className={s.line}
-                          onClick={() => {
-                            type(text);
-                            input.current?.focus();
-                          }}
-                        >
-                          {i ? <BookOpen /> : <Search />}
-                          <span>{text}</span>
-                          <ChevronRight />
-                        </button>
-                      ),
-                    )}
-              </div>
-            )}
-            {(page === "Missions" || page === "Approvals") && (
-              <>
-                <h1>{page}</h1>
-                {!(page === "Missions" ? data.history : pending).length ? (
-                  <p>
-                    {page === "Missions"
-                      ? "Start a mission to build your local history."
-                      : "No files waiting for approval."}
-                  </p>
-                ) : (
-                  <Feed
-                    items={page === "Missions" ? data.history : pending}
-                    row={row}
-                  />
-                )}
-              </>
-            )}
-            {page === "Memory" &&
-              (project ? (
-                <Memory key={project} data={data} run={run} />
-              ) : (
-                <>
-                  <h1>Memory</h1>
-                  <p>
-                    Choose a folder to index Markdown and text files locally.
-                  </p>
-                  {folder}
-                </>
+          {palette && options.length > 0 && (
+            <div className={s.palette} id="commands" role="listbox">
+              {options.map((c, i) => (
+                <button
+                  role="option"
+                  aria-selected={i === cursor}
+                  id={"opt" + i}
+                  key={c}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => useCommand(c)}
+                >
+                  {c}
+                </button>
               ))}
-            {page === "Agents" && <Agents data={data} run={run} />}
-            {page === "Team" && <TeamPanel data={data} run={run} />}
-            {page === "Settings" && (
-              <>
-                <h1>Settings</h1>
-                <h2>Folder permissions</h2>
-                <p>
-                  Approve local indexing of Markdown and text files. Writes
-                  always require review.
-                </p>
-                {folder}
-                {data.projects.map((i) => (
-                  <button
-                    key={i.id}
-                    className={s.line}
-                    onClick={() => run(api.select({ project: i.id }))}
-                  >
-                    {project === i.id && <Check />}
-                    {i.root}
-                  </button>
-                ))}
-                {project && (
-                  <>
-                    <h3>Current folder · {data.sources.length} sources</h3>
-                    <div className={s.row}>
-                      <button
-                        onClick={() => run(api.rebuild({ project }), "Memory")}
-                      >
-                        Rebuild index
-                      </button>
-                      <Confirm
-                        title="Revoke access"
-                        detail="Remove indexed content and related mission data for this folder. Saved files remain."
-                        action={() => run(api.revoke({ project }))}
-                      />
-                    </div>
-                    {data.excluded.map((marker) => (
-                      <button
-                        key={marker}
-                        onClick={() => run(api.restore({ project, marker }))}
-                      >
-                        Undo exclusion {marker.slice(0, 10)}
-                      </button>
-                    ))}
-                  </>
-                )}
-              </>
-            )}
-          </div>
-        </main>
-        {log && (
-          <div className={s.log}>
-            {m
-              ? m.events.map((e) => (
-                  <p key={e.id}>
-                    {e.seq}　{new Date(e.stamp).toLocaleTimeString()}　{e.kind}
-                  </p>
-                ))
-              : "No mission events yet."}
-          </div>
-        )}
-        <footer>
-          <button onClick={() => drawer(!log)} aria-expanded={log}>
-            <Activity />
-            Activity {log && <X />}
+            </div>
+          )}
+          <strong>relay &gt;</strong>
+          <input
+            ref={input}
+            aria-label="Mission goal"
+            role="combobox"
+            aria-expanded={palette && options.length > 0}
+            aria-controls="commands"
+            aria-activedescendant={
+              palette && options[cursor] ? "opt" + cursor : undefined
+            }
+            value={goal}
+            maxLength={3000}
+            placeholder="Goal or /help"
+            onChange={(e) => {
+              type(e.target.value);
+              highlight(0);
+              open(e.target.value.startsWith("/"));
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Enter") {
+                e.preventDefault();
+                if (
+                  palette &&
+                  options[cursor] &&
+                  (!goal.trim() || goal.startsWith("/"))
+                )
+                  useCommand(options[cursor]);
+                else void submit();
+              }
+              if (
+                palette &&
+                options.length &&
+                ["ArrowUp", "ArrowDown"].includes(e.key)
+              ) {
+                e.preventDefault();
+                const i =
+                  (cursor + (e.key === "ArrowUp" ? -1 : 1) + options.length) %
+                  options.length;
+                highlight(i);
+                document
+                  .getElementById("opt" + i)
+                  ?.scrollIntoView({ block: "nearest" });
+              }
+            }}
+          />
+          <button
+            aria-label="Attach folder"
+            title="Attach folder"
+            onClick={pick}
+          >
+            <FolderPlus />
           </button>
-          <div className={s.fill} />
-          <span>{data.sources.length} indexed notes</span>
-          <button onClick={() => go("Approvals")}>
-            <Inbox />
-            {pending.length} pending
+          <button
+            aria-label="Preview mission"
+            title="Preview mission"
+            disabled={!goal.trim()}
+            onClick={() => submit()}
+          >
+            <ArrowUp />
+          </button>
+        </div>
+        <footer>
+          {["Help", "Agents", "Memory", "Diff", "Run"].map((label, i) => (
+            <button
+              key={label}
+              aria-label={"F" + (i + 1) + " " + label}
+              title={label}
+              onClick={() => shortcut("F" + (i + 1))}
+            >
+              <kbd>F{i + 1}</kbd>
+              <span>{label}</span>
+            </button>
+          ))}
+          <span className={s.fill} />
+          <button aria-label="Commands" onClick={toggleCommands}>
+            <kbd>Ctrl K</kbd>
+            <span>Commands</span>
           </button>
         </footer>
       </div>

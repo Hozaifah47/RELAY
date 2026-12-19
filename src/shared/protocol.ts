@@ -59,7 +59,31 @@ export const mission = z.object({
   ),
 });
 export type Mission = z.infer<typeof mission>;
+export const layout = z.strictObject({
+  view: z.enum([
+    "Missions",
+    "New mission",
+    "Thread",
+    "Memory",
+    "Agents",
+    "Tools",
+    "Settings",
+    "Team",
+    "Approvals",
+    "Diff",
+    "Activity",
+    "Why",
+    "Help",
+  ]),
+  dock: z.number().int().min(145).max(420),
+  tab: z.enum(["agents", "activity"]),
+  filter: z.enum(["All", "Open", "Verified"]),
+  zoom: z.number().int().min(90).max(130),
+  budget,
+});
+export type Layout = z.infer<typeof layout>;
 export const snapshot = z.object({
+  layout: layout.optional(),
   tool: result.optional(),
   calculatorAllowed: z.boolean().optional(),
   team: team.optional(),
@@ -96,6 +120,7 @@ export const commands = {
   agentInterrupt: z.object({ id }),
   agentResume: z.object({ id }),
   snapshot: z.object({}),
+  saveLayout: z.object({ ...project, layout }),
   select: z.object(project),
   pick: z.object({}),
   revoke: z.object(project),

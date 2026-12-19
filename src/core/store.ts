@@ -264,6 +264,7 @@ export class Store {
           "DELETE FROM settings WHERE key='project' AND value=?",
           project,
         );
+        this.run("DELETE FROM settings WHERE key=?", "layout:" + project);
         this.run("UPDATE projects SET active=0 WHERE id=?", project);
         this.run("DELETE FROM sources WHERE project=?", project);
       }

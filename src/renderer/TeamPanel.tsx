@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ReactFlow, Background, Controls } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import type { Snapshot } from "../shared/protocol";
@@ -17,15 +17,7 @@ export function TeamPanel({
     [single, one] = useState(false);
   const t = data.team,
     active = t && ["running", "stopping"].includes(t.status);
-  useEffect(() => {
-    if (active) {
-      const timer = setInterval(
-        () => void run(window.relay.teamStatus({})),
-        300,
-      );
-      return () => clearInterval(timer);
-    }
-  }, [active]);
+
   const selected = t?.steps.find((step) => step.id === id);
   const positions = [
     [150, 0],
@@ -104,7 +96,7 @@ export function TeamPanel({
           </div>
           {tab === "Team map" && (
             <>
-              <div style={{ height: 365, background: "#101419" }}>
+              <div style={{ height: 365, background: "#131311" }}>
                 <ReactFlow
                   colorMode="dark"
                   fitView
@@ -117,9 +109,9 @@ export function TeamPanel({
                     data: { label: step.id + " · " + step.owner },
                     style: {
                       width: 220,
-                      background: step.id === id ? "#21473e" : "#141920",
-                      color: "#edf2f5",
-                      borderColor: step.id === id ? "#63f5c2" : "#475464",
+                      background: step.id === id ? "#472d21" : "#191816",
+                      color: "#f2e9d8",
+                      borderColor: step.id === id ? "#e88b66" : "#897c69",
                       fontSize: 15,
                     },
                   }))}
