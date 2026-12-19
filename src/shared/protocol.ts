@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { companionSettings } from "./companion";
 import { gateway, gatewayCommands } from "./gateway";
 import { result, toolCommands } from "./tools";
 import { team, profile, options, post, change, note } from "./team";
@@ -83,6 +84,9 @@ export const layout = z.strictObject({
   tab: z.enum(["agents", "activity"]),
   filter: z.enum(["All", "Open", "Verified"]),
   zoom: z.number().int().min(90).max(130),
+  atlasZoom: z.number().int().min(60).max(220).optional(),
+  memoryMode: z.enum(["Atlas", "List"]).optional(),
+  memoryFilter: z.enum(["All", "Turn", "Direct"]).optional(),
   budget,
 });
 export type Layout = z.infer<typeof layout>;
@@ -93,6 +97,8 @@ export const snapshot = z.object({
   graphApprovalNeeded: z.boolean().optional(),
   graph: graphResult.optional(),
   layout: layout.optional(),
+  companion: companionSettings.optional(),
+  companionAvailable: z.boolean().optional(),
   tool: result.optional(),
   calculatorAllowed: z.boolean().optional(),
   team: team.optional(),
@@ -123,6 +129,7 @@ export const snapshot = z.object({
 export type Snapshot = z.infer<typeof snapshot>;
 const project = { project: id };
 export const commands = {
+  saveCompanion: companionSettings,
   ...gatewayCommands,
   agentCliStart: z.strictObject({
     project: id.nullable(),

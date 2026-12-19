@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Isolate window-manager automation from the user's desktop.
+set -eu
+for program in Xvfb fluxbox xcompmgr xauth mcookie xdpyinfo wmctrl xdotool import; do
+  command -v "$program" >/dev/null || { echo "Missing $program" >&2; exit 1; }
+done
+temp=$(mktemp -d)
+children=()
+cleanup() {
+  for ((i=${#children[@]}-1; i>=0; i--)); do
+    kill "${children[i]}" 2>/dev/null || true
+    wait "${children[i]}" || true
+  done
+  rm -rf -- "$temp"
+}
+trap cleanup EXIT
+export XDG_RUNTIME_DIR="$temp" XAUTHORITY="$temp/auth" XDG_SESSION_TYPE=x11
+unset WAYLAND_DISPLAY
+export DISPLAY=":$((100+$$%10000))"
+touch "$XAUTHORITY"
+xauth add "$DISPLAY" . "$(mcookie)"
+Xvfb "$DISPLAY" -auth "$XAUTHORITY" -screen 0 1600x950x24 -nolisten tcp +extension Composite &
+children+=("$!")
+for attempt in {1..50}; do
+  kill -0 "${children[0]}"
+  if xdpyinfo >/dev/null 2>&1; then break; fi
+  sleep .1
+done
+xdpyinfo >/dev/null
+HOME="$temp" fluxbox -no-slit -no-toolbar -rc "$temp/flux" >"$temp/flux.log" 2>&1 &
+children+=("$!")
+xcompmgr -n &
+children+=("$!")
+sleep 1
+wmctrl -m
+kill -0 "${children[2]}"
+RELAY_TEST_X11=1 node_modules/.bin/playwright test companion.spec.ts --output=.cache/ember-results

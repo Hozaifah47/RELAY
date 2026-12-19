@@ -18,6 +18,7 @@ export async function launchDesktop(
     env: {
       HOME: home,
       DISPLAY: process.env.DISPLAY!,
+      XDG_SESSION_TYPE: process.env.RELAY_TEST_X11 === "1" ? "x11" : "wayland",
       XAUTHORITY:
         process.env.XAUTHORITY || join(process.env.HOME!, ".Xauthority"),
       PATH: (localCli ? join(home, ".local/bin") + ":" : "") + "/usr/bin:/bin",

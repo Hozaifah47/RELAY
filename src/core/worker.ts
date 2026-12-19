@@ -1,4 +1,5 @@
 import { watch, type FSWatcher } from "chokidar";
+import { companionSettings, defaultCompanion } from "../shared/companion";
 import { basename } from "node:path";
 import { request, reply, validate } from "../shared/protocol";
 import { Relay } from "./relay";
@@ -19,6 +20,14 @@ import type { Snapshot } from "../shared/protocol";
 const port = process.parentPort;
 function start() {
   const core = new Relay(process.argv[2], process.argv[3]);
+  const saved = core.rows(
+    "SELECT value FROM settings WHERE key='companion' AND json_valid(value)",
+  )[0]?.value;
+  let companion = saved
+    ? (companionSettings.safeParse(JSON.parse(String(saved))).data ??
+      defaultCompanion)
+    : defaultCompanion;
+  core.activity = (activity) => port.postMessage({ activity });
   const gateway = new Gateway(core);
   const browser = new Research(),
     broker = new Broker(core);
@@ -32,12 +41,16 @@ function start() {
   const runtime =
     installation.nullish().parse(JSON.parse(process.argv[4] || "null")) ??
     undefined;
-  const cli = new CliSessions(core.authority, {
-    codex: runtime,
-    opencode:
-      installation.nullish().parse(JSON.parse(process.argv[5] ?? "null")) ??
-      undefined,
-  });
+  const cli = new CliSessions(
+    core.authority,
+    {
+      codex: runtime,
+      opencode:
+        installation.nullish().parse(JSON.parse(process.argv[5] ?? "null")) ??
+        undefined,
+    },
+    core.activity,
+  );
   const connections = {
     installed: new Connections(core, runtime),
     fixture: new Connections(core, undefined, fixture),
@@ -334,7 +347,15 @@ function start() {
             broker.revoke("launch");
             tool = { message: "Saved app permission removed." };
           }
+          if (cmd.op === "saveCompanion") {
+            core.run(
+              "INSERT OR REPLACE INTO settings VALUES('companion',?)",
+              JSON.stringify(cmd.args),
+            );
+            companion = cmd.args;
+          }
           const result =
+            cmd.op === "saveCompanion" ||
             cmd.op.startsWith("agent") ||
             cmd.op.startsWith("model") ||
             cmd.op.startsWith("policy") ||
@@ -347,6 +368,22 @@ function start() {
             gateway.privacy(true);
             session.select();
             team.select();
+          }
+          result.companion = companion;
+          if (
+            cmd.op === "plan" ||
+            (cmd.op === "decide" && cmd.args.decision !== "reopen")
+          ) {
+            const state = result.current?.state;
+            if (state === "waiting" && result.current?.payload)
+              core.activity?.("review");
+            else if (state === "verified") core.activity?.("done");
+            else if (state === "paused") core.activity?.("paused");
+            else if (state === "failed") core.activity?.("failed");
+            else if (state === "uncertain" || state === "stale")
+              core.activity?.("blocked");
+            else if (state === "denied" || state === "cancelled")
+              core.activity?.("idle");
           }
           result.agent = session.state;
           result.versions = session.versions();
@@ -380,6 +417,7 @@ function start() {
           await observe();
           port.postMessage(reply.parse({ id: r.id, ok: true, data: result }));
         } catch (e) {
+          if (!controller.signal.aborted) core.activity?.("blocked");
           const message = controller.signal.aborted
             ? "Stopped."
             : e instanceof Error && !("code" in e) && e.name === "Error"

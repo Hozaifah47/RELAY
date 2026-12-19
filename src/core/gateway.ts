@@ -132,6 +132,7 @@ export class Gateway {
     this.active = undefined;
     const r = this.receipt;
     if (r && ["preview", "running"].includes(r.status)) {
+      if (r.status === "running") this.db.activity?.("idle");
       r.status = "cancelled";
       r.failure = "cancelled";
       r.finished = Date.now();
@@ -292,6 +293,7 @@ export class Gateway {
     r.started = Date.now();
     this.wire = undefined;
     this.save(r);
+    this.db.activity?.("working");
     return bounded(signal, async () => {
       const { checked, ...approved } = m;
       this.db.authority.reviewed(
@@ -381,6 +383,13 @@ export class Gateway {
         r.finished = Date.now();
         this.active = undefined;
         this.save(r);
+        this.db.activity?.(
+          r.status === "completed"
+            ? "done"
+            : r.failure === "policy" || r.failure === "quota"
+              ? "blocked"
+              : "failed",
+        );
       });
   }
 }

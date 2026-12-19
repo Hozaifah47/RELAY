@@ -1,0 +1,284 @@
+import { test, expect } from "@playwright/test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { launchDesktop } from "./harness";
+import { defaultCompanion } from "../../src/shared/companion";
+
+test("saves companion settings across relaunch and keeps Wayland disabled", async () => {
+  const home = await mkdtemp(join(tmpdir(), "relay-ember-"));
+  let desktop = await launchDesktop(home, home);
+  try {
+    const { page } = desktop;
+    await page
+      .getByRole("button", { name: "Settings", exact: true })
+      .first()
+      .click();
+    const mode = page.getByLabel("Companion mode");
+    await expect(mode).toHaveValue("perch");
+    await mode.selectOption("roam");
+    await page.getByLabel("Starting corner").selectOption("left");
+    for (const label of [
+      "Status bubbles",
+      "Fire trail during flight",
+      "Reduce motion",
+    ])
+      await page.getByLabel(label).click();
+    await expect(page.getByLabel("Reduce motion")).toBeChecked();
+    await desktop.app.close();
+    desktop = await launchDesktop(home, home);
+    const snapshot = await desktop.page.evaluate(() =>
+      window.relay.snapshot({}),
+    );
+    expect(snapshot.companion).toEqual({
+      mode: "roam",
+      corner: "left",
+      trail: false,
+      updates: false,
+      reduced: true,
+    });
+    if (process.env.RELAY_TEST_X11 !== "1") {
+      expect(snapshot.companionAvailable).toBe(false);
+      await desktop.app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].minimize(),
+      );
+      await expect
+        .poll(() =>
+          desktop.app.evaluate(
+            ({ BrowserWindow }) => BrowserWindow.getAllWindows().length,
+          ),
+        )
+        .toBe(1);
+    }
+  } finally {
+    await desktop.app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("X11 desktop passes clicks through Ember and displays real agent states", async ({}, info) => {
+  test.skip(
+    process.env.RELAY_TEST_X11 !== "1",
+    "Needs a dedicated composited X11 test desktop",
+  );
+  const home = await mkdtemp(join(tmpdir(), "relay-ember-x11-"));
+  const { app, page, errors } = await launchDesktop(home, home);
+  const child = app.process();
+  try {
+    const { id, receiver } = await app.evaluate(
+      async ({ BrowserWindow, app, screen }) => {
+        const main = BrowserWindow.getAllWindows()[0];
+        const target = new BrowserWindow({
+          ...screen.getPrimaryDisplay().workArea,
+          frame: false,
+          show: false,
+          backgroundColor: "#24454a",
+          webPreferences: {
+            sandbox: true,
+            contextIsolation: true,
+            nodeIntegration: false,
+          },
+        });
+        await target.loadURL(
+          "data:text/html,<style>body{background:%2324454a}</style>",
+        );
+        await target.webContents.executeJavaScript(
+          'document.onclick=()=>document.title="received";void 0',
+        );
+        target.showInactive();
+        const log: (string | null)[] = [];
+        Object.assign(globalThis, { emberEvents: log });
+        app.on("browser-window-created", (_, win) => {
+          const send = win.webContents.send.bind(win.webContents);
+          win.webContents.send = (channel, ...args) => {
+            if (channel === "ember:state")
+              log.push(args[0].event?.kind ?? null);
+            send(channel, ...args);
+          };
+        });
+        return { id: main.id, receiver: target.id };
+      },
+    );
+    const toggle = async (minimize: boolean) =>
+      app.evaluate(
+        ({ BrowserWindow }, { id, minimize }) => {
+          const main = BrowserWindow.fromId(id)!;
+          if (minimize) main.minimize();
+          else main.restore();
+        },
+        { id, minimize },
+      );
+    const count = () =>
+      app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
+    const events = () =>
+      app.evaluate(
+        () => (globalThis as unknown as { emberEvents: string[] }).emberEvents,
+      );
+    const pixel = () =>
+      app.evaluate(
+        async ({ BrowserWindow }, { id, receiver }) => {
+          const win = BrowserWindow.getAllWindows().find(
+            (w) => w.id !== id && w.id !== receiver,
+          );
+          if (!win?.isVisible()) return null;
+          const ink = await win.webContents.executeJavaScript(`(()=>{
+        const canvas=document.querySelector("canvas");
+        const px=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
+        let count=0,x=0,y=0;
+        for(let i=3;i<px.length;i+=4)if(px[i]){count++;x+=(i-3)/4%canvas.width;y+=Math.floor(i/4/canvas.width);}
+        return {count,x:x/count,y:y/count,alpha:px[3],bridge:typeof window.relay};
+      })()`);
+          const bounds = win.getBounds();
+          return {
+            ...ink,
+            focused: win.isFocused(),
+            x: Math.round(bounds.x + ink.x),
+            y: Math.round(bounds.y + ink.y),
+            pid: win.webContents.getOSProcessId(),
+          };
+        },
+        { id, receiver },
+      );
+    await toggle(true);
+    await expect.poll(count).toBe(3);
+    await toggle(true);
+    await expect
+      .poll(async () => (await pixel())?.count ?? 0)
+      .toBeGreaterThan(100);
+    const point = await pixel();
+    expect(point).toMatchObject({
+      alpha: 0,
+      focused: false,
+      bridge: "undefined",
+    });
+    expect(await count()).toBe(3);
+    execFileSync("xdotool", [
+      "mousemove",
+      String(point.x),
+      String(point.y),
+      "click",
+      "1",
+    ]);
+    await expect
+      .poll(() =>
+        app.evaluate(
+          ({ BrowserWindow }, receiver) =>
+            BrowserWindow.fromId(receiver)?.webContents.getTitle(),
+          receiver,
+        ),
+      )
+      .toBe("received");
+    const prefs = {
+      ...defaultCompanion,
+      mode: "roam" as const,
+      corner: "left" as const,
+    };
+    await page.evaluate(
+      (settings) => window.relay.saveCompanion(settings),
+      prefs,
+    );
+    await expect.poll(async () => (await pixel())?.x).toBeLessThan(180);
+    await page.evaluate(() =>
+      window.relay.agentStart({
+        original: "Private task",
+        goal: "Private task",
+        project: null,
+      }),
+    );
+    await expect.poll(events).toContain("review");
+    expect(await events()).toContain("working");
+    await expect.poll(async () => (await pixel())?.x).toBeGreaterThan(275);
+    execFileSync("import", [
+      "-window",
+      "root",
+      info.outputPath("ember-x11.png"),
+    ]);
+    const measure = async (mode: string) => {
+      const sample = await app.evaluate(
+        async ({ app }, pid) => {
+          const read = () => app.getAppMetrics().find((m) => m.pid === pid);
+          read();
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          const { memory, cpu } = read()!;
+          return {
+            rssKiB: memory.workingSetSize,
+            percentCPUUsage: cpu.percentCPUUsage,
+          };
+        },
+        (await pixel()).pid,
+      );
+      console.log("Ember renderer", mode, sample);
+    };
+    await measure("roam");
+    await toggle(false);
+    await expect.poll(count).toBe(2);
+    await toggle(true);
+    await expect.poll(count).toBe(3);
+    for (let i = 0; i < 2; i++) {
+      await expect
+        .poll(() =>
+          page.evaluate(
+            async () => (await window.relay.agentStatus({})).agent?.status,
+          ),
+        )
+        .toBe("waiting");
+      await page.evaluate(async () => {
+        const s = (await window.relay.agentStatus({})).agent!;
+        return window.relay.agentDecide({
+          id: s.id,
+          digest: s.pending!.hash,
+          allow: false,
+          lifetime: "once",
+        });
+      });
+    }
+    await page.evaluate(async () => {
+      const s = (await window.relay.agentStatus({})).agent!;
+      await window.relay.agentInterrupt({ id: s.id });
+      await window.relay.agentResume({ id: s.id });
+    });
+    await expect.poll(events).toContain("paused");
+    await expect.poll(events).toContain("done");
+    await page.evaluate(() =>
+      window.relay.agentProbe({ target: "installed" }).catch(() => {}),
+    );
+    await expect.poll(events).toContain("blocked");
+    await page.evaluate(
+      (settings) =>
+        window.relay.saveCompanion({
+          ...settings,
+          updates: false,
+          reduced: true,
+        }),
+      prefs,
+    );
+    await expect.poll(async () => (await events()).at(-1)).toBeNull();
+    await expect.poll(async () => (await pixel())?.x).toBeLessThan(180);
+    await measure("reduced");
+    await page.evaluate(
+      (settings) => window.relay.saveCompanion({ ...settings, mode: "off" }),
+      prefs,
+    );
+    await expect.poll(count).toBe(2);
+    await page.evaluate(
+      (settings) => window.relay.saveCompanion(settings),
+      prefs,
+    );
+    await expect.poll(count).toBe(3);
+    await app.evaluate(
+      ({ BrowserWindow }, receiver) =>
+        BrowserWindow.fromId(receiver)?.destroy(),
+      receiver,
+    );
+    expect(errors).toEqual([]);
+    await app.evaluate(
+      ({ BrowserWindow }, id) => BrowserWindow.fromId(id)?.close(),
+      id,
+    );
+    await expect.poll(() => child.exitCode).toBe(0);
+  } finally {
+    if (child.exitCode === null) await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});

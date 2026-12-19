@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Activity } from "../shared/companion";
 import {
   cliName,
   cliState,
@@ -17,6 +18,7 @@ export class CliSessions {
   constructor(
     private authority: Authority,
     private installed: Partial<Record<CliName, Installation>>,
+    private activity?: (status: Activity) => void,
   ) {
     this.reset();
   }
@@ -71,8 +73,10 @@ export class CliSessions {
       state.status = status;
       state.end = Date.now();
       client.close();
+      this.activity?.(status === "blocked" ? "blocked" : "offline");
     };
     const timer = setTimeout(() => finish("blocked"), 15000);
+    this.activity?.("working");
     slot.close = () => finish("stopped");
     const exit = () =>
       finish(state.status === "starting" ? "blocked" : "exited");
@@ -85,6 +89,7 @@ export class CliSessions {
         if (slot.state !== state || !slot.close) return;
         clearTimeout(timer);
         Object.assign(state, info, { status: "ready" });
+        this.activity?.("idle");
       })
       .catch(() => finish("blocked"));
   }

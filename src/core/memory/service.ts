@@ -64,7 +64,12 @@ export class GraphService {
       saved.revision,
     );
   }
-  private history(revision: string, view: View, role: Receipt["role"]) {
+  private history(
+    documentId: string,
+    revision: string,
+    view: View,
+    role: Receipt["role"],
+  ) {
     return this.core
       .rows(
         "SELECT evidence FROM graph_receipts WHERE revision=? ORDER BY stamp DESC,rowid DESC LIMIT 50",
@@ -73,9 +78,13 @@ export class GraphService {
       .map((r) => receipt.parse(JSON.parse(String(r.evidence))))
       .filter(
         (r) =>
+          r.documentId === documentId &&
           r.revision === revision &&
           r.role === role &&
-          r.nodes.every((n) => view.nodes.has(n.id)),
+          r.agent === "local-" + role &&
+          r.nodes.every(
+            (n) => view.nodes.has(n.id) && (!n.via || view.nodes.has(n.via)),
+          ),
       );
   }
   private budget(project: string) {
@@ -140,6 +149,23 @@ export class GraphService {
       preference,
       markers,
       rows: indexRows(view, query),
+      atlas: Array.from(
+        view.nodes.values(),
+        ({ id, title, type, first, last, attrs }) => ({
+          id,
+          title,
+          type,
+          first,
+          last,
+          parent:
+            typeof attrs.parent === "string" && view.nodes.has(attrs.parent)
+              ? attrs.parent
+              : undefined,
+          links: (view.links.get(id) ?? [])
+            .filter((e) => isActive(e, query))
+            .map(({ label, to }) => ({ label, to })),
+        }),
+      ),
       capped: view.nodes.size > indexLimit,
       turns: [],
     };
@@ -277,7 +303,7 @@ export class GraphService {
         turn: state.pending.record.turn,
         nodes: state.pending.nodes,
       };
-    result.turns = this.history(revision, view, role);
+    result.turns = this.history(documentId, revision, view, role);
     return result;
   }
 }

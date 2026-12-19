@@ -22,7 +22,9 @@ test("shows only authorized nodes and verified local turns, invalidates live vie
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true }).first();
     const click = (name: string) => button(name).click({ timeout: 3500 });
-    const doc = page.getByRole("button", { name: /playback\.og/ });
+    const doc = page
+      .locator("main")
+      .getByRole("button", { name: /playback\.og/ });
     const confirmed = page.locator('[data-confirmed="true"]');
     const body = page.locator("body");
     const hidden = async () =>
@@ -104,6 +106,11 @@ test("shows only authorized nodes and verified local turns, invalidates live vie
       await page.locator("main").evaluate((el) => {
         el.scrollTop = 0;
       });
+      await page
+        .locator('aside[aria-label="Memory inspector"]')
+        .evaluate((el) => {
+          el.scrollTop = 0;
+        });
       expect(
         await page.evaluate(() =>
           [
@@ -117,12 +124,13 @@ test("shows only authorized nodes and verified local turns, invalidates live vie
       ).toEqual([]);
       await page.screenshot({ path: info.outputPath("memory-" + w + ".png") });
     }
+    await click("Inspector");
     await click("View source for audio-clock");
     await expect(
       page.getByRole("region", { name: "Context evidence" }),
     ).toBeFocused();
     await expect(
-      page.getByText("Audio clock", { exact: true }),
+      page.getByRole("heading", { name: "Audio clock", exact: true }),
     ).toBeInViewport();
     await click("Back to context");
     await app.evaluate(({ BrowserWindow }) =>

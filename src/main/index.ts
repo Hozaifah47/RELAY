@@ -8,6 +8,9 @@ import {
   protocol,
 } from "electron";
 import { join } from "node:path";
+import { createRequire } from "node:module";
+import { supportedDesktop } from "../shared/companion";
+import type { attachPhoenix } from "../../Ember-Terminal-v3/ember-companion/index.cjs";
 import {
   allowedRequest,
   rendererFlags,
@@ -94,6 +97,44 @@ async function openWindow() {
     },
   });
   window.removeMenu();
+  const location = app.isPackaged
+    ? process.resourcesPath
+    : join(app.getAppPath(), "Ember-Terminal-v3");
+  let ember: ReturnType<typeof attachPhoenix> | undefined,
+    configured = false,
+    unavailable = false;
+  try {
+    const runtime: { attachPhoenix: typeof attachPhoenix } = createRequire(
+      join(app.getAppPath(), "package.json"),
+    )(join(location, "ember-companion", "index.cjs"));
+    ember = runtime.attachPhoenix(window, {
+      available: supportedDesktop(process.platform, process.env),
+      mode: "off",
+      onError: () => {
+        unavailable = true;
+        ember?.dispose();
+      },
+    });
+  } catch {
+    unavailable = true;
+  }
+  supervisor.onActivity = (status) => {
+    if (ember?.available) ember.update(status);
+  };
+  window.once("closed", () => {
+    supervisor.onActivity = undefined;
+    ember?.dispose();
+    for (const op of Object.keys(commands))
+      ipcMain.removeHandler("relay:" + op);
+  });
+  async function ask(options: Electron.MessageBoxOptions) {
+    supervisor.onActivity?.("review");
+    try {
+      return await dialog.showMessageBox(window, options);
+    } finally {
+      supervisor.onActivity?.("idle");
+    }
+  }
   const contents = window.webContents;
   let navigation = 0;
   contents.on("did-start-navigation", () => {
@@ -129,7 +170,7 @@ async function openWindow() {
         if (!runtime?.version || state.project !== cmd.args.project)
           throw Error("CLI unavailable. Refresh the workspace.");
         checkCaller();
-        const { response } = await dialog.showMessageBox(window, {
+        const { response } = await ask({
           type: "question",
           message: "Launch " + runtime.name + " " + runtime.version + "?",
           detail:
@@ -179,7 +220,7 @@ async function openWindow() {
             state.gateway.wire;
         }
         checkCaller();
-        const { response } = await dialog.showMessageBox(window, {
+        const { response } = await ask({
           type: "question",
           message:
             cmd.op === "modelDiscover"
@@ -210,7 +251,7 @@ async function openWindow() {
           throw Error("Refresh the file review.");
         checkCaller();
         const apply = action === "apply";
-        const { response } = await dialog.showMessageBox(window, {
+        const { response } = await ask({
           type: "question",
           message: apply
             ? "Create " + file + "?"
@@ -239,7 +280,7 @@ async function openWindow() {
         if (!doc || current.notice)
           throw Error("Refresh the document before requesting access.");
         checkCaller();
-        const { response } = await dialog.showMessageBox(window, {
+        const { response } = await ask({
           type: "question",
           message: "Allow local reviewer access?",
           detail:
@@ -257,7 +298,7 @@ async function openWindow() {
       }
       if (cmd.op === "research" || cmd.op === "grantCalculator") {
         const web = cmd.op === "research";
-        const { response } = await dialog.showMessageBox(window, {
+        const { response } = await ask({
           type: "question",
           message: web
             ? "Read this local test page?"
@@ -287,7 +328,22 @@ async function openWindow() {
         if (!choice.canceled) folder = choice.filePaths[0];
       }
       checkCaller();
-      return supervisor.invoke({ ...cmd, folder, grant });
+      const result = await supervisor.invoke({ ...cmd, folder, grant });
+      if (
+        ember &&
+        result.companion &&
+        (!configured || cmd.op === "saveCompanion")
+      ) {
+        try {
+          ember.configure(result.companion);
+          configured = true;
+        } catch {
+          unavailable = true;
+          ember.dispose();
+        }
+      }
+      result.companionAvailable = !!ember?.available && !unavailable;
+      return result;
     });
   await window.loadURL(url);
 }

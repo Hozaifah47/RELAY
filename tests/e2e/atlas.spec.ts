@@ -1,0 +1,197 @@
+import { test, expect } from "@playwright/test";
+import { DatabaseSync } from "node:sqlite";
+import { mkdir, mkdtemp, copyFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { launchDesktop } from "./harness";
+
+test("Atlas follows the selected reader, never lights an unconfirmed turn and supports List", async () => {
+  const home = await mkdtemp(join(tmpdir(), "relay-atlas-")),
+    notes = join(home, "notes");
+  await mkdir(notes);
+  await copyFile(
+    "Relay-Codex-Kit/relay-briefs/playback.og",
+    join(notes, "playback.og"),
+  );
+  const { app, page, errors } = await launchDesktop(home, notes);
+  try {
+    page.setDefaultTimeout(5000);
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true }).first();
+    const click = (name: string) => button(name).click();
+    const map = page.getByRole("group", { name: "Memory map" });
+    const confirmed = map.locator('[data-mark="confirmed"]');
+    const turn = page.getByLabel("Context turn");
+    await click("New mission");
+    await click("Choose folder");
+    await expect(page.getByText(/1 ObjectGraph/)).toBeVisible();
+    await page.keyboard.press("F3");
+    await map.getByRole("button").first().click();
+    await expect(confirmed).toHaveCount(0);
+    await button("Focus timing-contract").press("ArrowRight");
+    await expect(button("Focus audio-clock")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(button("Focus audio-clock")).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await click("Select seek-behavior");
+    await click("Preview (1)");
+    await expect(map.locator('[data-mark="preview"]')).toHaveCount(3);
+    await click("Send to local worker");
+    await expect(confirmed).toHaveCount(3);
+    const delivered = await turn.inputValue();
+    await click("Clear selection");
+    await click("Select theme");
+    await click("Preview (1)");
+    await expect(confirmed).toHaveCount(0);
+    const pending = await turn.inputValue();
+    await click("All files");
+    // Reopen a disposable interrupted turn with no reader acknowledgment.
+    const db = new DatabaseSync(join(home, "profile", "relay.sqlite"));
+    try {
+      expect(
+        db
+          .prepare(
+            "UPDATE graph_receipts SET evidence=json_set(evidence,'$.events[#]',json_object('stage','sent, unconfirmed','stamp',1)) WHERE turn=?",
+          )
+          .run(pending).changes,
+      ).toBe(1);
+    } finally {
+      db.close();
+    }
+    await map.getByRole("button").first().click();
+    await expect(map.locator('[data-mark="unconfirmed"]')).toHaveCount(1);
+    await expect(confirmed).toHaveCount(0);
+    await expect(page.locator('[data-confirmed="true"]')).toHaveCount(0);
+    const reader = page
+      .getByRole("button", { name: /Local worker.*playback.og.*confirmed/i })
+      .first();
+    await reader.click();
+    await expect(turn).toHaveValue(delivered);
+    await expect(confirmed).toHaveCount(3);
+    await turn.selectOption(pending);
+    await expect(confirmed).toHaveCount(0);
+    await reader.click();
+    await expect(confirmed).toHaveCount(3);
+    await page.getByLabel("Filter nodes").selectOption("Direct");
+    await expect(confirmed).toHaveCount(1);
+    await click("Zoom in");
+    await expect(page.getByText("120%", { exact: true })).toBeVisible();
+    await click("Fit");
+    await click("List");
+    await expect(page.locator("canvas")).toHaveCount(0);
+    await expect(page.locator('[data-confirmed="true"]')).toHaveCount(1);
+    await click("Atlas");
+    await page.evaluate(async () => {
+      const { project } = await window.relay.snapshot({});
+      await window.relay.agentStart({
+        project,
+        original: "Separate task",
+        goal: "Separate task",
+      });
+    });
+    await page.keyboard.press("F3");
+    await page
+      .getByRole("button", { name: /Codex.*Separate task/ })
+      .first()
+      .click();
+    await expect(page.getByText(/No confirmed context delivery/)).toBeVisible();
+    await expect(confirmed).toHaveCount(0);
+    await reader.click();
+    await expect(turn).toHaveValue(delivered);
+    expect(errors).toEqual([]);
+  } finally {
+    await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("clusters a thousand duplicate labels and resizes without overlap", async () => {
+  const home = await mkdtemp(join(tmpdir(), "relay-atlas-large-")),
+    notes = join(home, "notes");
+  await mkdir(notes);
+  await writeFile(
+    join(notes, "large.og"),
+    Array.from(
+      { length: 1000 },
+      (_, i) =>
+        "::node[id=n-" + i + ' type=concept title="Duplicate"]\nentry\n::end\n',
+    ).join("\n"),
+  );
+  const { app, page, errors } = await launchDesktop(home, notes);
+  try {
+    const click = (name: string) =>
+      page
+        .getByRole("button", { name, exact: true })
+        .first()
+        .click({ timeout: 5000 });
+    const map = page.getByRole("group", { name: "Memory map" });
+    const points = map.locator("button[data-point]");
+    const frame = () =>
+      page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
+    await click("New mission");
+    await click("Choose folder");
+    await expect(page.getByText(/1 ObjectGraph/)).toBeVisible();
+    await page.keyboard.press("F3");
+    await expect(points).toHaveCount(1);
+    let start = Date.now();
+    await points.first().click();
+    await expect(page.getByText(/1–64 \/ 1000/)).toBeVisible();
+    await frame();
+    const open = Date.now() - start;
+    const resize = [];
+    for (const w of [1024, 1366, 1024, 1366]) {
+      start = Date.now();
+      await app.evaluate(
+        ({ BrowserWindow }, w) =>
+          BrowserWindow.getAllWindows()[0].setContentSize(
+            w,
+            w === 1024 ? 700 : 768,
+          ),
+        w,
+      );
+      await frame();
+      resize.push(Date.now() - start);
+      const labels = await points.evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect().toJSON()),
+      );
+      expect(labels.length).toBeGreaterThan(1);
+      expect(labels.length).toBeLessThanOrEqual(12);
+      for (const [i, a] of labels.entries())
+        for (const b of labels.slice(i + 1))
+          expect(
+            a.right <= b.left ||
+              b.right <= a.left ||
+              a.bottom <= b.top ||
+              b.bottom <= a.top,
+          ).toBe(true);
+    }
+    await points.first().click();
+    await click("Back");
+    await click("Next");
+    await expect(page.getByText(/65–128 \/ 1000/)).toBeVisible();
+    start = Date.now();
+    await page.getByLabel("Find a node").fill("n-999");
+    await expect(points).toHaveCount(1);
+    await click("Focus n-999");
+    await frame();
+    console.log("Atlas 1000 nodes ms", {
+      open,
+      resize,
+      searchAndFocus: Date.now() - start,
+    });
+    await expect(
+      page.getByRole("heading", { name: "Duplicate" }),
+    ).toBeVisible();
+    expect(errors).toEqual([]);
+  } finally {
+    await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});

@@ -1,4 +1,5 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
+import type { Activity } from "../shared/companion";
 import { openDatabase } from "./database";
 import { Authority } from "./authority";
 import { GraphIndex, structured } from "./memory/graph-index";
@@ -15,6 +16,7 @@ import {
 import { scan, chunks, terms, hash, estimate, type Project } from "./files";
 
 export class Store {
+  activity?: (status: Activity) => void;
   db: DatabaseSync;
   cache = new Map<string, Excerpt[]>();
   readonly graphs = new GraphIndex(this);

@@ -106,11 +106,24 @@ export class GraphIndex {
   documents(project: string) {
     return this.store
       .rows(
-        "SELECT id,path,revision,modified,diagnostics FROM graph_documents WHERE project=? ORDER BY path",
+        `SELECT id,path,revision,modified,diagnostics,
+          (SELECT json_object('turn',turn,'stamp',stamp) FROM graph_receipts
+            WHERE graph_receipts.revision=graph_documents.revision
+              AND json_extract(evidence,'$.documentId')=graph_documents.id
+              AND json_extract(evidence,'$.revision')=graph_documents.revision
+              AND json_extract(evidence,'$.role')=CASE temporary WHEN 1 THEN 'reviewer' ELSE 'worker' END
+              AND json_extract(evidence,'$.agent')=CASE temporary WHEN 1 THEN 'local-reviewer' ELSE 'local-worker' END
+              AND json_extract(evidence,'$.events[#-1].stage')='confirmed'
+              AND json_extract(evidence,'$.acknowledgment')=json_extract(evidence,'$.digest')
+            ORDER BY stamp DESC,rowid DESC LIMIT 1) AS delivery
+          FROM graph_documents WHERE project=? ORDER BY path`,
         project,
       )
       .map((doc) => ({
         documentId: String(doc.id),
+        lastDelivery: doc.delivery
+          ? JSON.parse(String(doc.delivery))
+          : undefined,
         path: String(doc.path),
         modified: Number(doc.modified),
         revision: String(doc.revision),

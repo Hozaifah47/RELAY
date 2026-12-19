@@ -1,75 +1,256 @@
 .columns {
   display: grid;
-  grid-template-columns: minmax(292px, 2fr) minmax(0, 3fr);
-  gap: 16px;
-  border-top: 1px solid var(--edge);
-  padding-top: 10px;
+  grid-template-columns: minmax(0, 1fr) max(28%, 300px);
+  height: 100%;
+  gap: 8px;
 }
+.map,
+.inspector {
+  border: 1px solid var(--edge);
+  background: var(--ink);
+  position: relative;
+  min-height: 0;
+}
+.map {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  padding: 6px 15px 0;
+}
+.top,
+.trail,
+.modes,
+.bar,
 .filter,
-.item {
-  display: grid;
-  align-items: stretch;
-  grid-template-columns: minmax(0, 1fr) 44px;
+.tools,
+.list > b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.top {
+  justify-content: space-between;
+}
+.top h1 {
+  margin: 0;
+  line-height: 1.1;
+}
+.modes button[aria-pressed="true"] {
+  background: transparent;
+  color: var(--gold);
+}
+.modes button[aria-pressed="true"]::before {
+  content: "[";
+}
+.modes button[aria-pressed="true"]::after {
+  content: "]";
+}
+.trail button {
+  padding: 3px;
+  max-width: 50%;
+  color: var(--paper);
+}
+.trail span,
+.trail button,
+.item span,
+.item small,
+.tip span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.trail span {
+  color: var(--dim);
+}
+.bar {
+  margin: 4px 0;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.bar select,
+.filter input {
+  padding: 4px 7px;
 }
 .filter {
-  grid-template-columns: auto minmax(0, 1fr) 44px;
+  flex: 1 1 150px;
+  max-width: 320px;
 }
 .filter label {
-  margin-right: 10px;
+  margin: 0;
 }
 .filter input {
   color: var(--paper);
+  flex: 1;
 }
-.filter button,
-.item > button:last-child {
+.viewport {
+  position: relative;
+  overflow: auto;
+  flex: 1;
+  min-height: 240px;
+  margin-inline: -15px;
+}
+.scene {
+  position: relative;
+  margin: auto;
+}
+.scene canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.tip {
+  position: absolute;
   justify-content: center;
+  padding: 0 2px;
+  height: 30px;
+  color: var(--paper);
+  font-size: clamp(13px, 1.15vw, 17px);
+}
+.tip span {
+  text-shadow:
+    0 1px 3px var(--ink),
+    0 0 5px var(--ink);
+  background: #131311ce;
+  padding-inline: 3px;
+}
+.tip i {
+  position: absolute;
+  top: 36px;
+  transform: translateX(-50%);
+  width: 28px;
+  height: 28px;
+}
+.tip[aria-current] {
+  background: none;
+  color: var(--gold);
+}
+.tip[data-mark="confirmed"] {
+  color: #ff9969;
+}
+.tools {
+  font-size: 13px;
+  gap: 2px;
+  min-height: 35px;
+}
+.tools button {
+  padding: 4px 6px;
+}
+.legend {
+  position: absolute;
+  bottom: 8px;
+  right: 15px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.inspector {
+  padding: 8px 13px;
+  overflow: auto;
+}
+.inspector strong {
+  font-size: 16px;
+}
+.inspector h2 {
+  margin: 4px 0;
+  font-size: 19px;
+}
+.inspector h3 {
+  margin: 6px 0;
+  padding-top: 5px;
+}
+.inspector details {
+  margin-block: 6px;
+}
+.inspector button {
+  padding: 4px 6px;
 }
 .list {
+  max-height: clamp(138px, 25vh, 290px);
   overflow: auto;
-  max-height: clamp(195px, 31vh, 420px);
+  margin-block: 6px;
+}
+.list > b {
+  color: var(--paper);
+  margin-bottom: 3px;
+}
+.full {
+  overflow: auto;
+  flex: 1;
+}
+.full .list {
+  max-height: none;
 }
 .item {
-  border-bottom: 1px solid var(--rule);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px;
+  border-left: 1px solid var(--edge);
 }
 .item button:first-child {
   justify-content: space-between;
-  border-left: 3px solid transparent;
+  border-left: 2px solid transparent;
+}
+.item button:first-child::before {
+  content: "└";
+  color: var(--dim);
+}
+.item span {
+  flex: 1;
 }
 .item button[aria-pressed="true"] {
   border-color: var(--gold);
 }
-.item[data-confirmed="true"] button:first-child {
+.item[data-state="preview"] button:first-child {
+  border: 1px dashed var(--gold);
+}
+.item[data-state="confirmed"] button:first-child {
   color: var(--clay);
 }
+.item[data-focus="true"] button:first-child,
+.item[data-focus="true"] button:first-child small,
+.item[data-focus="true"] button:first-child::before {
+  color: var(--ink);
+  background: var(--gold);
+}
+.item[data-focus="true"][data-confirmed="true"] button:first-child,
+.item[data-focus="true"][data-confirmed="true"] button:first-child small,
+.item[data-focus="true"][data-confirmed="true"] button:first-child::before {
+  background: var(--clay);
+}
+.inspector .item button {
+  padding-block: 2px;
+}
 .item small {
-  text-overflow: ellipsis;
-  overflow: hidden;
-  white-space: nowrap;
+  font-size: 12px;
+}
+.controls {
+  border-block: 1px solid var(--rule);
+  padding: 6px 0;
+}
+.controls button {
+  font-size: 13px;
+}
+.controls select,
+.controls input {
+  padding: 3px;
+}
+.controls label {
+  margin: 0;
+  font-size: 12px;
 }
 .depth {
-  width: 5em;
+  width: 4.5em;
 }
 .evidence {
-  border-left: 1px solid var(--rule);
-  padding-left: 16px;
-}
-.evidence h2 {
-  font:
-    600 22px/1.2 Serif,
-    serif;
-  margin: 6px 0;
+  padding-top: 6px;
 }
 .measure {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
   margin-block: 8px;
 }
 .measure meter {
-  flex: 1;
-  height: 10px;
-  min-width: 68px;
+  width: 100%;
+  height: 16px;
+  display: block;
 }
 .measure meter::-webkit-meter-bar {
   border: none;
@@ -77,25 +258,48 @@
   background: var(--rule);
 }
 .measure meter::-webkit-meter-optimum-value {
-  background: var(--gold);
-}
-.columns details {
-  margin: 8px 0;
+  background: var(--clay);
 }
 .entry pre {
   margin: 0;
-  border: 0;
   padding-block: 7px;
   color: var(--paper);
 }
-@media (max-width: 720px) {
+@media (max-width: 999px) {
   .columns {
     grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
   }
-  .evidence {
-    border-left: 0;
-    border-top: 1px solid var(--edge);
-    padding: 9px 0;
+  .inspector[data-open="true"] {
+    position: fixed;
+    padding: 10px;
+  }
+}
+@media (max-width: 540px) {
+  .map {
+    padding-inline: 6px;
+  }
+  .top {
+    flex-wrap: wrap;
+  }
+  .top h1 {
+    font-size: 26px;
+  }
+  .viewport {
+    margin-inline: -6px;
+  }
+  .item {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+  .bar,
+  .filter,
+  .modes {
+    gap: 2px;
+  }
+  .legend {
+    position: static;
+    padding: 3px;
+  }
+  .tip {
+    min-height: 30px;
   }
 }

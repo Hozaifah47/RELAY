@@ -38,6 +38,8 @@ import { containsSecret } from "../shared/privacy";
 import { Cable } from "lucide-react";
 import { TeamPanel } from "./TeamPanel";
 import { GraphMemory } from "./GraphMemory";
+import { Atlas } from "./Atlas";
+import { CompanionPreferences } from "./CompanionSettings";
 import { Workflow } from "lucide-react";
 
 const api = window.relay;
@@ -204,11 +206,19 @@ function Memory({
   run,
   busy,
   budget,
+  prefs,
+  change,
+  initialTurn,
+  back,
 }: {
   data: Snapshot;
   run: Run;
   busy: boolean;
   budget: number;
+  prefs: Layout;
+  change: (values: Partial<Layout>) => void;
+  initialTurn?: string;
+  back?: () => void;
 }) {
   const [branch, expand] = useState("");
   const children = data.sources.filter((n) => n.path.startsWith(branch));
@@ -225,13 +235,29 @@ function Memory({
   const project = data.project!,
     note = data.sources.find((n) => n.id === id);
   const graph = data.graph;
+  const files = useMemo(
+    () => [
+      ...(data.graphs ?? []).map((d) => ({
+        id: d.documentId,
+        title: d.path,
+        links: [],
+      })),
+      ...data.sources.map((n) => ({ id: n.id, title: n.path, links: [] })),
+    ],
+    [data.graphs, data.sources],
+  );
   const doc = data.graphs?.find(
     (d) => d.documentId === graph?.documentId && d.revision === graph?.revision,
   );
   if (doc && graph)
     return (
       <GraphMemory
-        key={doc.revision}
+        key={doc.revision + (initialTurn ?? "")}
+        prefs={prefs}
+        change={change}
+        initialTurn={initialTurn}
+        back={back}
+        root={name(data.root) ?? "Project"}
         doc={doc}
         graph={graph}
         run={run}
@@ -251,6 +277,42 @@ function Memory({
       )}
       {!!data.graphs?.length && (
         <>
+          {!note && (
+            <>
+              <div className={s.row}>
+                <span className={s.fill}>Projects / {name(data.root)}</span>
+                {(["Atlas", "List"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    aria-pressed={(prefs.memoryMode ?? "Atlas") === mode}
+                    onClick={() => change({ memoryMode: mode })}
+                  >
+                    {mode}
+                  </button>
+                ))}
+              </div>
+              {prefs.memoryMode !== "List" && (
+                <div className={s.fileMap}>
+                  <Atlas
+                    nodes={files}
+                    focus=""
+                    marks={new Map()}
+                    zoom={prefs.atlasZoom ?? 100}
+                    setZoom={(atlasZoom) => change({ atlasZoom })}
+                    pick={(id) => {
+                      if (busy) return;
+                      if (data.graphs?.some((d) => d.documentId === id))
+                        void run(api.search_index({ documentId: id }));
+                      else {
+                        select(id);
+                        void run(api.inspect({ project, id }));
+                      }
+                    }}
+                  />
+                </div>
+              )}
+            </>
+          )}
           <h2 className={s.caption}>ObjectGraph files</h2>
           <div className={s.feed}>
             {data.graphs.map((d) => (
@@ -385,7 +447,7 @@ function Processes({
   compact = false,
 }: {
   data: Snapshot;
-  select: (name: string) => void;
+  select: (name: string, reader?: { documentId: string; turn: string }) => void;
   compact?: boolean;
 }) {
   const { rows } = processes(data);
@@ -404,7 +466,12 @@ function Processes({
         rows.map((r, i) => (
           <button
             key={i}
-            onClick={() => select(r.name + " · " + r.task)}
+            onClick={() =>
+              select(
+                r.name + " · " + r.task,
+                "reader" in r ? r.reader : undefined,
+              )
+            }
             title={r.task}
           >
             <span>{r.name}</span>
@@ -599,6 +666,8 @@ export function App() {
   const [data, set] = useState<Snapshot>(),
     [error, fail] = useState(""),
     [busy, working] = useState(false);
+  const [reader, readTurn] = useState<{ documentId: string; turn: string }>();
+  const [readerSelection, selectReader] = useState(0);
   const [prefs, update] = useState(defaults),
     [goal, type] = useState(""),
     [detail, show] = useState(false),
@@ -637,6 +706,7 @@ export function App() {
             saved.view === "Thread" && !value.current ? "Missions" : saved.view,
         });
         focusAgent("");
+        readTurn(undefined);
         usePrompt.getState().reset();
         type("");
         reveal(false);
@@ -692,8 +762,11 @@ export function App() {
   useEffect(() => {
     if (!live) return;
     let ended = false,
+      polling = false,
       timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
+      if (document.hidden || polling) return;
+      polling = true;
       try {
         const next = await api.agentStatus({});
         if (!ended)
@@ -712,11 +785,19 @@ export function App() {
       } catch {
         if (!ended) fail("Status unavailable. Refresh to reconnect.");
         return;
+      } finally {
+        polling = false;
       }
-      if (!ended) timer = setTimeout(poll, 400);
+      if (!ended && !document.hidden) timer = setTimeout(poll, 400);
     };
-    timer = setTimeout(poll, 300);
+    const wake = () => {
+      clearTimeout(timer);
+      if (!document.hidden) void poll();
+    };
+    document.addEventListener("visibilitychange", wake);
+    if (!document.hidden) timer = setTimeout(poll, 300);
     return () => {
+      document.removeEventListener("visibilitychange", wake);
       ended = true;
       clearTimeout(timer);
     };
@@ -756,6 +837,7 @@ export function App() {
     }
     if (view === "Memory") {
       focusAgent("");
+      readTurn(undefined);
       void run(api.snapshot({}), view);
     } else go(view);
   }
@@ -901,11 +983,26 @@ export function App() {
       <ChevronRight />
     </button>
   );
-  function context(who: string) {
+  function context(who: string, target?: { documentId: string; turn: string }) {
     if (page !== "Memory") previous.current = page;
-    focusAgent(who);
-    void run(api.snapshot({}), "Memory");
+    focusAgent(target ? "" : who);
+    readTurn(target);
+    selectReader((n) => n + 1);
+    void run(
+      target
+        ? api.search_index({ documentId: target.documentId })
+        : api.snapshot({}),
+      "Memory",
+    );
   }
+  const mapped =
+    page === "Memory" &&
+    !!data.graph &&
+    data.graphs?.some(
+      (d) =>
+        d.documentId === data.graph?.documentId &&
+        d.revision === data.graph.revision,
+    );
   const history = data.history.filter(
     (h) =>
       prefs.filter === "All" ||
@@ -1031,35 +1128,42 @@ export function App() {
         </button>
       </header>
       <div className={s.area} style={{ fontSize: (prefs.zoom / 100) * 14 }}>
-        <main key={thread ? m.id : page} aria-busy={busy} inert={inspector}>
-          <div className={s.row}>
-            {page !== "Settings" && folder}
-            <span className={s.fill} />
-            <span
-              className={s.mode}
-              role="status"
-              aria-label="Current execution mode"
-            >
-              <ShieldCheck />{" "}
-              {busy ? "Working…" : (data.permissions?.mode ?? "Supervised")}
-            </span>
-            <button
-              aria-label="New mission"
-              title="New mission"
-              onClick={() => navigate("New mission")}
-            >
-              <SquarePen />
-              <span>New mission</span>
-            </button>
-            <button
-              className={s.drawer}
-              ref={launcher}
-              aria-label="Inspector"
-              onClick={() => reveal(true)}
-            >
-              <PanelLeft />
-            </button>
-          </div>
+        <main
+          key={thread ? m.id : page}
+          aria-busy={busy}
+          inert={inspector}
+          className={mapped ? s.mapped : undefined}
+        >
+          {!mapped && (
+            <div className={s.row}>
+              {page !== "Settings" && folder}
+              <span className={s.fill} />
+              <span
+                className={s.mode}
+                role="status"
+                aria-label="Current execution mode"
+              >
+                <ShieldCheck />{" "}
+                {busy ? "Working…" : (data.permissions?.mode ?? "Supervised")}
+              </span>
+              <button
+                aria-label="New mission"
+                title="New mission"
+                onClick={() => navigate("New mission")}
+              >
+                <SquarePen />
+                <span>New mission</span>
+              </button>
+              <button
+                className={s.drawer}
+                ref={launcher}
+                aria-label="Inspector"
+                onClick={() => reveal(true)}
+              >
+                <PanelLeft />
+              </button>
+            </div>
+          )}
           {home && (
             <>
               <h1>Missions</h1>
@@ -1237,7 +1341,7 @@ export function App() {
               )}
             </>
           )}
-          {page === "Memory" && recipient && (
+          {page === "Memory" && !mapped && recipient && (
             <div className={s.row}>
               <p>{recipient} · No confirmed context delivery.</p>
               <button onClick={() => go(previous.current)}>
@@ -1249,7 +1353,15 @@ export function App() {
             (project ? (
               <>
                 <Memory
-                  key={project}
+                  key={project + readerSelection}
+                  prefs={prefs}
+                  change={patch}
+                  initialTurn={
+                    reader && reader.documentId === data.graph?.documentId
+                      ? reader.turn
+                      : undefined
+                  }
+                  back={reader ? () => go(previous.current) : undefined}
                   data={data}
                   run={run}
                   busy={busy}
@@ -1270,6 +1382,7 @@ export function App() {
           {page === "Settings" && (
             <>
               <h1>Settings</h1>
+              <CompanionPreferences data={data} run={run} busy={busy} />
               <Permissions data={data} run={run} />
               <h2>Folder permissions</h2>
               <p>
@@ -1326,80 +1439,82 @@ export function App() {
             onClick={dismissPanel}
           />
         )}
-        <aside data-open={inspector}>
-          <div className={s.row}>
-            <h2 className={s.caption}>Workspace</h2>
-            <button
-              className={s.drawer}
-              ref={closePanel}
-              aria-label="Close inspector"
-              onClick={dismissPanel}
-            >
-              <X />
+        {!mapped && (
+          <aside data-open={inspector}>
+            <div className={s.row}>
+              <h2 className={s.caption}>Workspace</h2>
+              <button
+                className={s.drawer}
+                ref={closePanel}
+                aria-label="Close inspector"
+                onClick={dismissPanel}
+              >
+                <X />
+              </button>
+            </div>
+            {panels.map(([v, Icon]) => (
+              <button
+                className={s.line}
+                aria-label={v}
+                key={v}
+                onClick={() => go(v)}
+                aria-current={page === v ? "page" : undefined}
+              >
+                <Icon />
+                <span>{v}</span>
+                {v === "Approvals" ? reviews : <ChevronRight />}
+              </button>
+            ))}
+            <h3>Local memory</h3>
+            <button onClick={() => navigate("Memory")}>
+              <Database />
+              {data.sources.length} indexed notes
+              {!!data.graphs?.length &&
+                " · " + data.graphs.length + " ObjectGraph"}
             </button>
-          </div>
-          {panels.map(([v, Icon]) => (
-            <button
-              className={s.line}
-              aria-label={v}
-              key={v}
-              onClick={() => go(v)}
-              aria-current={page === v ? "page" : undefined}
-            >
-              <Icon />
-              <span>{v}</span>
-              {v === "Approvals" ? reviews : <ChevronRight />}
+            <small>{(data.bytes / 1048576).toFixed(2)} MB · SQLite</small>
+            <h3>Context budget</h3>
+            <button onClick={() => show(!detail)} aria-expanded={detail}>
+              {budget.toLocaleString()} tokens <SlidersHorizontal />
             </button>
-          ))}
-          <h3>Local memory</h3>
-          <button onClick={() => navigate("Memory")}>
-            <Database />
-            {data.sources.length} indexed notes
-            {!!data.graphs?.length &&
-              " · " + data.graphs.length + " ObjectGraph"}
-          </button>
-          <small>{(data.bytes / 1048576).toFixed(2)} MB · SQLite</small>
-          <h3>Context budget</h3>
-          <button onClick={() => show(!detail)} aria-expanded={detail}>
-            {budget.toLocaleString()} tokens <SlidersHorizontal />
-          </button>
-          {detail && (
-            <label>
-              Retrieved memory budget
-              <input
-                type="range"
-                min="100"
-                max="8000"
-                step="100"
-                value={budget}
-                onChange={(e) => patch({ budget: Number(e.target.value) })}
-              />
-            </label>
-          )}
-          {p && (
-            <button onClick={() => go("Why")}>
-              Why included? · ~{p.used} tokens
-            </button>
-          )}
-          <h3>Workspace text</h3>
-          <div className={s.row}>
-            <button
-              aria-label="Zoom out"
-              disabled={prefs.zoom === 90}
-              onClick={() => patch({ zoom: prefs.zoom - 10 })}
-            >
-              [−]
-            </button>
-            {prefs.zoom}%
-            <button
-              aria-label="Zoom in"
-              disabled={prefs.zoom === 130}
-              onClick={() => patch({ zoom: prefs.zoom + 10 })}
-            >
-              [+]
-            </button>
-          </div>
-        </aside>
+            {detail && (
+              <label>
+                Retrieved memory budget
+                <input
+                  type="range"
+                  min="100"
+                  max="8000"
+                  step="100"
+                  value={budget}
+                  onChange={(e) => patch({ budget: Number(e.target.value) })}
+                />
+              </label>
+            )}
+            {p && (
+              <button onClick={() => go("Why")}>
+                Why included? · ~{p.used} tokens
+              </button>
+            )}
+            <h3>Workspace text</h3>
+            <div className={s.row}>
+              <button
+                aria-label="Zoom out"
+                disabled={prefs.zoom === 90}
+                onClick={() => patch({ zoom: prefs.zoom - 10 })}
+              >
+                [−]
+              </button>
+              {prefs.zoom}%
+              <button
+                aria-label="Zoom in"
+                disabled={prefs.zoom === 130}
+                onClick={() => patch({ zoom: prefs.zoom + 10 })}
+              >
+                [+]
+              </button>
+            </div>
+          </aside>
+        )}
       </div>
       <div className={s.dock} data-tab={prefs.tab}>
         <div

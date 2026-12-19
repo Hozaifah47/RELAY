@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'none'; base-uri 'none'">
+<title>Ember · Relay companion preview</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;font:14px/1.5 'JetBrains Mono','DejaVu Sans Mono',monospace;color:#f2e9d8;background:#131311;--clay:#e88b66;--dim:#b9aa99}
+body{margin:0;min-height:100vh;display:grid;place-items:center}
+main{width:min(92vw,930px);padding:38px 0}
+header,nav,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;letter-spacing:.04em}
+strong{font-weight:bold;color:var(--clay)}
+small,footer{font-size:12px;color:var(--dim)}
+section{position:relative;background:radial-gradient(#342f29 .9px,transparent 1px) center/19px 19px;margin:22px 0;border-block:1px solid #493b34}
+canvas{height:224px;display:block;width:100%}
+button{border:1px solid #52443a;background:#191816;padding:8px 13px;font:inherit;color:inherit;cursor:pointer;border-radius:2px}
+button:focus-visible{outline:2px solid #f3c47b;outline-offset:4px}
+button:hover{border-color:#e88b66}
+button[aria-pressed=true]{color:#131311;background:var(--clay);border-color:var(--clay)}
+nav span{margin-left:auto}
+footer{padding-top:28px}
+@media(max-width:570px){nav{gap:8px}nav span{display:none}button{font-size:12px;padding:8px}}
+</style>
+<main>
+<header><div><strong>RELAY</strong> / Ember</div><small>Desktop preview · sample events</small></header>
+<section><canvas aria-label="Flying pixel phoenix"></canvas></section>
+<nav aria-label="Companion controls">
+<button data-mode="perch" aria-pressed="false">Perch</button>
+<button data-mode="roam" aria-pressed="true">Roam</button>
+<button data-mode="off" aria-pressed="false">Off</button>
+<span></span>
+<button id="trail" aria-pressed="true">Fire trail</button>
+<button id="corner">Swap sides</button>
+<button id="event">Send update</button>
+</nav>
+<footer aria-live="polite" id="message">Choose Send update to cycle through sample statuses.</footer>
+</main>
+<script src="./preview.js"></script>
+<script src="./phoenix.js"></script>
+<script src="./overlay.js"></script>
+</html>

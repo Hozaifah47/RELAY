@@ -330,6 +330,7 @@ export class TeamRunner {
     const controller = (this.controller = new AbortController());
     this.stopping = "paused";
     t.status = "running";
+    this.db.activity?.("working");
     this.started = Date.now();
     const timer = setTimeout(
       () => {
@@ -370,6 +371,15 @@ export class TeamRunner {
         this.controller = undefined;
         this.save();
         this.started = 0;
+        this.db.activity?.(
+          t.status === "succeeded"
+            ? "done"
+            : t.status === "failed"
+              ? "failed"
+              : t.status === "paused"
+                ? "paused"
+                : "idle",
+        );
       });
     return this.work;
   }
@@ -412,6 +422,7 @@ export class TeamRunner {
     } else if (s.kind === "combined") {
       s.status = "verifying";
       this.save();
+      this.db.activity?.("testing");
       verify(t);
       for (const task of t.plan!.tasks) {
         const expected =
@@ -433,8 +444,10 @@ export class TeamRunner {
     } else if (!s.kind && ["Review", "Verify"].includes(s.id)) {
       s.status = "verifying";
       this.save();
+      this.db.activity?.("testing");
       s.evidence = await playback(t, s.id === "Verify", signal);
       check();
+      if (s.id === "Verify") this.db.activity?.("passed");
       if (s.id === "Review")
         this.send(
           "Reviewer",

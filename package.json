@@ -25,6 +25,7 @@
     "format:check": ". ./scripts/node-path.sh && prettier --check src tests scripts *.ts *.mjs package.json tsconfig.json",
     "test:codex-local": ". ./scripts/node-path.sh && vitest run tests/contract/codex-local --reporter=verbose",
     "test:og": ". ./scripts/node-path.sh && vitest run tests/unit/objectgraph",
+    "test:ember": ". ./scripts/node-path.sh && node --test --test-isolation=none Ember-Terminal-v3/ember-companion/tests/*.test.cjs && vitest run tests/unit/companion.test.ts",
     "test:team": ". ./scripts/node-path.sh && vitest run tests/unit/team --reporter=verbose",
     "test:cli-local": ". ./scripts/node-path.sh && vitest run tests/contract/cli-local --reporter=verbose --silent=false",
     "test:gateway": ". ./scripts/node-path.sh && vitest run tests/unit/gateway --reporter=verbose",
@@ -38,6 +39,19 @@
       "out/**/*"
     ],
     "extraResources": [
+      {
+        "from": "Ember-Terminal-v3/ember-companion",
+        "to": "ember-companion",
+        "filter": [
+          "index.cjs",
+          "preload.cjs",
+          "overlay.html",
+          "overlay.css",
+          "overlay.js",
+          "phoenix.js",
+          "art/ember.png"
+        ]
+      },
       "tests/fixtures/acp.cjs",
       "tests/fixtures/codex.cjs",
       "migrations",

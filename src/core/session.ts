@@ -199,6 +199,7 @@ export class Session {
       log: [],
     };
     this.record("Approved local template. No external data transfer.");
+    this.store.activity?.("working");
     void this.run();
   }
   resume(id: string) {
@@ -229,6 +230,7 @@ export class Session {
       if (s.status === "interrupting") return;
       this.store.authority.guard("codex", "exercise", s.project, "solo");
       s.status = "running";
+      this.store.activity?.("working");
       this.record();
       for await (const e of client.runTurn(JSON.stringify(s.brief, null, 2))) {
         if (this.stopping()) break;
@@ -259,6 +261,7 @@ export class Session {
           s.pending.hash = binding(s, s.pending);
           const decision = this.store.authority.decision(intent(s, s.pending));
           this.record("Review " + e.name);
+          if (decision === "ask") this.store.activity?.("review");
           if (decision !== "ask")
             this.decide(
               s.id,
@@ -295,6 +298,15 @@ export class Session {
         s.status = "interrupted";
         this.record("Turn interrupted.");
       }
+      this.store.activity?.(
+        s.status === "completed"
+          ? "done"
+          : s.status === "failed"
+            ? "failed"
+            : s.status === "uncertain"
+              ? "blocked"
+              : "paused",
+      );
     }
   }
   private stopping() {
@@ -372,6 +384,7 @@ export class Session {
     }
     s.status = "running";
     this.record((allow ? "Verified " : "Denied ") + p.name);
+    this.store.activity?.("working");
     this.client.respondToApproval(p.request, allow);
   }
   reconcile(id: string, closeUnverified = false) {
@@ -389,6 +402,7 @@ export class Session {
         id,
       );
       s.status = "failed";
+      this.store.activity?.("failed");
       this.record(
         "Closed without verification. Existing files left untouched. No retry.",
       );

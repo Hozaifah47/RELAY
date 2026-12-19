@@ -38,6 +38,9 @@ export type GraphCommand = {
 
 export const graphDocument = z.strictObject({
   ...location,
+  lastDelivery: z
+    .strictObject({ turn: key, stamp: z.number().int().nonnegative() })
+    .optional(),
   path: z.string(),
   role,
   modified: z.number(),
@@ -109,10 +112,21 @@ export const receipt = z.strictObject({
   acknowledgment: hash.optional(),
 });
 export type Receipt = z.infer<typeof receipt>;
+export const atlasNode = z.strictObject({
+  id: name,
+  title: z.string(),
+  type: z.string(),
+  first: count,
+  last: count,
+  parent: name.optional(),
+  links: z.array(z.strictObject({ label: z.string(), to: name })),
+});
+export type AtlasNode = z.infer<typeof atlasNode>;
 export const graphResult = z.strictObject({
   ...location,
   role,
   rows: z.array(indexRow),
+  atlas: z.array(atlasNode).max(5000),
   capped: z.boolean(),
   markers: z.array(hash),
   turns: z.array(receipt),

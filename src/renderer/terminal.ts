@@ -61,6 +61,22 @@ export function processes(data: Snapshot) {
     ["starting", "running", "waiting", "interrupting"].includes(a.status);
   const group = !!t && ["running", "stopping"].includes(t.status);
   const rows = [
+    ...(data.graphs ?? []).flatMap((d) =>
+      d.lastDelivery
+        ? [
+            {
+              name: "Local " + d.role,
+              task: d.path,
+              state: "confirmed",
+              started: undefined,
+              end: d.lastDelivery.stamp,
+              tokens: undefined,
+              active: false,
+              reader: { documentId: d.documentId, turn: d.lastDelivery.turn },
+            },
+          ]
+        : [],
+    ),
     ...(data.cli ?? [])
       .filter((c) => c.run)
       .map((c) => ({

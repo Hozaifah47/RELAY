@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { activity, type Activity } from "../shared/companion";
 import {
   coreFailure,
   graphInvalidation,
@@ -25,6 +26,7 @@ const lost = "Relay Core stopped. Refresh to reconcile any interrupted action.";
 
 // Requests belong to exactly one child. A replacement only sees fresh user intents.
 export class CoreSupervisor {
+  onActivity?: (status: Activity) => void;
   private current?: CoreProcess;
   private draining = false;
   private closed = false;
@@ -79,6 +81,11 @@ export class CoreSupervisor {
     this.current = child;
     child.on("message", (raw) => {
       if (this.current !== child || this.draining) return;
+      const status = activity.safeParse(raw);
+      if (status.success) {
+        this.onActivity?.(status.data.activity);
+        return;
+      }
       const invalid = graphInvalidation.safeParse(raw);
       if (invalid.success) {
         this.invalidate?.(invalid.data.invalidated);
@@ -107,6 +114,7 @@ export class CoreSupervisor {
     });
     child.on("exit", () => {
       if (child !== this.current) return;
+      if (!this.closed) this.onActivity?.("offline");
       this.current = undefined;
       this.draining = false;
       this.rejectAll(lost);
