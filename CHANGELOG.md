@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added isolated Codex installation checks, fixture model selection, editable local briefs, revision comparison and cancellation on correction.
+- Added Observe, Supervised and Autopilot controls with workspace blocks, exact grants, delegation checks and revocation. Migration 007 expires old Calculator grants that lacked workspace identity.
+- Bound fixture approvals to the reviewed bytes and directory. Added read-only reconciliation, explicit unverified closure and protection against sensitive prompt and stream content.
+
 - Added scoped ObjectGraph indexing, typed relationships, source ranges, diagnostics, durable node exclusions and opt-in folder preferences. Existing note-only grants keep their scope.
 - Added local packet previews with offline token counts, evidence checks, budget conflicts and revision-bound receipts. The Memory list distinguishes selection from confirmation and drops stale views after source changes.
 - Added upgrade, disclosure and delivery regression tests, an offline benchmark and desktop coverage for reviewer approval, revocation, source navigation and turn selection.

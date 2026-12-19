@@ -31,7 +31,7 @@ Copy `sample/` to a writable folder, choose it in Relay, select the playback exa
 | `/stop` or Stop | Interrupt the current fixture, cancel work or stop a pending digest. This cannot undo a completed write. |
 | Drag the dock divider or focus it and press Up or Down | Resize the activity area. Below 1000 pixels, use dock tabs and the inspector button. |
 
-**Tools** offers local note comparison and Calculator permission review. **Settings** manages approved folders. Memory shows authorized notes and ObjectGraph files.
+**Tools** offers local note comparison and Calculator permission review. **Settings** manages approved folders, execution mode and workspace permissions. Memory shows authorized notes and ObjectGraph files.
 
 ## ObjectGraph
 
@@ -62,7 +62,11 @@ The test harness accepts `RELAY_TEST_UNSANDBOXED=1` solely for disposable runs w
 
 **Team** runs the OrpheTune fixture with one or two active sessions. Inspect **Tasks** for the deliberate failure and repaired test, **Room** for timing and review messages, and **Changes** for the isolated source files.
 
-**Agents** offers a local Codex protocol exercise. Edit the goal, approve the fixture, deny the draft, approve the result, interrupt and restore. The sample produces fixed requests and fixture usage regardless of prompt. The displayed folder contains actual files created by your approvals. See [adapter notes](docs/ADAPTERS.md).
+**Agents** offers a local Codex protocol exercise. Press F2, expand **Codex App Server**, test the fixture and select a fixture model. Edit the goal, instructions or checks. Save a revision, compare the wording and inspect the exact solo prompt. Approve the fixture, deny the draft, approve the result, interrupt and restore. The sample produces fixed requests and fixture usage regardless of prompt. The displayed folder contains actual files created by your approvals. **Correct brief** saves a replacement after stopping the old turn. Approve a separate run to use the correction.
+
+The optional installation test queries an empty profile under Linux filesystem and network restrictions. Run `npm run test:codex-local` only with a supported local installation. The reported account status belongs to the disposable profile. Installed model choices are preferences. Authenticated turns and native provider tools remain blocked. See [adapter notes](docs/ADAPTERS.md).
+
+**Settings → Execution mode** defaults to Supervised. Observe permits approved reads and probes. Autopilot can reuse exact fixture grants when you start a matching run. A grant covers one filename and identical content in a new fixture directory. The brief, model and workspace must match. You can block a tool or revoke a grant in Settings. Changing permissions stops active runs. Digest writes and context delivery always need fresh review. See [permission and recovery checks](docs/CODEX-REVIEW.md).
 
 ## Linux packaging
 

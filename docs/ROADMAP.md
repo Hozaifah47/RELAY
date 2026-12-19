@@ -4,7 +4,7 @@ Relay is a local-first assistant for one Ubuntu user. This roadmap follows the t
 
 ## Phase status and effort
 
-**Phases 1–3 passed their exit checks on 19 December 2026.** The [verification record](STATUS.md) explains the host sandbox limitation and the [ObjectGraph matrix](OBJECTGRAPH.md) records the offline delivery boundary. Work is paused before Phase 4.
+**Phases 1–4 passed their offline exit checks on 19 December 2026.** The [verification record](STATUS.md) explains the host sandbox limitation. The [ObjectGraph matrix](OBJECTGRAPH.md) and [Codex review](CODEX-REVIEW.md) distinguish local evidence from live coverage. Work is paused before Phase 5.
 
 The effort column suggests a starting setting for GPT-6.3 Astra based on the work involved. These are engineering recommendations without comparative benchmarks. Use **low** for routine documentation and reruns. Raise effort for a difficult diagnosis, then lower it again when the diagnosis is complete.
 
@@ -13,7 +13,7 @@ The effort column suggests a starting setting for GPT-6.3 Astra based on the wor
 | 1. Foundation | Complete | High | Check process boundaries, durable writes and failure recovery together. |
 | 2. Core interface | Complete | Medium | Work from the supplied reference and check each interaction at multiple sizes. |
 | 3. Memory engine and ObjectGraph | Complete | `xhigh` | Trace scoped dependencies, invalidation and evidence across recipients. |
-| 4. Codex integration and permission system | Partial | High | Verify consent, revocation and protocol behavior around real effects. |
+| 4. Codex integration and permission system | Complete offline | High | Verify consent, revocation and protocol behavior around real effects. |
 | 5. Multi-agent orchestration | Partial | `xhigh` | Reason through concurrent work, recovery and conflicting edits. |
 | 6. Model gateway and free-tier provider integration | Pending | High | Enforce destination, eligibility, usage and spending rules. |
 | 7. Interactive Memory Atlas | Pending | High | Combine layout, performance and receipt-backed context highlighting. |
@@ -86,11 +86,11 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 
 - [x] Exercise initialization, sessions, streamed messages, usage, fragmented replies, duplicate requests, interruption and recovery against a local Codex App Server fixture.
 - [x] Deny unsupported provider tools and bind a local one-time file approval to a reviewed revision. Verify denied effects are absent.
-- [ ] Complete provider discovery, model selection, sign-in status and last-test information using supported protocols. Treat live verification as pending without authorization.
-- [ ] Keep original, improved, per-agent, context and changes views. Support brief revisions, targeted regeneration, locked constraints, approval and correction invalidation.
-- [ ] Centralize Observe, Supervised and Autopilot policy. Enforce allow, ask and deny for tools, projects, workers, delegates, paths, domains, commands, destinations and actions. Make explicit denial final.
-- [ ] Support one-use, task, expiring and saved grants. Require fresh review for sensitive actions. Recheck revocation immediately before dispatch, stop descendants and reconcile uncertain effects.
-- [ ] Enforce isolation before allowing provider-native tools. Use OS-backed secret storage or a session-only fallback. Redact logs, previews and exports.
+- [x] Complete provider discovery, model selection, sign-in status and last-test information using supported protocols. The probe reports its own temporary profile. Live verification is pending.
+- [x] Keep original, improved, per-agent, context and changes views. Support brief revisions, targeted regeneration, locked constraints, approval and correction invalidation.
+- [x] Centralize Observe, Supervised and Autopilot policy. Enforce allow, ask and deny for tools, projects, workers, delegates, paths, domains, commands, destinations and actions. Make explicit denial final.
+- [x] Support one-use, task, expiring and saved grants. Require fresh review for sensitive actions. Recheck revocation immediately before dispatch, stop owned process groups and reconcile uncertain effects.
+- [x] Enforce isolation before allowing provider-native tools. The metadata probe uses a session-only profile and accepts no credentials. Native turns are blocked. Redact recognizable secrets from logs, previews and exports.
 
 **Exit check** — Edit a scoped prompt, reject one action, grant another, mutate parameters, revoke mid-run and test a delegated request. Interrupt and restore without replay. Verify disk effects and absence of private markers. Separate fixture and authorized live results.
 

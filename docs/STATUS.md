@@ -1,5 +1,16 @@
 # Relay development
 
+## Phase 4 · Codex integration and permissions complete offline
+
+Verified on 19 December 2026 at `f8e257d` on `feature/codex-permissions`. See the [acceptance matrix, recovery guide and UI review](CODEX-REVIEW.md) and [roadmap](ROADMAP.md).
+
+- `npm test` passed all 84 unit tests. `RELAY_TEST_UNSANDBOXED=1 npm run verify:foundation` passed the SQLite 3.54.1 upgrade and reopen under Node 24.24.0 and Electron 45.8.1, type checking, ESLint, formatting, 22 overlapping Foundation tests, the production build and eight Electron scenarios in 36.0 seconds of Playwright time.
+- `npm run test:codex-local` verified installed Codex 0.179.0 metadata with filesystem and network restrictions. The disposable profile was signed out and listed 12 visible models. No host account, paid API, external submission, provider-native tool or live turn was tested. Only the local fixture can run turns. The probe stores no app credentials.
+- `npm run bench:og` passed both delivery cases. The large document delivered all three expected pieces of evidence in 298 tokens against 54,694 for the normalized whole frame. Ten of eleven previews reused the assembly. The warm median was 11.09 ms and dispatch took 12.1 ms. The tiny document used 105 tokens against 123 for the selective version. Tests ran alongside the unit suite.
+- Electron used disposable profiles and the test-only Chromium exception documented below. It reduces test isolation. No production sandbox or host settings changed. Normal sandbox startup and an updated distribution package remain unverified. This alpha checkpoint has no release tag.
+
+**Paused before Phase 5.** Lower GPT-6.3 Astra effort to **low** for routine review. Use **`xhigh`** for multi-agent scheduling and recovery when Phase 5 is authorized.
+
 ## Phase 3 · Memory engine and ObjectGraph complete
 
 Verified on 19 December 2026 at `402221c` on `feature/memory-engine`. See the [compatibility matrix, walkthrough and measurements](OBJECTGRAPH.md) and [interface review](MEMORY-REVIEW.md).
@@ -11,7 +22,7 @@ Verified on 19 December 2026 at `402221c` on `feature/memory-engine`. See the [c
 - On Ubuntu 26.04.1 the default Electron launch stopped at the Chromium SUID helper ownership and mode check. The test-only exception reduces isolation. No host permissions or production sandbox defaults changed. Tests used temporary profiles, stubbed native picker and consent responses, real SQLite, real files and a local message channel. No live provider or authenticated agent was tested.
 - The terminal list uses receipt-backed checkmarks. The interactive canvas and synchronized Atlas actions remain in Phase 7. The current reader is local to the utility process. Graph inputs remain disabled for external agents. This alpha checkpoint has no release tag.
 
-**Paused before Phase 4.** Lower GPT-6.3 Astra effort from `xhigh` to **high** for Codex integration and permissions. Use **low** for routine documentation or test reruns.
+The Phase 3 checkpoint preceded work on Codex integration and permissions.
 
 ## Phase 2 · Core interface complete
 
