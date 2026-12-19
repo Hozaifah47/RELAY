@@ -6,7 +6,8 @@ Start with [the latest checkpoint](docs/STATUS.md) and [the ten-phase roadmap](d
 
 - Announce each step before taking it. Work autonomously within one authorized phase. A request to preserve or review progress does not start another phase. When the user says “continue” at a phase boundary, work on the first incomplete phase only.
 - Before implementing, read [the master specification](Relay-Codex-Prompt.md) in full and inspect [the kit](Relay-Codex-Kit/relay-briefs/). The [ObjectGraph brief](Relay-Codex-Kit/relay-briefs/Relay-ObjectGraph.md) extends memory requirements. The [UI brief](Relay-Codex-Kit/relay-briefs/Relay-UI.md) and [reference image](Relay-Codex-Kit/relay-briefs/Relay-Atlas.png) supersede the earlier visual direction. Only show Atlas highlights for real retrieval and confirmed context delivery.
-- Apply the anti-slop skill during interface development and testing when available. The user chose the during-development mode. Preserve the warm terminal style and keyboard workflow. See the [Phase 4 review](docs/CODEX-REVIEW.md) for the latest coverage and limitations.
+- Prioritize launching and managing new installed Codex and OpenCode sessions from RELAY. Keep existing terminal sessions separate. See the [session and gateway review](docs/GATEWAY-REVIEW.md).
+- Apply the anti-slop skill during interface development and testing when available. The user chose the during-development mode. Preserve the warm terminal style and keyboard workflow. See the [Phase 4 review](docs/CODEX-REVIEW.md) for the original permission coverage and limitations.
 - Distinguish local fixtures from authenticated integrations. Keep provider-native execution blocked where isolation cannot enforce permissions. Live accounts, spending, external submissions and host changes require separate authorization.
 
 ## Verification and Git

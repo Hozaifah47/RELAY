@@ -4,7 +4,7 @@ Relay is a local-first assistant for one Ubuntu user. This roadmap follows the t
 
 ## Phase status and effort
 
-**Phases 1–5 passed their offline exit checks on 19 December 2026.** The [verification record](STATUS.md) explains the host sandbox limitation. The [ObjectGraph matrix](OBJECTGRAPH.md), [Codex review](CODEX-REVIEW.md) and [team review](TEAM-REVIEW.md) distinguish local evidence from live coverage. Work is paused before Phase 6.
+**Phases 1–6 passed their offline exit checks on 19 December 2026.** The [verification record](STATUS.md) explains the host sandbox limitation. The [ObjectGraph matrix](OBJECTGRAPH.md), [Codex review](CODEX-REVIEW.md) and [team review](TEAM-REVIEW.md) distinguish local evidence from live coverage. The [Phase 6 review](GATEWAY-REVIEW.md) covers installed CLI sessions and anonymous model discovery. Work is paused before Phase 7.
 
 The effort column suggests a starting setting for GPT-6.3 Astra based on the work involved. These are engineering recommendations without comparative benchmarks. Use **low** for routine documentation and reruns. Raise effort for a difficult diagnosis, then lower it again when the diagnosis is complete.
 
@@ -15,7 +15,7 @@ The effort column suggests a starting setting for GPT-6.3 Astra based on the wor
 | 3. Memory engine and ObjectGraph | Complete | `xhigh` | Trace scoped dependencies, invalidation and evidence across recipients. |
 | 4. Codex integration and permission system | Complete offline | High | Verify consent, revocation and protocol behavior around real effects. |
 | 5. Multi-agent orchestration | Complete offline | `xhigh` | Reason through concurrent work, recovery and conflicting edits. |
-| 6. Model gateway and free-tier provider integration | Pending | High | Enforce destination, eligibility, usage and spending rules. |
+| 6. Model gateway and free-tier provider integration | Complete offline | High | Enforce destination, eligibility, usage and spending rules. |
 | 7. Interactive Memory Atlas | Pending | High | Combine layout, performance and receipt-backed context highlighting. |
 | 8. Personal assistant and external tools | Partial | High | Test tool permissions, data exposure and external side effects. |
 | 9. Autonomous workflows | Pending | High | Check recurrence, time zones, consent and crash-safe retries. |
@@ -109,11 +109,12 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 
 ## 6. Model gateway and free-tier provider integration
 
-- [ ] Define a provider-neutral model-only interface separate from agent sessions. Normalize models, capabilities, usage, errors and cancellation.
-- [ ] Discover eligible free-tier providers through official APIs and document model availability, limits, account prerequisites and data handling. Never assume free quota or included credits.
-- [ ] Require explicit destination and credential authorization. Enforce local-only and no-spend preferences. Block paid fallback and unsupported hard cost caps.
-- [ ] Support streaming, timeout, quota exhaustion, retries for safe reads, manual provider override and reassignment with a fresh scoped packet.
-- [ ] Expose submitted token estimates, provider-reported counts and unavailable figures separately. Route through the same permission broker and receipt contracts.
+- [x] Define a provider-neutral model-only interface separate from agent sessions. Normalize models, capabilities, usage, errors and cancellation.
+- [x] Discover eligible free-tier providers through official APIs and document model availability, limits, account prerequisites and data handling. Never assume free quota or included credits.
+- [x] Require explicit destination and credential authorization. Enforce local-only and no-spend preferences. Block paid fallback and unsupported hard cost caps.
+- [x] Support streaming, timeout, quota exhaustion, retries for safe reads, manual provider override and reassignment with a fresh scoped packet.
+- [x] Expose submitted token estimates, provider-reported counts and unavailable figures separately. Route through the same permission broker and receipt contracts.
+- [x] Launch and manage new installed Codex and OpenCode sessions under isolated Linux namespaces. Show real session IDs, status and selected models, with independent stop controls. Signed-in work and provider-native actions remain blocked.
 
 **Exit check** — Exercise missing credentials, zero quota, rate limiting, cancellation, provider switch and prohibited fallback with deterministic transports. Run live checks only with authorization and record exact limits.
 

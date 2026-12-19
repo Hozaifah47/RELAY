@@ -1,6 +1,6 @@
 # Relay
 
-Relay is a local-first desktop assistant for Ubuntu. It can find relevant passages in an approved folder, preview a digest and save a new Markdown file after review. The agent and team exercises use local fixtures. See the [ten-phase roadmap](docs/ROADMAP.md) and [verification record](docs/STATUS.md).
+Relay is a local-first desktop assistant for Ubuntu. It can find relevant passages in an approved folder, preview a digest and save a new Markdown file after review. It can also launch isolated Codex and OpenCode sessions. Agent turns and team exercises use local fixtures. See the [ten-phase roadmap](docs/ROADMAP.md) and [verification record](docs/STATUS.md).
 
 ## Run
 
@@ -28,10 +28,18 @@ Copy `sample/` to a writable folder, choose it in Relay, select the playback exa
 | `/attach` or folder button | Open a native picker to authorize local indexing. |
 | `/memory`, `/why`, `/diff`, `/reviews` | Inspect sources, local retrieval reasons, proposed files or pending decisions. |
 | `@codex` followed by a goal | Prepare an editable prompt for the local Codex exercise. Review and start it separately. |
-| `/stop` or Stop | Interrupt the current fixture, cancel work or stop a pending digest. This cannot undo a completed write. |
+| `/stop` or Stop | Stop managed CLI sessions, interrupt the current fixture, cancel work or stop a pending digest. This cannot undo a completed write. |
 | Drag the dock divider or focus it and press Up or Down | Resize the activity area. Below 1000 pixels, use dock tabs and the inspector button. |
 
 **Tools** offers local note comparison and Calculator permission review. **Settings** manages approved folders, execution mode and workspace permissions. Memory shows authorized notes and ObjectGraph files.
+
+## Installed agents and model requests
+
+Press **F2 → Installed CLI sessions**. Launch Codex or OpenCode, review the native dialog and watch for **ready**. Both can stay open together. Each shows its version, model and session ID. Use **Stop Codex** or **Stop OpenCode** to close just one. The top Stop control closes both. A new launch starts fresh. Your terminal sessions stay separate.
+
+For Linux x64, start Relay with the supported npm installations on PATH. Each CLI needs Bubblewrap at `/usr/bin/bwrap` and permission to create private namespaces. OpenCode also needs the standard Ubuntu x64 runtime libraries. Missing support blocks launch. No home profile, project files or external network enter these sessions. Signed-in tasks, native tools and restoring existing terminal sessions are unavailable. The local exercise and `@codex` still use a fixture.
+
+**F2 → Model gateway** starts in local-only mode. Enter a short message, preview the exact request and approve the local echo once. This tests the request path without inference. Anonymous model checks and submissions require separate reviews. Read the [provider limits, privacy notes and verification record](docs/GATEWAY-REVIEW.md) first. No credential or paid fallback is supported.
 
 ## ObjectGraph
 
@@ -53,12 +61,15 @@ The full unit suite also tests a local web reader. Install Playwright's matching
 npm run browser:install
 npm test
 npm run test:team
+npm run test:gateway
 npm run bench:team
 npm run test:og
 npm run bench:og
 ```
 
 The test harness accepts `RELAY_TEST_UNSANDBOXED=1` solely for disposable runs with trusted fixtures on restricted hosts. This reduces test isolation. Keep the default for normal use and never use the exception with private data.
+
+Optional checks require additional resources. Run `npm run test:cli-local` with both supported CLIs present. Set `RELAY_TEST_CLI=1` for the corresponding desktop scenario during foundation verification. It copies the executables into a disposable profile under `.cache`. Run `npm run test:catalog` only for an authorized public metadata check. It performs anonymous GETs with no message or generation.
 
 ## Local exercises
 

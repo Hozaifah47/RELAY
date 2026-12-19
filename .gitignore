@@ -25,3 +25,7 @@ playwright/.auth/
 relay-*.md
 /core
 /core.[0-9]*
+# Local provider state
+.codex/
+.opencode/
+.huggingface/

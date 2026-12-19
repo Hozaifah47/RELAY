@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added isolated session launch, status and independent stop controls for installed Codex and OpenCode on Linux x64. CLI task execution remains disabled.
+- Added the local-only model gateway, reviewed anonymous destinations, bounded streaming, cancellation and per-turn usage evidence. Migration 008 stores receipts without prompts or responses.
+
 - Added project-scoped team graphs, five routes, bounded task leases, directed messages, correction, cancellation and checkpoint handoff for local ACP fixtures.
 - Added individual file reviews, verified creation, guarded rollback and interrupted-change handling. Added team acceptance tests, a two-process benchmark and desktop recovery coverage.
 
