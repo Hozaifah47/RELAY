@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Completed the Foundation safeguards for private SQLite files, atomic schema upgrades, ordered recovery events and interrupted effects.
+- Bounded Relay Core requests, reserved room for cancellation and prevented automatic replay after worker failures.
+- Restricted built renderer resources to the local application origin and rechecked IPC callers after native dialogs.
+- Added the ten-phase roadmap, repeatable runtime and desktop checks, a pinned npm version and consistent Node selection in nested workspaces.
+- Updated the packaging dependency lock and verified the Linux build and unpacked desktop flow.
+
+### Earlier checkpoints
+
 - Initialized the Relay project.
 - Added offline note indexing, supervised Markdown export, restart recovery, Electron desktop tests and Linux packaging.
 - Added a Codex App Server client and a local approval and recovery exercise.

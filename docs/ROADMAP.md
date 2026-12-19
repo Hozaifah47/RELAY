@@ -2,7 +2,28 @@
 
 Relay is a local-first assistant for one Ubuntu user. This roadmap follows the ten-phase order requested on 18 December 2026. The [master brief](../Relay-Codex-Prompt.md) still governs engineering, permissions and verification. The [ObjectGraph brief](../Relay-Codex-Kit/relay-briefs/Relay-ObjectGraph.md) specifies memory semantics. The [UI brief](../Relay-Codex-Kit/relay-briefs/Relay-UI.md) and [reference image](../Relay-Codex-Kit/relay-briefs/Relay-Atlas.png) supersede the original visual direction.
 
-## Audit and working agreement
+## Phase status and effort
+
+**Phase 1 passed its exit checks on 19 December 2026.** The [verification record](STATUS.md) explains the host sandbox limitation. Work is paused before Phase 2.
+
+The effort column suggests a starting setting for GPT-6.3 Astra based on the work involved. These are engineering recommendations without comparative benchmarks. Use **low** for routine documentation and reruns. Raise effort for a difficult diagnosis, then lower it again when the diagnosis is complete.
+
+| Phase | Status | Effort | Reason for the setting |
+| --- | --- | --- | --- |
+| 1. Foundation | Complete | High | Check process boundaries, durable writes and failure recovery together. |
+| 2. Core interface | Partial | Medium | Work from the supplied reference and check each interaction at multiple sizes. |
+| 3. Memory engine and ObjectGraph | Partial | `xhigh` | Trace scoped dependencies, invalidation and evidence across recipients. |
+| 4. Codex integration and permission system | Partial | High | Verify consent, revocation and protocol behavior around real effects. |
+| 5. Multi-agent orchestration | Partial | `xhigh` | Reason through concurrent work, recovery and conflicting edits. |
+| 6. Model gateway and free-tier provider integration | Pending | High | Enforce destination, eligibility, usage and spending rules. |
+| 7. Interactive Memory Atlas | Pending | High | Combine layout, performance and receipt-backed context highlighting. |
+| 8. Personal assistant and external tools | Partial | High | Test tool permissions, data exposure and external side effects. |
+| 9. Autonomous workflows | Pending | High | Check recurrence, time zones, consent and crash-safe retries. |
+| 10. Optimization, testing and distribution | Partial | High | Profile representative workloads and verify release artifacts. |
+
+Announce each step before starting it. At each phase boundary, report the tests, limitations, Git state and recommended effort for the next phase. Remind the user to lower effort after demanding work. Wait for an explicit instruction to begin the next phase.
+
+## Initial audit and working agreement
 
 The audit includes the work on `feature/objectgraph` at `302ddbd`, including `feature/governed-tools` at `7f897bc`. At the start of the audit, `main` was at `f593b92`. A checked item describes existing behavior with evidence. A fixture verifies a local protocol or scenario only. It provides no evidence of an authenticated provider connection. The older M1–M5 milestones are retained in project history.
 
@@ -27,11 +48,11 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 - [x] Keep a lockfile, Node version pin, ESLint, Prettier, Vitest, Playwright, sample notes and Linux build scripts. Ignore credentials, local profiles, databases, caches and distributions.
 - [x] Store project state under OS app data with temporary test profiles. Keep one utility in charge of SQLite, file access and mission state.
 - [x] Persist transitions and ordered events in one transaction. Record write intent before effect, verify artifact hashes, and require reconciliation after interruption.
-- [ ] Verify a clean locked install with the documented Node and npm versions. Separate the offline check from optional browser installation.
-- [ ] Verify foreign keys, WAL, FTS5 and schema upgrade behavior in Node and Electron. Reject unsupported versions and incomplete migration histories, roll back failed upgrades and preserve prior state.
-- [ ] Restrict renderer resources, navigation, permissions, new windows, IPC senders, argument shapes and results. Recheck trust after native dialogs.
-- [ ] Bound outstanding utility work. Handle invalid replies, stalled requests, crashes and shutdown without replaying effects or leaving outstanding promises.
-- [ ] Exercise an offline launch, an actual core restart and a full app restart. Confirm no secrets or profile records are committed.
+- [x] Verify a clean locked install with the documented Node and npm versions. Separate the offline check from optional browser installation.
+- [x] Verify foreign keys, WAL, FTS5 and schema upgrade behavior in Node and Electron. Reject unsupported versions and incomplete migration histories, roll back failed upgrades and preserve prior state.
+- [x] Restrict renderer resources, navigation, permissions, new windows, IPC senders, argument shapes and results. Recheck trust after native dialogs.
+- [x] Bound outstanding utility work. Handle invalid replies, stalled requests, crashes and shutdown without replaying effects or leaving outstanding promises.
+- [x] Exercise an offline launch, an actual core restart and a full app restart. Check tracked files for credentials, generated output and profile records.
 
 **Exit check** — A fresh install builds and passes static checks. An isolated desktop profile can index, preview, deny, stop, save, reopen and recover a digest. Failure tests cover migration rollback, IPC rejection and worker replacement. Record the host sandbox status explicitly.
 

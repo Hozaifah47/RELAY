@@ -1,5 +1,33 @@
 # Relay development
 
+## Phase 1 · Foundation complete
+
+The [roadmap](ROADMAP.md) defines the ten phases and their exit checks. Foundation builds on the existing offline, adapter, team, tool and parser checkpoints. The tested code is at `44b1e45` on `feature/foundation`. The original milestone records below distinguish local exercises from live integrations.
+
+### Verification on 19 December 2026
+
+| Check | Result |
+| --- | --- |
+| Fresh source tree without Git metadata or dependencies | `npm ci` installed the lock using Node 24.24.0 and npm 10.9.9. `npm ls --all` passed. Both `npm audit` and `npm audit --omit=dev` reported zero findings. |
+| Runtime storage | `npm run check:runtime` upgraded a version 1 profile, searched it and reopened it under Node 24.24.0 and Electron 45.8.1. Both reported SQLite 3.54.1 with WAL, foreign keys and FTS5. |
+| Foundation | `RELAY_TEST_UNSANDBOXED=1 npm run verify:foundation` passed type checking, ESLint, Prettier, 22 focused tests, the production build and four Electron scenarios without a separate browser install. |
+| Full regression suite | `npm run browser:install` provides Chromium for the local tool tests. `npm test` passed 51 tests in nine files, including the 22 focused cases and 19 ObjectGraph cases. |
+| Desktop behavior | A temporary profile indexed sample notes and previewed two excerpts. Denial and Stop created no output. Approval created a digest with both links. Reopening and restart preserved it. The tests also ran the local team and agent exercises. |
+| Failure handling | Tests covered failed migrations, newer and foreign databases, linked files, failed event insertion, interrupted writes, invalid replies, timeout, queue limits, blocked navigation and stale picker results. Terminating the test app's actual utility restored the pending mission with no additional file. |
+| Linux regression | `npm run dist:linux` built an alpha AppImage. With the same test-only exception, `RELAY_BINARY="$PWD/release/linux-unpacked/relay" npm run test:e2e` passed all four scenarios. The app archive contained 166 entries. No profiles, databases or environment files were found. |
+| Repository checks | The 76 tracked files passed a filename and credential-pattern scan. No local profiles, generated distributions or dependencies were tracked. The development server bound to loopback and opened a disposable profile. |
+
+The first source launch in the clean run took 1,437 ms to reach the composer. Two restarts took 545 and 588 ms. The corresponding unpacked run took 3,265, 555 and 555 ms. These are single fixture samples, including Playwright startup. The package sample was `Relay-0.1.0-alpha.1.AppImage`, SHA-256 `5e874114c9dcb6ebb798661b5787b5a32e346b5f43bdb68263b0c3ee813482f5`. It was built in a disposable directory. No release was published or tagged.
+
+### Limits and next step
+
+- This Ubuntu host restricts unprivileged user namespaces. Electron refused normal startup because the local Chromium sandbox helper lacks the required ownership and mode. The desktop tests ran with reduced process isolation on disposable data. No host settings or application sandbox defaults changed. Validate normal sandbox startup and the mounted AppImage on a compatible host before release.
+- The picker was stubbed. Provider traffic used local fixtures. No live accounts, credentials, paid calls or external actions were used in the tests. The packaged build still uses the default Electron icon. Final branding and desktop integration belong to the later interface and release checks.
+- Revisit the packaging dependency overrides when updating Electron Builder. Check the lock, both audits, Linux packaging and the unpacked desktop tests together. The tested target is Ubuntu x64. Other operating systems are unverified.
+- Pause here. Wait for the user's instruction before Phase 2, Core interface. Recommend lowering GPT-6.3 Astra to **medium** for that phase.
+
+## Earlier milestones
+
 | Stage | Controls | Evidence | Pending |
 | --- | --- | --- | --- |
 | M1 | Offline extraction, scoped index, review, denial, pause, Stop, exclusive write, reopen and history | Four Vitest tests and Playwright passed on source build and unpacked Linux app | Normal OS sandbox launch blocked on this host. Native picker interaction, full keyboard sweep and long feed profiling pending |
@@ -9,7 +37,7 @@
 | ObjectGraph | Revision 2 parser and scoped resolver | `npm run test:og` passed 19 cases, including playback order, dense warning, disjoint variants, fences, stale rows and cycles | Integrate the SQLite index, permission bindings, delivery receipts and offline benchmark |
 | UI and M5 | Reference and kit inspected | AppImage packaging smoke test only | Warm terminal and Memory Atlas supersede the original shell. Daily operations and release verification follow |
 
-## Evidence
+## Earlier evidence
 
 Node 24.24.0, npm 10.9.9, Electron 45.8.1, Ubuntu 24.04.5 x64, i5-1135G7 and 7,580 MiB RAM. The README lists commands. Used the test-only sandbox override, a temporary profile, a stubbed native picker and real local filesystem operations. The desktop test inspected 1366 × 768 and 390 × 720, denied and stopped two writes, checked both links, restarted, reopened and searched. The fixture measured 20 estimated retrieved tokens against 749 in the authorized corpus. FTS5 worked under Node, the Electron utility and the unpacked package.
 

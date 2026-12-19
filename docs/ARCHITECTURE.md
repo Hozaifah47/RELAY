@@ -1,6 +1,18 @@
 # Relay architecture
 
-Electron main validates the sending window, frame and URL, owns the native picker and restarts the utility on demand after a crash. The isolated preload exposes named, schema-checked operations. The utility serializes work, observes changes through Chokidar and owns SQLite in the OS profile. Every transition and its sequenced event are committed together. A snapshot includes current event history. The renderer uses Zustand for view navigation, Radix for destructive confirmations and a virtual list for long history and note lists.
+## Desktop boundary
+
+Electron main owns the window, native dialogs and one supervised utility process. Built pages load at `relay://app/index.html` in an in-memory session. A [custom protocol](https://www.electronjs.org/docs/latest/api/protocol) serves the entry page and named build assets. Response headers restrict scripts and block renderer connections. The development server is restricted to its exact loopback origin. Packaged builds ignore the development URL.
+
+The [sandboxed renderer](https://www.electronjs.org/docs/latest/tutorial/sandbox) runs with context isolation and no Node integration. Main denies popups, page-initiated navigation, webviews, downloads and browser permission requests. The preload exposes one method per declared operation. Zod checks arguments and returned snapshots. Main validates the sending window, top frame, entry URL and navigation generation again after native dialogs. A selection from a previous document cannot grant a new page access.
+
+The supervisor matches replies to random request IDs. It limits outstanding requests to 32 with one additional slot for cancellation or revocation. The standard timeout is 120 seconds. Stop, revoke, team stop and agent interrupt have a five-second limit. If the utility exits, stalls or replies with a malformed envelope, waiting callers receive errors. A new request may start a replacement only after the old process exits. The supervisor never replays a request.
+
+## Storage
+
+The utility serializes work, observes changes through Chokidar and owns `relay.sqlite` in Electron's OS user-data directory. The database and journals must be regular files owned by the current user. Relay rejects symlinks and files with multiple hard links. New databases use mode 0600. Startup checks the Relay application ID or legacy schema, rejects newer versions and requires consecutive SQL filenames. Pending migrations run in one transaction with foreign key and FTS5 checks before commit. SQLite uses WAL, full synchronization and secure deletion. Interrupted write and tool intents become uncertain on startup.
+
+Mission transitions and sequenced events commit together. A snapshot includes the current event history. The renderer uses Zustand for view navigation, Radix for destructive confirmations and a virtual list for long history and note lists.
 
 ## Memory
 
@@ -14,4 +26,4 @@ Forget removes the selected path's index, dependent mission content and cache en
 
 Local writes are single-use, expire after 15 minutes and bind a project, mission, sequence and content hash. Only an automatically named new digest can be created. The broker checks source hashes, records intent and uses exclusive creation with mode 0600. It syncs and reopens the file and rechecks source revisions before recording verification. Line fragments in links depend on viewer support. A crash after intent is uncertain. Reconcile checks the existing file without writing. Stop cannot undo a completed disk operation. There is no protection against a hostile local account with access to the profile.
 
-The interface follows the brief's graphite console, mint signal paths and Inter typography. JetBrains Mono separates evidence from prose. Amber identifies permission decisions. The central composer has the strongest visual weight on first launch. On narrow windows the navigation moves above the content. No continuous motion or remote assets are used.
+The existing composer and navigation remain operational during Foundation work. The [new interface brief](../Relay-Codex-Kit/relay-briefs/Relay-UI.md) governs Phase 2. Atlas highlighting in Phase 7 depends on recipient-specific delivery receipts from Phase 3.
