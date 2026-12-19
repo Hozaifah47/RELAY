@@ -26,4 +26,10 @@ Forget removes the selected path's index, dependent mission content and cache en
 
 Local writes are single-use, expire after 15 minutes and bind a project, mission, sequence and content hash. Only an automatically named new digest can be created. The broker checks source hashes, records intent and uses exclusive creation with mode 0600. It syncs and reopens the file and rechecks source revisions before recording verification. Line fragments in links depend on viewer support. A crash after intent is uncertain. Reconcile checks the existing file without writing. Stop cannot undo a completed disk operation. There is no protection against a hostile local account with access to the profile.
 
-The existing composer and navigation remain operational during Foundation work. The [new interface brief](../Relay-Codex-Kit/relay-briefs/Relay-UI.md) governs Phase 2. Atlas highlighting in Phase 7 depends on recipient-specific delivery receipts from Phase 3.
+## Terminal workspace
+
+The [interface brief](../Relay-Codex-Kit/relay-briefs/Relay-UI.md) governs the masthead, workspace and dock. The terminal parser maps a finite set of commands to named intents. Ordinary text goes to the extractive planner. An @codex message updates a volatile Zustand draft. It cannot start a provider or grant a tool permission. The diff and the writer share a pure Markdown formatter. The core still validates the reviewed hash and source revisions before writing.
+
+Validated layout settings use the active project ID in SQLite. They contain only the view, dock height and tab, history filter, text zoom and budget. Revoking a project clears its settings. Prompt drafts stay in memory and reset on a project switch. The shell polls while a local exercise is active and merges only team and session state so the current review stays open. Activity merges timestamped records and virtualizes long lists. Earlier records can lack timestamps.
+
+Opening a process in Memory shows the authorized list and a delivery status. Nothing glows. Atlas highlighting in Phase 7 depends on recipient-specific delivery receipts from Phase 3.

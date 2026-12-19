@@ -4,14 +4,14 @@ Relay is a local-first assistant for one Ubuntu user. This roadmap follows the t
 
 ## Phase status and effort
 
-**Phase 1 passed its exit checks on 19 December 2026.** The [verification record](STATUS.md) explains the host sandbox limitation. Work is paused before Phase 2.
+**Phases 1 and 2 passed their exit checks on 19 December 2026.** The [verification record](STATUS.md) explains the host sandbox limitation. Work is paused before Phase 3.
 
 The effort column suggests a starting setting for GPT-6.3 Astra based on the work involved. These are engineering recommendations without comparative benchmarks. Use **low** for routine documentation and reruns. Raise effort for a difficult diagnosis, then lower it again when the diagnosis is complete.
 
 | Phase | Status | Effort | Reason for the setting |
 | --- | --- | --- | --- |
 | 1. Foundation | Complete | High | Check process boundaries, durable writes and failure recovery together. |
-| 2. Core interface | Partial | Medium | Work from the supplied reference and check each interaction at multiple sizes. |
+| 2. Core interface | Complete | Medium | Work from the supplied reference and check each interaction at multiple sizes. |
 | 3. Memory engine and ObjectGraph | Partial | `xhigh` | Trace scoped dependencies, invalidation and evidence across recipients. |
 | 4. Codex integration and permission system | Partial | High | Verify consent, revocation and protocol behavior around real effects. |
 | 5. Multi-agent orchestration | Partial | `xhigh` | Reason through concurrent work, recovery and conflicting edits. |
@@ -59,12 +59,12 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 ## 2. Core interface
 
 - [x] Preserve working mission history, folder attachment, approval, pause, stop, agent prompts, team graph, handoff, activity, memory and settings actions.
-- [ ] Replace the rail and chat composer with the reference's 48 px masthead, compact workspace, resizable dock, shortcut strip and real `relay >` entry. Keep Stop available at all sizes.
-- [ ] Build the pixel firefly and RELAY wordmark. Bundle Source Serif 4 and JetBrains Mono with licenses. Use matte charcoal, cream, sand, fired clay and warm gold. Reserve glow for verified Atlas paths.
-- [ ] Link Missions, Agents, Memory and Tools. Show actual process state, task, elapsed time, measured usage, pending reviews, diffs and events. Use an em dash for unknown values.
-- [ ] Route ordinary goals, @mentions, attachments and slash commands through typed intents. Never interpret prompt text as shell input.
-- [ ] Support Ctrl+K, F1–F5, arrows, Enter, Escape, visible focus, keyboard equivalents, high contrast and reduced motion. Persist layout and filters per project. Use a drawer and tabbed dock below 1000 px.
-- [ ] Retain the authorized text list until graph delivery evidence is available. Show an honest empty state for missing providers, tasks and context.
+- [x] Replace the rail and chat composer with the reference's 48 px masthead, compact workspace, resizable dock, shortcut strip and real `relay >` entry. Keep Stop available at all sizes.
+- [x] Build the pixel firefly and RELAY wordmark. Bundle Source Serif 4 and JetBrains Mono with licenses. Use matte charcoal, cream, sand, fired clay and warm gold. Reserve glow for verified Atlas paths.
+- [x] Link Missions, Agents, Memory and Tools. Show actual process state, task, elapsed time, measured usage, pending reviews, diffs and events. Use an em dash for unknown values.
+- [x] Route ordinary goals, @mentions, attachments and slash commands through typed intents. Never interpret prompt text as shell input.
+- [x] Support Ctrl+K, F1–F5, arrows, Enter, Escape, visible focus, keyboard equivalents, high contrast and reduced motion. Persist layout and filters per project. Use a drawer and tabbed dock below 1000 px.
+- [x] Retain the authorized text list until graph delivery evidence is available. Show an honest empty state for missing providers, tasks and context.
 
 **Exit check** — Run the current offline and agent flows from the redesigned shell. Check keyboard navigation, long logs and resizing at 1366 × 768, 1024 × 700 and narrow widths. Capture screenshots and fix clipping.
 

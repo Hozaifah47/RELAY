@@ -1,5 +1,17 @@
 # Relay development
 
+## Phase 2 · Core interface complete
+
+Checked on 19 December 2026 at `2b7d40f`. See the [interface review](INTERFACE-REVIEW.md), [1366 × 768 capture](screenshots/missions-1366.png), [1024 × 700 capture](screenshots/missions-1024.png) and [360 × 620 capture](screenshots/missions-360.png).
+
+- The terminal, inspector, resize handle, command list and dock share the existing approval and snapshot APIs. Project settings survive restart. Prompt edits survive navigation within a project and clear when switching projects.
+- `npm ci`, `npm ls --all`, `npm audit`, `npm test` and `RELAY_TEST_UNSANDBOXED=1 npm run verify:foundation` passed. The audit returned zero findings. All 53 unit tests and six Electron scenarios passed. The Foundation subset includes 22 of the 53 unit tests. The final accessibility rerun also passed type checking, ESLint, formatting, build and six Electron tests.
+- The clean install's first launch took 14,952 ms. A repeat took 1,178 ms and its restarts took 730 and 745 ms. These measure test launch through prompt visibility and include Playwright overhead. The first result was an outlier of unknown cause. Investigate cold launches in Phase 10. Opening 2,001 events took 52 and 44 ms in the two runs, with 14 rows mounted. Measurements used the same Ubuntu hardware and test-only sandbox exception documented below.
+- The native folder picker was stubbed. A mocked denial prevented a real calculator launch. Agent and team work used local fixtures. The previous packaging check applies to Phase 1. Normal sandboxed launch remains unverified on this host.
+- Memory displays authorized sources. The process shortcut reports no confirmed delivery. ObjectGraph indexing, dispatch and receipts belong to Phase 3. The interactive Atlas belongs to Phase 7.
+
+**Paused before Phase 3.** Lower effort to low for routine checks. When the user starts the memory engine phase, use GPT-6.3 Astra `xhigh` for scoping and invalidation work. See the [roadmap](ROADMAP.md).
+
 ## Phase 1 · Foundation complete
 
 The [roadmap](ROADMAP.md) defines the ten phases and their exit checks. Foundation builds on the existing offline, adapter, team, tool and parser checkpoints. The tested code is at `44b1e45` on `feature/foundation`. The original milestone records below distinguish local exercises from live integrations.
@@ -24,7 +36,6 @@ The first source launch in the clean run took 1,437 ms to reach the composer. Tw
 - This Ubuntu host restricts unprivileged user namespaces. Electron refused normal startup because the local Chromium sandbox helper lacks the required ownership and mode. The desktop tests ran with reduced process isolation on disposable data. No host settings or application sandbox defaults changed. Validate normal sandbox startup and the mounted AppImage on a compatible host before release.
 - The picker was stubbed. Provider traffic used local fixtures. No live accounts, credentials, paid calls or external actions were used in the tests. The packaged build still uses the default Electron icon. Final branding and desktop integration belong to the later interface and release checks.
 - Revisit the packaging dependency overrides when updating Electron Builder. Check the lock, both audits, Linux packaging and the unpacked desktop tests together. The tested target is Ubuntu x64. Other operating systems are unverified.
-- Pause here. Wait for the user's instruction before Phase 2, Core interface. Recommend lowering GPT-6.3 Astra to **medium** for that phase.
 
 ## Earlier milestones
 

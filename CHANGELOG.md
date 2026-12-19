@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Replaced the sidebar and composer with a keyboard-driven terminal, resizable activity dock, project preferences and responsive inspector.
+- Added reviewed prompt drafts, digest and fixture diffs, process timing, source selection, local comparison and Calculator permission controls.
+- Bundled Source Serif 4 with its license and added desktop checks for shortcuts, approval flows, recovery and virtualized activity.
+
 - Completed the Foundation safeguards for private SQLite files, atomic schema upgrades, ordered recovery events and interrupted effects.
 - Bounded Relay Core requests, reserved room for cancellation and prevented automatic replay after worker failures.
 - Restricted built renderer resources to the local application origin and rechecked IPC callers after native dialogs.

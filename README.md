@@ -17,7 +17,21 @@ npm run dev
 
 If nvm supplies another npm version, `npm install --global npm@10.9.9` selects the tested version inside that nvm installation. The first install and runtime check need access to npm and Electron downloads. The runtime check upgrades and reopens a temporary database under Node and Electron. Offline mode requires no account, API key or `.env` file. If Ubuntu blocks startup with a sandbox helper error, use a host with permitted unprivileged user namespaces or an administrator-provisioned compatible Chromium sandbox. Relay does not change host policy.
 
-Copy `sample/` to a writable folder, choose it in Relay, select the playback example, then press Enter. Inspect excerpts and choose **Approve once**. Use **Reopen digest** to check the file. Relaunch and open **Missions** to recover it. Ctrl+K focuses a new mission. Select **Memory** to search, inspect and manage sources. **Settings** manages approved folders. Local extraction selects matching passages and proposes a new Markdown file. Arbitrary goals are outside this mode.
+Copy `sample/` to a writable folder, choose it in Relay, select the playback example, then press Enter. Inspect the excerpts. Open **Diff** for the proposed file and **Approvals** to return to review. Choose **Approve once**, then **Reopen digest**. Relaunch and open **Missions** to recover it. Local extraction selects matching passages and proposes a new Markdown file. Arbitrary goals are outside this mode.
+
+## Terminal controls
+
+| Input | Action |
+| --- | --- |
+| Ctrl+K, arrows, Enter, Escape | Open commands, move, select or dismiss. |
+| F1 through F5 | Help, Agents, Memory, Diff and Run. Run previews a goal before any write. |
+| `/attach` or folder button | Open a native picker to authorize local indexing. |
+| `/memory`, `/why`, `/diff`, `/reviews` | Inspect sources, local retrieval reasons, proposed files or pending decisions. |
+| `@codex` followed by a goal | Prepare an editable prompt for the local Codex exercise. Review and start it separately. |
+| `/stop` or Stop | Interrupt the current fixture, cancel work or stop a pending digest. This cannot undo a completed write. |
+| Drag the dock divider or focus it and press Up or Down | Resize the activity area. Below 1000 pixels, use dock tabs and the inspector button. |
+
+**Tools** offers local note comparison and Calculator permission review. **Settings** manages approved folders. Memory shows authorized notes and retrieval evidence. The Atlas awaits recipient-specific delivery receipts.
 
 ## Verify
 
