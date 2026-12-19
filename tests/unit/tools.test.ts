@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createServer } from "node:http";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Research } from "../../src/core/research";
@@ -39,7 +39,11 @@ it("reopens a grant, launches a disposable process, rejects changed inputs and r
   const root = mkdtempSync(join(tmpdir(), "relay-app-"));
   let r = new Relay(root, "migrations");
   try {
-    const target = application("/usr/bin/true"),
+    const executable = realpathSync("/usr/bin/true");
+    const alias = join(root, "alias");
+    symlinkSync(executable, alias);
+    expect(() => application(alias)).toThrow("Unreviewed application.");
+    const target = application(executable),
       controller = new AbortController();
     new Broker(r).remember("launch", target, Date.now() + 30000);
     r.db.close();
