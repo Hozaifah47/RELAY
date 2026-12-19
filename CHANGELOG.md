@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added project-scoped team graphs, five routes, bounded task leases, directed messages, correction, cancellation and checkpoint handoff for local ACP fixtures.
+- Added individual file reviews, verified creation, guarded rollback and interrupted-change handling. Added team acceptance tests, a two-process benchmark and desktop recovery coverage.
+
 - Added isolated Codex installation checks, fixture model selection, editable local briefs, revision comparison and cancellation on correction.
 - Added Observe, Supervised and Autopilot controls with workspace blocks, exact grants, delegation checks and revocation. Migration 007 expires old Calculator grants that lacked workspace identity.
 - Bound fixture approvals to the reviewed bytes and directory. Added read-only reconciliation, explicit unverified closure and protection against sensitive prompt and stream content.

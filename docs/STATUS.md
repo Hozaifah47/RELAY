@@ -1,5 +1,17 @@
 # Relay development
 
+## Phase 5 · Multi-agent orchestration complete offline
+
+Verified on 19 December 2026 at `b447831` on `feature/mission-orchestration`. Resume from the branch tip containing this handoff. Integration into main remains pending. GitHub CLI and a PR connector were unavailable. See the [team guide, acceptance record, screenshots and benchmarks](TEAM-REVIEW.md), [roadmap](ROADMAP.md) and [adapter notes](ADAPTERS.md).
+
+- Added scoped DAGs, five routes, two total active slots by default, leased attempts, bounded retries and repairs, directed delivery, correction, handoff and cancellation. Text missions stage new files. Native one-file review, conflict checks, protected rollback and recovery guard the selected destination. Prior OrpheTune checkpoints remain test-only.
+- `npm run test:team` passed 25 tests. Both OpenCode-only and mixed ACP fixtures reproduced the failed backward seek, repaired playback and unchanged layout. Checkpoints survived restart. `npm test` passed 105 tests including the team subset. The command sandbox denied detached children and loopback, so the fixture suites ran outside it with disposable data.
+- `RELAY_TEST_UNSANDBOXED=1 npm run verify:foundation` passed SQLite 3.54.1 upgrade and reopen under Node 24.24.0 and Electron 45.8.1, TypeScript, ESLint, Prettier, 22 overlapping tests, the production build and 10 desktop scenarios in 38.2 seconds of Playwright time. The native dialogs were stubbed. The test-only Chromium exception reduces isolation. Normal sandbox startup and a new distribution package remain unverified. No production sandbox or host settings changed.
+- `npm run bench:team` observed two simultaneous ACP children in both cases. Same-profile and mixed runs took 194 and 167 ms with peak sampled child RSS of 95,432 and 97,292 KiB. `npm run bench:og` passed both cases. The large document delivered all three required items in 297 tokens against 54,693 for the whole frame, with 10 of 11 previews reused and a 4.06 ms warm median. The tiny whole frame used 100 tokens against 118 for selective delivery.
+- Only bundled local ACP fixtures ran. No authenticated account, live ACP negotiation, external provider destination, paid call, provider-native tool or deployment was tested. Arbitrary patch merges remain unsupported. Existing target files block creation. Interrupted file effects need manual inspection. This alpha has no release tag.
+
+**Paused before Phase 6.** Use GPT-6.3 Astra **low** for routine review and **high** for the model gateway and free-tier provider integration when authorized. Begin with the model-only interface and deterministic transport tests. Keep paid fallback and unapproved destinations blocked.
+
 ## Phase 4 · Codex integration and permissions complete offline
 
 Verified on 19 December 2026 at `f8e257d` on `feature/codex-permissions`. See the [acceptance matrix, recovery guide and UI review](CODEX-REVIEW.md) and [roadmap](ROADMAP.md).

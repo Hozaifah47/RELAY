@@ -13,6 +13,7 @@ playwright-report/
 *.tsbuildinfo
 .cache/
 .profile/
+.relay-rollback-*/
 .local/
 .auth/
 playwright/.auth/

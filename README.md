@@ -52,6 +52,8 @@ The full unit suite also tests a local web reader. Install Playwright's matching
 ```sh
 npm run browser:install
 npm test
+npm run test:team
+npm run bench:team
 npm run test:og
 npm run bench:og
 ```
@@ -60,7 +62,18 @@ The test harness accepts `RELAY_TEST_UNSANDBOXED=1` solely for disposable runs w
 
 ## Local exercises
 
-**Team** runs the OrpheTune fixture with one or two active sessions. Inspect **Tasks** for the deliberate failure and repaired test, **Room** for timing and review messages, and **Changes** for the isolated source files.
+**Team** runs local ACP fixtures without accounts or network access. Open `/team`, choose the profiles and run OrpheTune. **Tasks** shows the failing backward seek, repair, passing playback test and layout check. **Room** shows who received the millisecond contract. **Changes** shows the proposed files. The failed display version cannot be applied.
+
+For a custom graph, choose **Text files** and enter a goal. Each line supplies a task name, comma-separated prerequisites and literal file contents. For example, try these two lines.
+
+```text
+Timing | | Use milliseconds for playback.
+Report | Timing | Test seeking back to the first cue.
+```
+
+Choose **Review team plan**. The fixture copies your text and adds prerequisite hashes. Use **Room** or type `@Report Check the first cue` to queue a message for that task. The fixture acknowledges messages on its next turn. **Run remaining tasks** starts the plan. Pause keeps the checkpoint for reassignment. Stop cancels unfinished work. Correcting a task preserves unrelated results. **Stop after testing** disables apply for that mission.
+
+The default destination is a disposable copy. To create new text files in an approved folder, select that destination before reviewing the plan. In **Changes**, select a file, read the diff and choose **Apply file**. Confirm the exact path and contents in the native dialog. Each file needs its own approval. **Roll back file** removes only an unchanged Relay creation. **Previous teams** reopens earlier runs. See the [team guide, benchmark and recovery notes](docs/TEAM-REVIEW.md).
 
 **Agents** offers a local Codex protocol exercise. Press F2, expand **Codex App Server**, test the fixture and select a fixture model. Edit the goal, instructions or checks. Save a revision, compare the wording and inspect the exact solo prompt. Approve the fixture, deny the draft, approve the result, interrupt and restore. The sample produces fixed requests and fixture usage regardless of prompt. The displayed folder contains actual files created by your approvals. **Correct brief** saves a replacement after stopping the old turn. Approve a separate run to use the correction.
 

@@ -4,7 +4,7 @@ Relay is a local-first assistant for one Ubuntu user. This roadmap follows the t
 
 ## Phase status and effort
 
-**Phases 1–4 passed their offline exit checks on 19 December 2026.** The [verification record](STATUS.md) explains the host sandbox limitation. The [ObjectGraph matrix](OBJECTGRAPH.md) and [Codex review](CODEX-REVIEW.md) distinguish local evidence from live coverage. Work is paused before Phase 5.
+**Phases 1–5 passed their offline exit checks on 19 December 2026.** The [verification record](STATUS.md) explains the host sandbox limitation. The [ObjectGraph matrix](OBJECTGRAPH.md), [Codex review](CODEX-REVIEW.md) and [team review](TEAM-REVIEW.md) distinguish local evidence from live coverage. Work is paused before Phase 6.
 
 The effort column suggests a starting setting for GPT-6.3 Astra based on the work involved. These are engineering recommendations without comparative benchmarks. Use **low** for routine documentation and reruns. Raise effort for a difficult diagnosis, then lower it again when the diagnosis is complete.
 
@@ -14,7 +14,7 @@ The effort column suggests a starting setting for GPT-6.3 Astra based on the wor
 | 2. Core interface | Complete | Medium | Work from the supplied reference and check each interaction at multiple sizes. |
 | 3. Memory engine and ObjectGraph | Complete | `xhigh` | Trace scoped dependencies, invalidation and evidence across recipients. |
 | 4. Codex integration and permission system | Complete offline | High | Verify consent, revocation and protocol behavior around real effects. |
-| 5. Multi-agent orchestration | Partial | `xhigh` | Reason through concurrent work, recovery and conflicting edits. |
+| 5. Multi-agent orchestration | Complete offline | `xhigh` | Reason through concurrent work, recovery and conflicting edits. |
 | 6. Model gateway and free-tier provider integration | Pending | High | Enforce destination, eligibility, usage and spending rules. |
 | 7. Interactive Memory Atlas | Pending | High | Combine layout, performance and receipt-backed context highlighting. |
 | 8. Personal assistant and external tools | Partial | High | Test tool permissions, data exposure and external side effects. |
@@ -98,11 +98,12 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 
 - [x] Exercise ACP protocol sessions for OpenCode and Antigravity profiles, one or two active workers, dependency checks, separate directories and a review/repair loop.
 - [x] Preserve the OrpheTune timing contract, failing-then-passing backward-seek test, layout hash, conflict preservation and checkpoint recovery tests.
-- [ ] Generalize the fixture scheduler to validated mission graphs, task leases, explicit states, cancellation, retries, two default repair rounds, time, call and token limits and checkpoint handoff.
-- [ ] Offer Auto, Solo, Pair, Parallel and Council. Select the smallest permitted route, constrain total active agents including the lead, reject recursive spawning and prevent message loops.
-- [ ] Support directed messages, questions, blockers, mentions, review requests and artifact links with unique IDs and delivery state. Preserve unaffected work after corrections.
-- [ ] Add general snapshot, copy or Git worktree isolation, selective integration diffs, combined tests, revision checks, authorized apply and protected rollback. Worktrees alone cannot enforce permissions.
-- [ ] Negotiate each live ACP runtime separately. Confirm new data destinations and restrict replacement workers to equal or narrower access.
+- [x] Generalize the fixture scheduler to validated mission graphs, task leases, explicit states, cancellation, retries, two default repair rounds, time, call and token limits and checkpoint handoff.
+- [x] Offer Auto, Solo, Pair, Parallel and Council. Select the smallest permitted route, constrain total active agents including the lead, reject recursive spawning and prevent message loops.
+- [x] Support directed messages, questions, blockers, mentions, review requests and artifact links with unique IDs and delivery state. Preserve unaffected work after corrections.
+- [x] Add isolated copies, selective integration diffs, combined tests, revision checks, authorized apply and protected rollback for new files. Existing files remain protected. Worktrees alone cannot enforce permissions.
+- [x] Negotiate each ACP fixture independently, constrain replacements to identical local permissions and reject new external destinations.
+- [ ] Live follow-up requiring authorization and enforceable isolation. Negotiate each installed ACP runtime separately and confirm new destinations before sending data. See the [coverage matrix](TEAM-REVIEW.md).
 
 **Exit check** — Reproduce the OrpheTune scenario end to end with two sessions on one runtime and mixed profiles. Verify conflict safety, reassignment, message routing, limits, evidence after restart and actual coverage per connector.
 
