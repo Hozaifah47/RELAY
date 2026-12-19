@@ -8,6 +8,12 @@ The [sandboxed renderer](https://www.electronjs.org/docs/latest/tutorial/sandbox
 
 The supervisor matches replies to random request IDs. It limits outstanding requests to 32 with one additional slot for cancellation or revocation. The standard timeout is 120 seconds. Stop, revoke, team stop and agent interrupt have a five-second limit. If the utility exits, stalls or replies with a malformed envelope, waiting callers receive errors. A new request may start a replacement only after the old process exits. The supervisor never replays a request.
 
+## Minimized desktop companion
+
+Main attaches the [Ember controller](../Ember-Terminal-v3/ember-companion/index.cjs) once to the main window after readiness. It starts disabled until the utility returns the stored settings, defaulting to Perch. A Linux X11 session with DISPLAY and no Wayland display is required. The controller owns one unfocused, click-through transparent window along the lower work area while minimized. Restore, Off and teardown destroy that window. Closing Relay detaches listeners and exits.
+
+The utility sends one validated [activity code](../src/shared/companion.ts) on real transitions. Main also signals native approval dialogs. Ember maps these codes to fixed text. Its local sandboxed page has a receive-only preload separate from Relay's IPC bridge. The main UI pauses status polling when hidden. Neither prompts nor tool arguments enter the overlay. See [verification and limits](EMBER-REVIEW.md).
+
 ## Storage
 
 The utility serializes work, observes changes through Chokidar and owns `relay.sqlite` in Electron's OS user-data directory. The database and journals must be regular files owned by the current user. Relay rejects symlinks and files with multiple hard links. New databases use mode 0600. Startup checks the Relay application ID or legacy schema, rejects newer versions and requires consecutive SQL filenames. Pending migrations run in one transaction with foreign key and FTS5 checks before commit. SQLite uses WAL, full synchronization and secure deletion. Interrupted write and tool intents become uncertain on startup.
@@ -40,7 +46,7 @@ The [interface brief](../Relay-Codex-Kit/relay-briefs/Relay-UI.md) governs the m
 
 Validated layout settings use the active project ID in SQLite. They contain only the view, dock height and tab, history filter, text zoom and budget. Revoking a project clears its settings. Unsaved prompt drafts stay in memory and reset on a project switch. Saved or submitted revisions belong to their workspace. The shell polls while a local exercise is active and merges team, session and permission state so the current review stays open. Activity merges timestamped records and virtualizes long lists. Earlier records can lack timestamps.
 
-Opening an exercise process in Memory shows its current delivery status. The local reader's turns are separate. The Memory list marks confirmed IDs and the dock shows receipt stages. Atlas highlighting in Phase 7 must use the same authorized turn evidence.
+Opening an exercise process in Memory shows its current delivery status. A local reader row opens its most recent matching confirmed turn. The [Atlas and List](ATLAS-REVIEW.md) share a receipt check over the document, revision, role, reader and visible IDs. Coral requires a final confirmation and matching packet acknowledgment. The renderer gets authorized metadata separately from ranked search rows. Source requests return to the utility for a fresh check. The two canvas layers separate geometry from marks. List releases both layers.
 
 ## Team orchestration
 

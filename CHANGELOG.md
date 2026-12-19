@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added Ember V3 for minimized windows on composited Ubuntu Xorg. Perch, Roam, Off, corner, motion, trail and bubble settings persist locally. Fixed messages reflect real activity. The supplied artwork and Relay branding are unchanged.
+- Added the Memory Atlas with authorized file and node maps, receipt-backed highlights, reader and turn navigation, zoom, search and a canvas-free List view. Hidden windows release map buffers and pause agent polling.
+
 - Added isolated session launch, status and independent stop controls for installed Codex and OpenCode on Linux x64. CLI task execution remains disabled.
 - Added the local-only model gateway, reviewed anonymous destinations, bounded streaming, cancellation and per-turn usage evidence. Migration 008 stores receipts without prompts or responses.
 

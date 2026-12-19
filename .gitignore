@@ -12,6 +12,8 @@ playwright-report/
 *.sqlite*
 *.tsbuildinfo
 .cache/
+# Local X11 test credentials
+.Xauthority*
 .profile/
 .relay-rollback-*/
 .local/

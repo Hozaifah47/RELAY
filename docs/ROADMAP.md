@@ -4,7 +4,7 @@ Relay is a local-first assistant for one Ubuntu user. This roadmap follows the t
 
 ## Phase status and effort
 
-**Phases 1–6 passed their offline exit checks on 19 December 2026.** The [verification record](STATUS.md) explains the host sandbox limitation. The [ObjectGraph matrix](OBJECTGRAPH.md), [Codex review](CODEX-REVIEW.md) and [team review](TEAM-REVIEW.md) distinguish local evidence from live coverage. The [Phase 6 review](GATEWAY-REVIEW.md) covers installed CLI sessions and anonymous model discovery. Work is paused before Phase 7.
+**Phases 1–7 passed their offline exit checks by 20 December 2026.** The [verification record](STATUS.md) explains the host sandbox limitation. The [ObjectGraph matrix](OBJECTGRAPH.md), [Codex review](CODEX-REVIEW.md) and [team review](TEAM-REVIEW.md) distinguish local evidence from live coverage. The [Phase 6 review](GATEWAY-REVIEW.md) covers installed CLI sessions and anonymous model discovery. See the [Atlas review](ATLAS-REVIEW.md) and [Ember X11 checks](EMBER-REVIEW.md) for Phase 7. Work is paused before Phase 8.
 
 The effort column suggests a starting setting for GPT-6.3 Astra based on the work involved. These are engineering recommendations without comparative benchmarks. Use **low** for routine documentation and reruns. Raise effort for a difficult diagnosis, then lower it again when the diagnosis is complete.
 
@@ -16,7 +16,7 @@ The effort column suggests a starting setting for GPT-6.3 Astra based on the wor
 | 4. Codex integration and permission system | Complete offline | High | Verify consent, revocation and protocol behavior around real effects. |
 | 5. Multi-agent orchestration | Complete offline | `xhigh` | Reason through concurrent work, recovery and conflicting edits. |
 | 6. Model gateway and free-tier provider integration | Complete offline | High | Enforce destination, eligibility, usage and spending rules. |
-| 7. Interactive Memory Atlas | Pending | High | Combine layout, performance and receipt-backed context highlighting. |
+| 7. Interactive Memory Atlas and Ember V3 | Complete offline | High | Combine layout, performance, receipt-backed highlighting and desktop lifecycle checks. |
 | 8. Personal assistant and external tools | Partial | High | Test tool permissions, data exposure and external side effects. |
 | 9. Autonomous workflows | Pending | High | Check recurrence, time zones, consent and crash-safe retries. |
 | 10. Optimization, testing and distribution | Partial | High | Profile representative workloads and verify release artifacts. |
@@ -120,11 +120,12 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 
 ## 7. Interactive Memory Atlas
 
-- [ ] Build the reference's responsive 72/28 canvas and inspector split, project breadcrumb, search, zoom, fit, synchronized terminal tree, token meter and low-memory List mode.
-- [ ] Use stable IDs for deterministic Canvas 2D geometry, tapered ivory fibers and accessible DOM labels. Handle collision, clustering, duplicate names and non-tree links. Keep React Flow for team tasks.
-- [ ] Draw only authorized nodes. Distinguish a focus ring, dashed preview, unconfirmed dispatch and coral glow for confirmed receipt IDs. Connecting paths cannot imply ancestor delivery.
-- [ ] Select a process or turn to show its actual context and reasons, direct versus required status, source lines and freshness. Recheck access before opening source. Clear revoked or obsolete context in both views.
-- [ ] Cache layout, redraw changed layers only, stop hidden work and honor reduced motion. Retain project view preferences.
+- [x] Build the reference's responsive 72/28 canvas and inspector split, project breadcrumb, search, zoom, fit, synchronized terminal tree, token meter and low-memory List mode.
+- [x] Use stable IDs for deterministic Canvas 2D geometry, tapered ivory fibers and accessible DOM labels. Handle collision, clustering, duplicate names and non-tree links. Keep React Flow for team tasks.
+- [x] Draw only authorized nodes. Distinguish a focus ring, dashed preview, unconfirmed dispatch and coral glow for confirmed receipt IDs. Connecting paths cannot imply ancestor delivery.
+- [x] Select a process or turn to show its actual context and reasons, direct versus required status, source lines and freshness. Recheck access before opening source. Clear revoked or obsolete context in both views.
+- [x] Cache layout, redraw changed layers only, stop hidden work and honor reduced motion. Retain project view preferences.
+- [x] Add the supplied Ember V3 companion only while minimized. Verify Perch, Roam, Off, saved settings, fixed activity messages, transparency, click-through, restoration and teardown in development and packaged Electron on a private X11 desktop.
 
 **Exit check** — In Playwright switch agents, roles and turns, inspect and revoke access, test empty and stale views, and prove no unconfirmed node glows. Benchmark 1,000 nodes, resize and long logs. Compare both specified desktop captures to the reference.
 
@@ -135,6 +136,7 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 - [ ] Connect the governed tools to the terminal. Support selected files, documents, screenshots, links, local apps and reviewed scripts with typed effects and verification.
 - [ ] Expand isolated browsing to approved origins, citation snapshots, redirects, new tabs, downloads, upload and private-network checks. Pause automation and recording during user takeover.
 - [ ] Add reviewed MCP registrations using the same permission checks. Preserve source provenance and verification outcomes in the final deliverable.
+- [ ] Route future governed tool transitions through the existing Ember activity codes. Keep decisions inside Relay and pass no tool content to the overlay.
 - [ ] After core daily-use checks, stage optional calendars, draft email, storage, local inference, voice and selected-window interaction behind explicit grants. Document capabilities, tests and limits individually.
 
 **Exit check** — Produce a cited report from a disposable site, reject a prepared submission and verify zero requests to the target. Launch a reviewed application without a model call. Verify denied scripts and tools have no effect.
@@ -143,6 +145,7 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 
 - [ ] Add a SQLite schedule queue with time zones, next run, last result, pause, missed-run behavior and idempotent occurrence keys.
 - [ ] Support reminders, OS notifications, routines, reusable workflows, saved teams and a persisted review inbox. State when Relay must be running.
+- [ ] Connect actual scheduled task outcomes to Ember and avoid duplicate alerts when notifications are enabled.
 - [ ] Enforce limits, cancellation and consent at execution time. Queue sensitive actions for review even if a routine was previously approved.
 - [ ] Recover after crashes between intent and acknowledgment. Reconcile uncertain external actions before retrying. Preserve evidence and completion history.
 
@@ -152,6 +155,7 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 
 - [x] Maintain Vitest and Electron regression suites, temporary profiles and an initial Linux AppImage build path. Retain early fixture measurements as historical evidence.
 - [ ] Measure cold and warm startup, idle and two-worker peak memory, disk use, indexing, packet delivery, long feeds and Atlas frame time on documented hardware. Distinguish live and fixture results.
+- [ ] Repeat Ember checks under native composited Ubuntu Xorg with the normal sandbox, multi-monitor and scaling changes, real minimize and restore, and sustained CPU and private-memory measurements on an 8 GB laptop.
 - [ ] Profile rendering and indexing, bound caches, batch stream updates, shut down idle workers and offer safe cleanup and single-worker operation.
 - [ ] Run accessibility, high contrast, reduced motion, keyboard, resize, failure recovery, authority, no-network and missing-runtime regressions. Preserve screenshots and measured benchmarks.
 - [ ] Build the final Linux AppImage with original icons and licenses, verify clean-profile launch and repeat SQLite, FTS5, permissions, digest and restart checks inside the packaged runtime.

@@ -45,7 +45,15 @@ For Linux x64, start Relay with the supported npm installations on PATH. Each CL
 
 Copy [playback.og](Relay-Codex-Kit/relay-briefs/playback.og) to a test folder and choose the folder in Relay. Folders approved before Phase 3 retain note-only access until selected again. Press F3, open the document, select **seek-behavior** and preview at depth 3. Check the prerequisites and warning, then send to the local worker. Checkmarks identify nodes acknowledged by the local reader for the selected turn. The source button rechecks access and opens the permitted text with its line range.
 
-Reviewer access requires a separate native approval. A role switch clears the previous turns. The graph reader runs locally with no model or provider. The interactive Atlas is scheduled for Phase 7. See [supported syntax, privacy limits and benchmarks](docs/OBJECTGRAPH.md).
+Reviewer access requires a separate native approval. A role switch clears the previous turns. The graph reader runs locally without a model or provider. See [supported syntax, privacy limits and benchmarks](docs/OBJECTGRAPH.md).
+
+In **Memory**, open an ObjectGraph file from the map or file list. Use the arrow keys and Enter on map labels. Expand groups, search by ID, zoom or choose **Fit**. A ring marks focus. Dashes show a preview, dots show an unconfirmed send and coral tips mark acknowledged nodes. Select a reader in the dock to return to its last confirmed turn. **List** removes both canvases and keeps the source and context controls. Mode, zoom and filter are saved per folder. See the [Atlas checks and screenshots](docs/ATLAS-REVIEW.md).
+
+## Ember desktop companion
+
+Open **Settings → Desktop companion**. On Ubuntu with a composited Xorg desktop, minimize Relay to see Ember perched in the bottom right. Choose **Roam** to fly along the lower edge or **Off** to disable it. Restore Relay to remove Ember. Clicks pass through. Choose a starting corner, mute status bubbles, turn off the fire trail or enable reduced motion for a still sprite. The system reduced-motion setting also applies.
+
+Ember shows short updates from Relay tasks and sessions. Restore Relay to review a permission request. The companion cannot approve anything or see prompts and files. It stays disabled on Wayland, including XWayland. Preferences are saved on this device. The original logo stays in Relay. See the [Ember verification record](docs/EMBER-REVIEW.md).
 
 ## Verify
 
@@ -65,9 +73,12 @@ npm run test:gateway
 npm run bench:team
 npm run test:og
 npm run bench:og
+npm run test:ember
 ```
 
 The test harness accepts `RELAY_TEST_UNSANDBOXED=1` solely for disposable runs with trusted fixtures on restricted hosts. This reduces test isolation. Keep the default for normal use and never use the exception with private data.
+
+For the companion desktop test, build with `npm run build` then run `bash scripts/test-ember-x11.sh`. The script needs Xvfb, Fluxbox, xcompmgr, xauth, mcookie, xdpyinfo, wmctrl, xdotool and ImageMagick's import. It starts its own private display. To check a package after `npm run dist:linux`, run `RELAY_BINARY="$PWD/release/linux-unpacked/relay" bash scripts/test-ember-x11.sh`.
 
 Optional checks require additional resources. Run `npm run test:cli-local` with both supported CLIs present. Set `RELAY_TEST_CLI=1` for the corresponding desktop scenario during foundation verification. It copies the executables into a disposable profile under `.cache`. Run `npm run test:catalog` only for an authorized public metadata check. It performs anonymous GETs with no message or generation.
 

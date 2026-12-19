@@ -1,5 +1,18 @@
 # Relay development
 
+## Phase 7 · Memory Atlas and Ember V3 complete offline
+
+Verified 20 December 2026 on `feature/memory-atlas`. The tested application commit is `b3bdc50` after the Phase 6 handoff at `5518103`. Resume at the branch tip including the expanded desktop checks and this record. Integration into main is pending. Neither GitHub CLI nor a PR connector was available.
+
+- **Settings → Desktop companion** offers Perch, Roam and Off, corner, trail, motion and bubble controls. The [Ember review](EMBER-REVIEW.md) covers the fixed status channel, unchanged artwork, [desktop capture](screenshots/ember-x11.png), packaging and resource measurements. Preferences persist on Wayland while the overlay stays disabled. No branding or host changes were made.
+- **F3 → Memory** opens the authorized project map for ObjectGraph folders. The [Atlas review](ATLAS-REVIEW.md) includes both reference sizes, keyboard and source checks, reader and turn switching, denial, revocation and stale context. Only matching confirmed delivery IDs glow. A 1,000-node file opened in 156 ms in one run. Resize took 62–91 ms. Opening 2,001 activity entries took 37 ms with 14 mounted.
+- `npm run test:ember` passed 10 supplied tests and three integration tests. `npm run test:og` passed 38 tests. Both `npm run bench:og` cases passed. `npm test` passed 136 tests. `RELAY_TEST_CLI=1 RELAY_TEST_UNSANDBOXED=1 npm run verify:foundation` passed Node 24.24.0 and Electron 45.8.1 with SQLite 3.54.1, migrations and reopen, types, lint, formatting, 22 overlapping tests, build and 15 desktop scenarios including isolated Codex and OpenCode. The separate X11 scenario was skipped there and passed in both development and packaged runs of `bash scripts/test-ember-x11.sh`.
+- `npm run dist:linux -- --config.directories.output=.cache/phase7-package` built an unpublished AppImage. Checked the unpacked executable and compared all seven production Ember files with the kit. The existing default Linux package icon remains. The host runs Wayland. Private Xvfb, Fluxbox and xcompmgr checks included actual click-through, approval, completion, interruption, blocked status, restoration in flight and quit while minimized. The compositor logged transient X resource warnings. Native composited Ubuntu Xorg, normal Chromium sandbox startup and sustained resource testing remain open. The sandbox exception was confined to disposable desktop tests. No live accounts or external model calls were used.
+
+- One additional foundation run showed a missing final character in the local echo preview. The unchanged full rerun passed. One of three standalone repeats then timed out during resize. Added an input-value assertion before the existing exact preview check. With the same test-only sandbox exception, `bash scripts/test-ember-x11.sh gateway.spec.ts companion.spec.ts --repeat-each=3` passed 9/9 on the private display. Types, lint and formatting passed again. The cause of the two host-display failures remains unconfirmed.
+
+**Next** — Wait for explicit authorization before [Phase 8](ROADMAP.md#8-personal-assistant-and-external-tools). Start with governed terminal tools. Keep future tool and scheduled task bubbles tied to actual lifecycle transitions. Use GPT-6.3 Astra High for Phase 8 and Low for routine review.
+
 ## Phase 6 · Model gateway and managed CLI sessions complete offline
 
 Verified on 19 December 2026 at `3bec5ef` on `feature/model-gateway`, following the Phase 5 handoff at `44aa640`. Resume from the branch tip containing this record. Main integration is pending. No GitHub CLI or PR connector was available. See the [session controls, provider limits, test matrix and screenshots](GATEWAY-REVIEW.md), [adapter notes](ADAPTERS.md) and [roadmap](ROADMAP.md).
