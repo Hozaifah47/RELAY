@@ -21,7 +21,7 @@ The effort column suggests a starting setting for GPT-6.3 Astra based on the wor
 | 9. Autonomous workflows | Pending | High | Check recurrence, time zones, consent and crash-safe retries. |
 | 10. Optimization, testing and distribution | Partial | High | Profile representative workloads and verify release artifacts. |
 
-Announce each step before starting it. At each phase boundary, report the tests, limitations, Git state and recommended effort for the next phase. Remind the user to lower effort after demanding work. Wait for an explicit instruction to begin the next phase.
+Announce each step before starting it. At every phase boundary, complete the [repository handoff](../AGENTS.md#handoff-after-every-phase) so another account can resume from the verified checkpoint. Report tests, limitations, Git state and a restart prompt. Remind the user to lower effort after demanding work and recommend the next phase's effort. Wait for an explicit instruction to begin the next phase.
 
 ## Initial audit and working agreement
 

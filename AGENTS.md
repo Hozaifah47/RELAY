@@ -1,6 +1,6 @@
 # Resuming RELAY
 
-Start with [the latest checkpoint](docs/STATUS.md) and [the ten-phase roadmap](docs/ROADMAP.md). These files carry progress between sessions. Use their newest entries to identify the current phase. At the first handoff, commit `aa5152e` completed the offline checks for Phases 1–4. Phase 5, multi-agent orchestration, was paused with a working team fixture. Preserve the existing implementation.
+Start with [the latest checkpoint](docs/STATUS.md) and [the ten-phase roadmap](docs/ROADMAP.md). Use the newest entries to identify where to resume, even in a fresh account without chat history. Preserve the existing implementation.
 
 ## Working agreement
 
@@ -15,4 +15,9 @@ Start with [the latest checkpoint](docs/STATUS.md) and [the ten-phase roadmap](d
 2. Keep main stable. Use focused feature or fix branches, Conventional Commits and automatic pushes for tested checkpoints. Use pull requests for milestone integration when available. Respect branch protections. Never force-push, rewrite shared history or destructively reset. If authentication is unavailable, continue locally and report pending synchronization.
 3. Follow the [README](README.md) for the pinned Node toolchain and test prerequisites. Run phase acceptance tests, relevant benchmarks, `npm test` and `npm run verify:foundation` before integration. Fix regressions. Keep credentials, personal profiles, databases, dependencies, caches and build output out of Git.
 4. Maintain the README, changelog, ignore rules, environment example, roadmap and status record. Use Semantic Versioning and tag verified stable releases only.
-5. Stop after each phase. Report scope, checks, limitations, current branch, latest commit, push status and outstanding changes. Remind the user to decrease effort for routine work and recommend the next phase's GPT-6.3 Astra effort from the roadmap. Wait for the user's instruction to start it.
+
+## Handoff after every phase
+
+1. Update the roadmap checklists and prepend a checkpoint to `docs/STATUS.md`. Record the tested code commit, completed work, verification commands and results, limitations, unresolved issues and the next step. Preserve earlier records. Keep these instructions current when the user changes the workflow.
+2. Check that the handoff links, specifications and referenced evidence are tracked. Commit and push the handoff with the phase. Fetch again and verify that the remote branch contains the checkpoint and handoff files. If integration or synchronization is pending, identify the branch and commit to resume from and explain what remains local.
+3. Stop and report the current branch, latest commit, push status, outstanding changes, results and limitations. Include a short prompt the user can paste into a fresh account to resume from the repository. Remind them to lower effort for routine review and recommend the next phase's GPT-6.3 Astra effort from the roadmap. Wait for explicit instruction before starting it.
