@@ -68,7 +68,7 @@ function start() {
     }
     const r = checked.data,
       controller = new AbortController();
-    if (r.op === "stop" || r.op === "revoke")
+    if (["stop", "revoke", "revokeReview", "forgetNode"].includes(r.op))
       for (const job of jobs) job.abort();
     jobs.add(controller);
     chain = chain
@@ -155,7 +155,7 @@ function start() {
             cmd.op.startsWith("team") ||
             Object.hasOwn(toolCommands, cmd.op)
               ? core.view()
-              : await core.handle(cmd, r.folder, controller.signal);
+              : await core.handle(cmd, r.folder, controller.signal, r.grant);
           result.agent = session.state;
           result.tool = tool;
           if (core.rows("SELECT 1 FROM grants WHERE tool='launch'").length) {

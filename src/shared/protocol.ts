@@ -2,6 +2,7 @@ import { z } from "zod";
 import { result, toolCommands } from "./tools";
 import { team, profile } from "./team";
 import { sessionState } from "./agent";
+import { graphCommands, graphDocument, graphResult } from "./graph";
 const id = z.uuid();
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const budget = z.number().int().min(100).max(8000);
@@ -83,6 +84,8 @@ export const layout = z.strictObject({
 });
 export type Layout = z.infer<typeof layout>;
 export const snapshot = z.object({
+  graphs: z.array(graphDocument).optional(),
+  graph: graphResult.optional(),
   layout: layout.optional(),
   tool: result.optional(),
   calculatorAllowed: z.boolean().optional(),
@@ -106,6 +109,7 @@ export const snapshot = z.object({
 export type Snapshot = z.infer<typeof snapshot>;
 const project = { project: id };
 export const commands = {
+  ...graphCommands,
   ...toolCommands,
   teamStart: z.object({ mode: team.shape.mode, limit: team.shape.limit }),
   teamStop: z.object({ id }),
@@ -185,8 +189,11 @@ export const request = z
       (data.folder !== undefined && data.op !== "pick") ||
       (data.grant !== undefined &&
         data.op !== "grantCalculator" &&
-        !(data.op === "research" && data.grant === "once")) ||
-      (["research", "grantCalculator"].includes(data.op) && !data.grant)
+        !(
+          ["research", "grantReview"].includes(data.op) && data.grant === "once"
+        )) ||
+      (["research", "grantReview", "grantCalculator"].includes(data.op) &&
+        !data.grant)
     ) {
       ctx.addIssue({
         code: "custom",

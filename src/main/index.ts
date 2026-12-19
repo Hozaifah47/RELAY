@@ -136,6 +136,32 @@ async function openWindow() {
       checkCaller();
       const cmd = validate(op, args);
       let grant: "once" | "day" | undefined;
+      if (cmd.op === "grantReview") {
+        const current = await supervisor.invoke({ op: "snapshot", args: {} });
+        const doc = current.graphs?.find(
+          (d) =>
+            d.documentId === cmd.args.documentId &&
+            d.revision === cmd.args.revision,
+        );
+        if (!doc || current.notice)
+          throw Error("Refresh the document before requesting access.");
+        checkCaller();
+        const { response } = await dialog.showMessageBox(window, {
+          type: "question",
+          message: "Allow local reviewer access?",
+          detail:
+            "Show reviewer content from " +
+            JSON.stringify(doc.path) +
+            " in " +
+            JSON.stringify(current.root) +
+            ". This clears previous turns and expires on a role change, document update, project switch or restart.",
+          buttons: ["Cancel", "Allow reviewer"],
+          cancelId: 0,
+          defaultId: 0,
+        });
+        if (response !== 1) throw Error("Permission denied.");
+        grant = "once";
+      }
       if (cmd.op === "research" || cmd.op === "grantCalculator") {
         const web = cmd.op === "research";
         const { response } = await dialog.showMessageBox(window, {
@@ -160,7 +186,8 @@ async function openWindow() {
       let folder: string | undefined;
       if (cmd.op === "pick") {
         const choice = await dialog.showOpenDialog(window, {
-          title: "Allow Relay to index Markdown and text notes in this folder",
+          title:
+            "Allow Relay to index Markdown, text and ObjectGraph files in this folder",
           buttonLabel: "Allow local indexing",
           properties: ["openDirectory"],
         });

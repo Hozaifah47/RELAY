@@ -13,7 +13,10 @@ import {
 } from "../shared/protocol";
 
 import { render } from "../shared/digest";
+import { graphCommands, type GraphCommand } from "../shared/graph";
+import { GraphService } from "./memory/service";
 export class Relay extends Store {
+  readonly memory = new GraphService(this);
   active: Project | null = null;
   current: string | null = null;
   constructor(profile: string, migrations: string) {
@@ -50,6 +53,7 @@ export class Relay extends Store {
         ? layout.safeParse(JSON.parse(String(saved))).data
         : undefined,
       project: id,
+      graphs: id ? this.graphs.documents(id) : [],
       root: this.active?.root ?? "",
       projects: this.rows("SELECT id,root FROM projects WHERE active=1"),
       sources: id ? this.sources(id) : [],
@@ -69,6 +73,7 @@ export class Relay extends Store {
     cmd: Command,
     folder?: string,
     signal = new AbortController().signal,
+    grant?: "once" | "day",
   ): Promise<Snapshot> {
     if (cmd.op === "pick" && folder) {
       const root = await realpath(folder);
@@ -93,7 +98,13 @@ export class Relay extends Store {
     const p = this.active;
     if ("project" in cmd.args && p?.id !== cmd.args.project)
       throw Error("Wrong project scope.");
+    if (!p && Object.hasOwn(graphCommands, cmd.op))
+      throw Error("Folder permission unavailable.");
     if (!p || cmd.op === "stop") return this.view();
+    if (cmd.op === "revokeReview") {
+      this.graphs.bind(p.id, cmd.args.documentId, cmd.args.revision, false);
+      return this.view();
+    }
     if (cmd.op === "saveLayout") {
       this.run(
         "INSERT OR REPLACE INTO settings VALUES(?,?)",
@@ -129,10 +140,20 @@ export class Relay extends Store {
     } catch (e) {
       if (["snapshot", "pick", "select"].includes(cmd.op) && !signal.aborted)
         return this.view({
+          graphs: [],
           notice:
             "Index unavailable. Check folder access or revoke it. Cached history may be out of date.",
         });
       throw e;
+    }
+    if (Object.hasOwn(graphCommands, cmd.op)) {
+      const graph = await this.memory.handle(
+        p,
+        cmd as GraphCommand,
+        signal,
+        grant,
+      );
+      return this.view({ graph });
     }
     switch (cmd.op) {
       case "update": {

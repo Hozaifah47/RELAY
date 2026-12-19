@@ -41,6 +41,7 @@ export class CoreSupervisor {
     const priority =
       data.op === "stop" ||
       data.op === "revoke" ||
+      data.op === "revokeReview" ||
       data.op === "teamStop" ||
       data.op === "agentInterrupt";
     if (this.pending.size >= this.capacity + (priority ? 1 : 0))
