@@ -1,8 +1,9 @@
 import * as acp from "@agentclientprotocol/sdk";
 import { Readable, Writable } from "node:stream";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { stopGroup } from "./isolation";
+import { isolatedCli, stopGroup } from "./isolation";
 import type { AgentAdapter, AgentEvent } from "./codex";
+import { modelName, type Installation } from "../../shared/connections";
 import { z } from "zod";
 import { Transient } from "../orchestration";
 export const profiles = { OpenCode: "opencode", Antigravity: "agy" } as const;
@@ -16,7 +17,7 @@ export class Acp implements AgentAdapter {
   constructor(
     public runtime: keyof typeof profiles,
     private cwd: string,
-    private fixture: string,
+    private fixture: string | Installation,
   ) {}
   probe() {
     return {
@@ -27,26 +28,33 @@ export class Acp implements AgentAdapter {
         : [],
     };
   }
-  async open(resume?: string) {
+  private async connect(onExit?: () => void) {
     if (this.child) throw Error("Session already open.");
     this.canLoad = false;
     this.negotiated = false;
     this.session = "";
+    const sandbox =
+      typeof this.fixture === "string"
+        ? undefined
+        : isolatedCli(this.fixture.path, "opencode");
     const processChild = (this.child = spawn(
-      process.execPath,
-      [this.fixture, profiles[this.runtime]],
+      sandbox?.command ?? process.execPath,
+      typeof this.fixture === "string"
+        ? [this.fixture, profiles[this.runtime]]
+        : sandbox!.args,
       {
         shell: false,
         detached: true,
         stdio: "pipe",
         cwd: this.cwd,
-        env: {
+        env: sandbox?.env ?? {
           ELECTRON_RUN_AS_NODE: "1",
           HOME: this.cwd,
           PATH: "/usr/bin:/bin",
         },
       },
     ));
+    if (onExit) processChild.once("close", onExit);
     processChild.stderr.resume();
     processChild.on("error", () => this.connection?.close());
     processChild.stdin.on("error", () => this.connection?.close());
@@ -81,9 +89,34 @@ export class Acp implements AgentAdapter {
       });
     if (
       init.protocolVersion !== acp.PROTOCOL_VERSION ||
-      init.agentInfo?.name !== profiles[this.runtime]
+      init.agentInfo?.name.toLowerCase() !== profiles[this.runtime] ||
+      (typeof this.fixture !== "string" &&
+        init.agentInfo?.version !== this.fixture.version)
     )
       throw Error("Incompatible ACP protocol.");
+    return { connection, init };
+  }
+  async openEmpty(onExit: () => void) {
+    if (typeof this.fixture === "string" || this.runtime !== "OpenCode")
+      throw Error("Installation required.");
+    const { connection } = await this.connect(onExit);
+    const response = await connection.agent.request("session/new", {
+      cwd: "/tmp/work",
+      mcpServers: [],
+    });
+    const session = z
+      .string()
+      .regex(/^ses_[A-Za-z0-9]{1,80}$/)
+      .parse(response.sessionId);
+    const model = modelName.safeParse(
+      response.configOptions?.find((c) => c.id === "model")?.currentValue,
+    );
+    return { session, model: model.data };
+  }
+  async open(resume?: string) {
+    if (typeof this.fixture !== "string")
+      throw Error("Installed CLI turns blocked.");
+    const { connection, init } = await this.connect();
     this.negotiated = true;
     this.canLoad = !!init.agentCapabilities?.loadSession;
     const config = { cwd: this.cwd, mcpServers: [] };
@@ -101,7 +134,8 @@ export class Acp implements AgentAdapter {
     return this.session;
   }
   async *runTurn(prompt: string): AsyncGenerator<AgentEvent> {
-    if (!this.connection || !this.session) throw Error("No ACP session.");
+    if (typeof this.fixture !== "string" || !this.connection || !this.session)
+      throw Error("No ACP session.");
     this.text = "";
     const result = await this.connection.agent
       .request("session/prompt", {

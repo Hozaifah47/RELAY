@@ -1,9 +1,10 @@
 import { z } from "zod";
+import { gateway, gatewayCommands } from "./gateway";
 import { result, toolCommands } from "./tools";
 import { team, profile, options, post, change, note } from "./team";
 import { sessionState, draft, version } from "./agent";
 import { policyCommands, permissions, lifetime } from "./permissions";
-import { connection, modelName } from "./connections";
+import { cliName, cliState, connection, modelName } from "./connections";
 import { graphCommands, graphDocument, graphResult } from "./graph";
 const id = z.uuid();
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
@@ -86,6 +87,8 @@ export const layout = z.strictObject({
 });
 export type Layout = z.infer<typeof layout>;
 export const snapshot = z.object({
+  gateway: gateway.optional(),
+  cli: z.array(cliState).optional(),
   graphs: z.array(graphDocument).optional(),
   graphApprovalNeeded: z.boolean().optional(),
   graph: graphResult.optional(),
@@ -120,6 +123,13 @@ export const snapshot = z.object({
 export type Snapshot = z.infer<typeof snapshot>;
 const project = { project: id };
 export const commands = {
+  ...gatewayCommands,
+  agentCliStart: z.strictObject({
+    project: id.nullable(),
+    name: cliName,
+    model: modelName.optional(),
+  }),
+  agentCliStop: z.strictObject({ run: id }),
   ...policyCommands,
   agentProbe: z.strictObject({ target: z.enum(["installed", "fixture"]) }),
   agentModel: z.strictObject({
@@ -227,12 +237,24 @@ export const request = z
       (data.grant !== undefined &&
         data.op !== "grantCalculator" &&
         !(
-          ["research", "grantReview", "teamChange"].includes(data.op) &&
-          data.grant === "once"
+          [
+            "research",
+            "grantReview",
+            "teamChange",
+            "modelSend",
+            "modelDiscover",
+            "agentCliStart",
+          ].includes(data.op) && data.grant === "once"
         )) ||
-      (["research", "grantReview", "grantCalculator", "teamChange"].includes(
-        data.op,
-      ) &&
+      ([
+        "research",
+        "grantReview",
+        "grantCalculator",
+        "teamChange",
+        "modelSend",
+        "modelDiscover",
+        "agentCliStart",
+      ].includes(data.op) &&
         !data.grant)
     ) {
       ctx.addIssue({

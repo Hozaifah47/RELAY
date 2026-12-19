@@ -4,6 +4,8 @@ import { edits, template, type SessionState } from "../shared/agent";
 import { containsSecret } from "../shared/privacy";
 import { lifetime, type Lifetime } from "../shared/permissions";
 import { Connections, type Controls } from "./Permissions";
+import { CliPanel } from "./CliPanel";
+import { ModelPanel } from "./ModelPanel";
 import type { Snapshot } from "../shared/protocol";
 import s from "./style.module.css";
 const sample = "Test supervised note creation.";
@@ -319,6 +321,8 @@ export function Agents({
   return (
     <div className={s.brief}>
       <h1>Agents</h1>
+      <CliPanel data={data} run={run} />
+      <ModelPanel key={data.project} data={data} run={run} />
       <Connections data={data} run={run} />
       <h2>Local protocol exercise</h2>
       <p>

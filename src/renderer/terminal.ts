@@ -61,6 +61,30 @@ export function processes(data: Snapshot) {
     ["starting", "running", "waiting", "interrupting"].includes(a.status);
   const group = !!t && ["running", "stopping"].includes(t.status);
   const rows = [
+    ...(data.cli ?? [])
+      .filter((c) => c.run)
+      .map((c) => ({
+        name: c.name === "codex" ? "Codex CLI" : "OpenCode CLI",
+        task: c.model ?? "Isolated session",
+        state: c.status,
+        tokens: undefined,
+        started: c.started,
+        end: c.end,
+        active: c.status === "starting" || c.status === "ready",
+      })),
+    ...(data.gateway?.current
+      ? [
+          {
+            name: "Model",
+            task: data.gateway.current.model.id,
+            state: data.gateway.current.status,
+            tokens: data.gateway.current.usage.output,
+            started: data.gateway.current.started,
+            end: data.gateway.current.finished,
+            active: data.gateway.current.status === "running",
+          },
+        ]
+      : []),
     ...(a
       ? [
           {
@@ -88,6 +112,22 @@ export function processes(data: Snapshot) {
 }
 export function events(data: Snapshot) {
   const list = [
+    ...(data.cli ?? [])
+      .filter((c) => c.started)
+      .map((c) => ({
+        who: c.name === "codex" ? "Codex CLI" : "OpenCode CLI",
+        time: c.end ?? c.started!,
+        text: "Isolated session · " + c.status,
+      })),
+    ...(data.gateway?.history ?? []).map((r) => ({
+      who: "Model",
+      time: r.finished ?? r.events.at(-1)?.stamp ?? 0,
+      text:
+        r.model.id +
+        " · " +
+        r.status +
+        (r.failure && r.failure !== r.status ? " · " + r.failure : ""),
+    })),
     ...(data.graph?.turns ?? [])
       .slice()
       .reverse()

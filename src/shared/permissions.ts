@@ -10,6 +10,8 @@ export const tools = z.enum([
   "context",
   "team",
   "codex",
+  "opencode",
+  "model",
 ]);
 export const permissions = z.strictObject({
   mode,

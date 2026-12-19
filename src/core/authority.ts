@@ -31,7 +31,9 @@ const actions: Record<Tool, readonly string[]> = {
   launch: ["execute"],
   research: ["read"],
   compare: ["read"],
-  codex: ["exercise", "probe"],
+  codex: ["exercise", "probe", "session"],
+  opencode: ["session"],
+  model: ["probe", "send"],
 };
 function fingerprint(i: Intent) {
   return hash(
@@ -188,7 +190,11 @@ export class Authority {
     )
       throw Error("Action blocked by policy.");
     if (
-      (i.action === "send" || i.tool === "digest" || i.tool === "team") &&
+      (i.action === "send" ||
+        i.tool === "digest" ||
+        i.tool === "team" ||
+        i.tool === "model" ||
+        i.action === "session") &&
       kind !== "once"
     )
       throw Error("Fresh review required.");

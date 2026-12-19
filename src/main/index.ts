@@ -16,6 +16,7 @@ import {
   startURL,
 } from "./renderer-policy";
 import { commands, validate } from "../shared/protocol";
+import { spaces } from "../shared/gateway";
 import { CoreSupervisor } from "./supervisor";
 import { discover } from "./discovery";
 import { homedir } from "node:os";
@@ -47,6 +48,7 @@ function launch() {
         "migrations",
       ),
       JSON.stringify(discover() ?? null),
+      JSON.stringify(discover(undefined, undefined, "opencode") ?? null),
     ],
     {
       serviceName: "Relay Core",
@@ -121,6 +123,76 @@ async function openWindow() {
       checkCaller();
       const cmd = validate(op, args);
       let grant: "once" | "day" | undefined;
+      if (cmd.op === "agentCliStart") {
+        const state = await supervisor.invoke({ op: "agentStatus", args: {} });
+        const runtime = state.cli?.find((s) => s.name === cmd.args.name);
+        if (!runtime?.version || state.project !== cmd.args.project)
+          throw Error("CLI unavailable. Refresh the workspace.");
+        checkCaller();
+        const { response } = await dialog.showMessageBox(window, {
+          type: "question",
+          message: "Launch " + runtime.name + " " + runtime.version + "?",
+          detail:
+            "Open a disposable session with a private home and network namespace. No access to your project, accounts or external network. Closing discards the session." +
+            (cmd.args.model ? " Model preference " + cmd.args.model : ""),
+          buttons: ["Cancel", "Launch once"],
+          defaultId: 0,
+          cancelId: 0,
+        });
+        if (response !== 1) throw Error("Permission denied.");
+        grant = "once";
+      }
+      if (cmd.op === "modelSend" || cmd.op === "modelDiscover") {
+        const state = await supervisor.invoke({ op: "agentStatus", args: {} });
+        if (!state.gateway || state.project !== cmd.args.project)
+          throw Error("Workspace changed.");
+        let detail: string;
+        if (cmd.op === "modelDiscover") {
+          if (state.gateway.localOnly) throw Error("Local only is enabled.");
+          const cfg = spaces[cmd.args.provider];
+          detail =
+            "Read public deployment metadata from huggingface.co and " +
+            cfg.host +
+            ". No prompt, credentials or files. One retry on temporary failure.";
+        } else {
+          const r = state.gateway.current;
+          if (
+            !r ||
+            r.status !== "preview" ||
+            !state.gateway.wire ||
+            r.turn !== cmd.args.turn ||
+            r.digest !== cmd.args.digest ||
+            Date.now() >= r.expires
+          )
+            throw Error("Review the model request again.");
+          detail =
+            r.model.id +
+            " · " +
+            r.model.destination +
+            "\n" +
+            (r.model.provider === "fixture"
+              ? "Local echo only. No network."
+              : "Recheck huggingface.co and this Space. Send anonymously once. The host may retain your text. Stop cannot recall it.") +
+            "\nReview expires " +
+            new Date(r.expires).toLocaleTimeString() +
+            "\n\n" +
+            state.gateway.wire;
+        }
+        checkCaller();
+        const { response } = await dialog.showMessageBox(window, {
+          type: "question",
+          message:
+            cmd.op === "modelDiscover"
+              ? "Check this public model?"
+              : "Send this exact model request?",
+          detail,
+          buttons: ["Cancel", "Allow once"],
+          defaultId: 0,
+          cancelId: 0,
+        });
+        if (response !== 1) throw Error("Permission denied.");
+        grant = "once";
+      }
       if (cmd.op === "teamChange") {
         const { id, file, review, action } = cmd.args;
         const { team } = await supervisor.invoke({

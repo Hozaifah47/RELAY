@@ -299,6 +299,7 @@ export class Store {
         this.graphs.purge(project);
         this.run("DELETE FROM permissions WHERE project=?", project);
         this.run("DELETE FROM brief_versions WHERE project=?", project);
+        this.run("DELETE FROM model_receipts WHERE project=?", project);
         this.run(
           "DELETE FROM checkpoints WHERE team IN (SELECT id FROM teams WHERE json_extract(payload,'$.project')=?)",
           project,

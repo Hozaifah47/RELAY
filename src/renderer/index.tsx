@@ -680,7 +680,15 @@ export function App() {
   }, [project, prefs]);
   const proc = data ? processes(data) : undefined;
   const activity = useMemo(() => (data ? events(data) : []), [data]);
-  const live = !!(proc?.solo || proc?.group);
+  const cliActive = data?.cli?.some(
+    (c) => c.status === "ready" || c.status === "starting",
+  );
+  const live = !!(
+    cliActive ||
+    proc?.solo ||
+    proc?.group ||
+    data?.gateway?.current?.status === "running"
+  );
   useEffect(() => {
     if (!live) return;
     let ended = false,
@@ -695,6 +703,8 @@ export function App() {
                   ...old,
                   agent: next.agent,
                   team: next.team,
+                  gateway: next.gateway,
+                  cli: next.cli,
                   permissions: next.permissions,
                 }
               : old,
@@ -727,7 +737,10 @@ export function App() {
       "Thread",
     );
   function stop() {
-    if (proc?.group && data?.team)
+    if (cliActive) void run(api.stop({}));
+    else if (data?.gateway?.current?.status === "running")
+      void run(api.modelClear({ project: data.project }));
+    else if (proc?.group && data?.team)
       void run(api.teamCancel({ id: data.team.id }));
     else if (proc?.solo && data?.agent)
       void run(api.agentInterrupt({ id: data.agent.id }));
@@ -999,7 +1012,7 @@ export function App() {
           aria-label="Stop"
           title={
             live
-              ? "Stop active fixture"
+              ? "Stop active work"
               : busy
                 ? "Cancel work"
                 : "Stop current mission"

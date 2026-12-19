@@ -26,6 +26,9 @@
     "test:codex-local": ". ./scripts/node-path.sh && vitest run tests/contract/codex-local --reporter=verbose",
     "test:og": ". ./scripts/node-path.sh && vitest run tests/unit/objectgraph",
     "test:team": ". ./scripts/node-path.sh && vitest run tests/unit/team --reporter=verbose",
+    "test:cli-local": ". ./scripts/node-path.sh && vitest run tests/contract/cli-local --reporter=verbose --silent=false",
+    "test:gateway": ". ./scripts/node-path.sh && vitest run tests/unit/gateway --reporter=verbose",
+    "test:catalog": ". ./scripts/node-path.sh && vitest run tests/contract/catalog --reporter=verbose --silent=false",
     "bench:team": ". ./scripts/node-path.sh && vitest run tests/bench/team --reporter=verbose --silent=false",
     "bench:og": ". ./scripts/node-path.sh && vitest run tests/bench/objectgraph --reporter=verbose --silent=false"
   },

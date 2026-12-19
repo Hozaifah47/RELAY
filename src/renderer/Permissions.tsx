@@ -16,6 +16,8 @@ const names: Record<Tool, string> = {
   context: "Context delivery",
   team: "Team fixture",
   codex: "Codex and its fixture",
+  opencode: "OpenCode CLI",
+  model: "Model gateway",
 };
 const descriptions = {
   Observe:

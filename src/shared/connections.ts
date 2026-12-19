@@ -24,3 +24,28 @@ export const connection = z.strictObject({
 });
 export type Connection = z.infer<typeof connection>;
 export type Installation = z.infer<typeof installation>;
+
+export const cliName = z.enum(["codex", "opencode"]);
+export type CliName = z.infer<typeof cliName>;
+export const cliState = z.strictObject({
+  name: cliName,
+  version: installation.shape.version.optional(),
+  status: z.enum([
+    "absent",
+    "idle",
+    "starting",
+    "ready",
+    "blocked",
+    "exited",
+    "stopped",
+  ]),
+  run: z.uuid().optional(),
+  session: z
+    .string()
+    .regex(/^[a-zA-Z0-9_-]{1,100}$/)
+    .optional(),
+  model: modelName.optional(),
+  started: z.number().optional(),
+  end: z.number().optional(),
+});
+export type CliState = z.infer<typeof cliState>;

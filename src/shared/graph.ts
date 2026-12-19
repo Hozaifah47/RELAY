@@ -89,6 +89,7 @@ const stage = z.enum([
   "sent, unconfirmed",
   "confirmed",
 ]);
+export const deliveryEvent = z.strictObject({ stage, stamp: count });
 export const receipt = z.strictObject({
   ...location,
   mission: key,
@@ -103,7 +104,7 @@ export const receipt = z.strictObject({
   cycle: z.boolean(),
   missing: count,
   cacheHit: z.boolean(),
-  events: z.array(z.strictObject({ stage, stamp: count })),
+  events: z.array(deliveryEvent),
   digest: hash,
   acknowledgment: hash.optional(),
 });

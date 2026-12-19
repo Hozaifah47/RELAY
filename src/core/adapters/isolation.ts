@@ -67,3 +67,73 @@ export function stopGroup(child?: ChildProcess) {
     if (child.exitCode === null) child.kill("SIGKILL");
   }
 }
+
+// A private loopback lets the OpenCode ACP process talk to its own server.
+// No project, home, host sockets, network interfaces or CLI configuration mounted.
+export function isolatedCli(binary: string, name: "codex" | "opencode") {
+  if (
+    process.platform !== "linux" ||
+    process.arch !== "x64" ||
+    realpathSync(binary) !== binary ||
+    !statSync(binary).isFile()
+  )
+    throw Error("CLI isolation unavailable.");
+  const libraries = [
+    "libc.so.6",
+    "ld-linux-x86-64.so.2",
+    "libpthread.so.0",
+    "libdl.so.2",
+    "libm.so.6",
+  ];
+  const program = "/bin/" + name;
+  return {
+    command: "/usr/bin/bwrap",
+    args: [
+      "--unshare-all",
+      "--unshare-user",
+      "--disable-userns",
+      "--die-with-parent",
+      "--new-session",
+      "--proc",
+      "/proc",
+      "--dev",
+      "/dev",
+      "--tmpfs",
+      "/tmp",
+      "--dir",
+      "/tmp/work",
+      "--chdir",
+      "/tmp/work",
+      ...(name === "opencode"
+        ? [
+            ...libraries.flatMap((lib) => [
+              "--ro-bind",
+              "/usr/lib/x86_64-linux-gnu/" + lib,
+              "/lib/x86_64-linux-gnu/" + lib,
+            ]),
+            "--symlink",
+            "lib/x86_64-linux-gnu",
+            "/lib64",
+          ]
+        : []),
+      "--ro-bind",
+      binary,
+      program,
+      program,
+      ...(name === "codex"
+        ? ["app-server", "-c", "analytics.enabled=false"]
+        : ["acp"]),
+    ],
+    env: {
+      HOME: "/tmp",
+      PATH: "/bin",
+      TMPDIR: "/tmp",
+      ...(name === "codex"
+        ? { CODEX_HOME: "/tmp" }
+        : {
+            OPENCODE_DISABLE_AUTOUPDATE: "true",
+            OPENCODE_DISABLE_MODELS_FETCH: "true",
+          }),
+    },
+  };
+}

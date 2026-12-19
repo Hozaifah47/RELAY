@@ -4,10 +4,12 @@ import { request, reply, validate } from "../shared/protocol";
 import { Relay } from "./relay";
 import { skip } from "./files";
 import { Session } from "./session";
+import { CliSessions } from "./cli";
 import { Connections } from "./connections";
 import { installation } from "../shared/connections";
 import { join } from "node:path";
 import { TeamRunner } from "./team";
+import { Gateway } from "./gateway";
 import { toolCommands } from "../shared/tools";
 import { Research } from "./research";
 import { Broker } from "./policy";
@@ -17,6 +19,7 @@ import type { Snapshot } from "../shared/protocol";
 const port = process.parentPort;
 function start() {
   const core = new Relay(process.argv[2], process.argv[3]);
+  const gateway = new Gateway(core);
   const browser = new Research(),
     broker = new Broker(core);
   const team = new TeamRunner(
@@ -29,6 +32,12 @@ function start() {
   const runtime =
     installation.nullish().parse(JSON.parse(process.argv[4] || "null")) ??
     undefined;
+  const cli = new CliSessions(core.authority, {
+    codex: runtime,
+    opencode:
+      installation.nullish().parse(JSON.parse(process.argv[5] ?? "null")) ??
+      undefined,
+  });
   const connections = {
     installed: new Connections(core, runtime),
     fixture: new Connections(core, undefined, fixture),
@@ -97,8 +106,15 @@ function start() {
     const halt =
       r.op.startsWith("policy") ||
       ["stop", "revoke", "pick", "select"].includes(r.op);
+    const resetModel =
+      (cmd.op === "modelClear" || cmd.op === "modelPrivacy") &&
+      cmd.args.project === (core.active?.id ?? null);
+    if (halt || resetModel) gateway.clear();
+    if (halt) cli.stop();
+    if (cmd.op === "agentCliStop") cli.stop(cmd.args.run);
     if (
       halt ||
+      resetModel ||
       [
         "revokeCalculator",
         "agentInterrupt",
@@ -119,6 +135,7 @@ function start() {
     // Cancellation and revocations must survive a second Stop in the queue.
     const urgent =
       halt ||
+      resetModel ||
       [
         "revokeCalculator",
         "revokeReview",
@@ -161,6 +178,40 @@ function start() {
               session.state.status,
             );
           if (
+            cmd.op === "modelPreview" ||
+            cmd.op === "modelPrivacy" ||
+            cmd.op === "modelDiscover" ||
+            cmd.op === "modelSend" ||
+            cmd.op === "modelClear"
+          ) {
+            if (cmd.args.project !== (core.active?.id ?? null))
+              throw Error("Workspace changed. Review the request again.");
+            if (cmd.op === "modelPrivacy") gateway.privacy(cmd.args.localOnly);
+            if (cmd.op === "modelClear") gateway.clear();
+            if (cmd.op === "modelDiscover" && r.grant === "once")
+              await gateway.discover(cmd.args.provider, controller.signal);
+            if (cmd.op === "modelPreview")
+              await gateway.preview(
+                cmd.args.provider,
+                cmd.args.prompt,
+                controller.signal,
+              );
+            if (cmd.op === "modelSend" && r.grant === "once") {
+              if (agentBusy || teamBusy)
+                throw Error("Pause active workers first.");
+              void gateway
+                .send(cmd.args)
+                .catch(() => port.postMessage({ fatal: "storage" }));
+            }
+          }
+          if (
+            gateway.running &&
+            ["teamStart", "teamResume", "agentStart", "agentResume"].includes(
+              cmd.op,
+            )
+          )
+            throw Error("Stop the active model request first.");
+          if (
             (teamBusy && cmd.op === "agentStart") ||
             (teamBusy && cmd.op === "agentResume") ||
             (agentBusy && ["teamStart", "teamResume"].includes(cmd.op))
@@ -189,6 +240,19 @@ function start() {
             void team
               .resume(cmd.args.id, cmd.args.owner)
               .catch(() => port.postMessage({ fatal: "storage" }));
+          if (cmd.op === "agentCliStart" && r.grant === "once") {
+            if (
+              cmd.args.project !== (core.active?.id ?? null) ||
+              cmd.args.model !==
+                (cmd.args.name === "codex"
+                  ? connections.installed.state.selected
+                  : undefined)
+            )
+              throw Error(
+                "Workspace or model changed. Review the launch again.",
+              );
+            void cli.start(cmd.args.name, policy.project, cmd.args.model);
+          }
           if (cmd.op === "agentProbe") {
             policy.guard("codex", "probe");
             if (cmd.args.target === "installed" && !runtime)
@@ -272,12 +336,15 @@ function start() {
           }
           const result =
             cmd.op.startsWith("agent") ||
+            cmd.op.startsWith("model") ||
             cmd.op.startsWith("policy") ||
             cmd.op.startsWith("team") ||
             Object.hasOwn(toolCommands, cmd.op)
               ? core.view()
               : await core.handle(cmd, r.folder, controller.signal, r.grant);
           if (previous !== policy.project) {
+            cli.reset();
+            gateway.privacy(true);
             session.select();
             team.select();
           }
@@ -300,6 +367,8 @@ function start() {
             }
           }
           result.team = team.state;
+          result.gateway = gateway.state;
+          result.cli = cli.state;
           if (team.state) result.teamHistory = team.history();
           result.connections = {
             installed: connections.installed.state,

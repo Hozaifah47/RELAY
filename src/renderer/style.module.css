@@ -719,3 +719,9 @@ footer button {
     transition: none !important;
   }
 }
+.brief details:not([open]) > :not(summary) {
+  display: none;
+}
+.brief small {
+  display: block;
+}

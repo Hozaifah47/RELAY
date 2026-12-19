@@ -1,8 +1,12 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { z } from "zod";
 import { sensitive } from "../files";
-import { restrictedArgs, stopGroup } from "./isolation";
-import { catalogModel, type Connection } from "../../shared/connections";
+import { isolatedCli, restrictedArgs, stopGroup } from "./isolation";
+import {
+  modelName,
+  catalogModel,
+  type Connection,
+} from "../../shared/connections";
 const rpcId = z.union([z.string(), z.number().int()]);
 const frame = z
   .object({
@@ -64,7 +68,9 @@ export class Codex implements AgentAdapter {
     return {
       runtime: this.launch.fixture ? "Codex protocol fixture" : "Codex",
       authentication: "unknown",
-      capabilities: ["stream", "interrupt", "resume", "usage"],
+      capabilities: this.launch.fixture
+        ? ["stream", "interrupt", "resume", "usage"]
+        : ["probe", "session"],
     };
   }
   private fail(reason: string) {
@@ -106,19 +112,25 @@ export class Codex implements AgentAdapter {
       }
     });
   }
-  private async initialize() {
+  private async initialize(onExit?: () => void) {
     if (this.child || this.closed) throw Error("Connection closed.");
     const { fixture } = this.launch;
+    const sandbox =
+      onExit && "binary" in this.launch
+        ? isolatedCli(this.launch.binary, "codex")
+        : undefined;
     const child = (this.child = spawn(
-      "binary" in this.launch ? "/usr/bin/setpriv" : this.launch.executable,
-      "binary" in this.launch
-        ? restrictedArgs(this.launch.binary, this.cwd)
-        : [this.launch.fixture],
+      sandbox?.command ??
+        ("binary" in this.launch ? "/usr/bin/setpriv" : this.launch.executable),
+      sandbox?.args ??
+        ("binary" in this.launch
+          ? restrictedArgs(this.launch.binary, this.cwd)
+          : [this.launch.fixture]),
       {
         shell: false,
         detached: true,
         cwd: this.cwd,
-        env: {
+        env: sandbox?.env ?? {
           PATH: "/usr/bin:/bin",
           HOME: this.cwd,
           CODEX_HOME: this.cwd,
@@ -129,6 +141,7 @@ export class Codex implements AgentAdapter {
         stdio: "pipe",
       },
     ));
+    if (onExit) child.once("close", onExit);
     let input = "";
     child.stderr.resume();
     child.stdin.on("error", () => this.fail("Agent input closed."));
@@ -167,6 +180,27 @@ export class Codex implements AgentAdapter {
     });
     this.send({ method: "initialized" });
     return z.object({ userAgent: z.string() }).parse(hello).userAgent;
+  }
+  async openEmpty(version: string, onExit: () => void, model?: string) {
+    if (!("binary" in this.launch)) throw Error("Installation required.");
+    const hello = await this.initialize(onExit);
+    if (!hello.includes("/" + version + " "))
+      throw Error("Unexpected runtime version.");
+    const result = await this.call("thread/start", {
+      cwd: "/tmp/work",
+      model,
+      ephemeral: true,
+      sandbox: "read-only",
+      approvalPolicy: "never",
+    });
+    // Deliberately keep the turn-capable fixture thread unset.
+    const info = z
+      .object({
+        thread: z.object({ id: z.uuid(), ephemeral: z.literal(true) }),
+        model: modelName,
+      })
+      .parse(result);
+    return { session: info.thread.id, model: info.model };
   }
   async inspect(version?: string) {
     const agent = await this.initialize();
@@ -231,7 +265,12 @@ export class Codex implements AgentAdapter {
     return this.thread;
   }
   async *runTurn(prompt: string): AsyncGenerator<AgentEvent> {
-    if (!this.thread || this.turn || sensitive.test(prompt))
+    if (
+      !this.launch.fixture ||
+      !this.thread ||
+      this.turn ||
+      sensitive.test(prompt)
+    )
       throw Error("Turn unavailable.");
     const result = await this.call("turn/start", {
       threadId: this.thread,

@@ -3,7 +3,11 @@ import { homedir } from "node:os";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { installation } from "../shared/connections";
 
-export function discover(path = process.env.PATH ?? "", home = homedir()) {
+export function discover(
+  path = process.env.PATH ?? "",
+  home = homedir(),
+  cli: "codex" | "opencode" = "codex",
+) {
   const nvm = join(home, ".nvm/versions/node") + "/";
   for (const folder of path.split(":")) {
     if (
@@ -17,19 +21,25 @@ export function discover(path = process.env.PATH ?? "", home = homedir()) {
     )
       continue;
     try {
-      const file = realpathSync(join(folder, "codex"));
+      const file = realpathSync(join(folder, cli));
+      const codex = cli === "codex";
+      const name = codex ? "@openai/codex" : "@opencode/cli";
       if (
-        !file.endsWith("/@openai/codex/bin/codex.js") ||
+        !file.endsWith(
+          "/" + name + "/bin/" + (codex ? "codex.js" : "opencode.exe"),
+        ) ||
         !file.startsWith(join(folder, "..") + "/")
       )
         continue;
       const root = join(file, "../..");
       const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-      if (pkg.name !== "@openai/codex") continue;
-      const binary = join(
-        root,
-        "node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex",
-      );
+      if (pkg.name !== name) continue;
+      const binary = codex
+        ? join(
+            root,
+            "node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex",
+          )
+        : file;
       const stat = statSync(binary);
       if (
         realpathSync(binary) !== binary ||

@@ -2,7 +2,11 @@ import { _electron as electron, expect } from "@playwright/test";
 import { join, resolve } from "node:path";
 
 // Never pass provider credentials or a real app profile to desktop tests.
-export async function launchDesktop(home: string, notes: string) {
+export async function launchDesktop(
+  home: string,
+  notes: string,
+  localCli = false,
+) {
   const begin = Date.now();
   const app = await electron.launch({
     executablePath: process.env.RELAY_BINARY,
@@ -16,7 +20,7 @@ export async function launchDesktop(home: string, notes: string) {
       DISPLAY: process.env.DISPLAY!,
       XAUTHORITY:
         process.env.XAUTHORITY || join(process.env.HOME!, ".Xauthority"),
-      PATH: "/usr/bin:/bin",
+      PATH: (localCli ? join(home, ".local/bin") + ":" : "") + "/usr/bin:/bin",
       XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR!,
     },
     chromiumSandbox: process.env.RELAY_TEST_UNSANDBOXED !== "1",
