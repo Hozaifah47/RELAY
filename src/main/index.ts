@@ -121,6 +121,42 @@ async function openWindow() {
       checkCaller();
       const cmd = validate(op, args);
       let grant: "once" | "day" | undefined;
+      if (cmd.op === "teamChange") {
+        const { id, file, review, action } = cmd.args;
+        const { team } = await supervisor.invoke({
+          op: "teamStatus",
+          args: {},
+        });
+        if (
+          !team?.target ||
+          team.id !== id ||
+          team.review !== review ||
+          !team.expires ||
+          Date.now() >= team.expires ||
+          !Object.hasOwn(team.patches, file)
+        )
+          throw Error("Refresh the file review.");
+        checkCaller();
+        const apply = action === "apply";
+        const { response } = await dialog.showMessageBox(window, {
+          type: "question",
+          message: apply
+            ? "Create " + file + "?"
+            : "Remove the unchanged Relay file " + file + "?",
+          detail:
+            "Local team · " +
+            JSON.stringify(join(team.target, file)) +
+            "\nOnce, until " +
+            new Date(team.expires).toLocaleTimeString() +
+            " · No network\n\n" +
+            team.patches[file],
+          buttons: ["Cancel", apply ? "Create file" : "Roll back"],
+          cancelId: 0,
+          defaultId: 0,
+        });
+        if (response !== 1) throw Error("Permission denied.");
+        grant = "once";
+      }
       if (cmd.op === "grantReview") {
         const current = await supervisor.invoke({ op: "snapshot", args: {} });
         const doc = current.graphs?.find(

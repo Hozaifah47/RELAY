@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { result, toolCommands } from "./tools";
-import { team, profile } from "./team";
+import { team, profile, options, post, change, note } from "./team";
 import { sessionState, draft, version } from "./agent";
 import { policyCommands, permissions, lifetime } from "./permissions";
 import { connection, modelName } from "./connections";
@@ -93,6 +93,9 @@ export const snapshot = z.object({
   tool: result.optional(),
   calculatorAllowed: z.boolean().optional(),
   team: team.optional(),
+  teamHistory: z
+    .array(z.object({ id, goal: z.string(), stamp: z.number() }))
+    .optional(),
   agent: sessionState.optional(),
   versions: z.array(version).optional(),
   permissions: permissions.optional(),
@@ -125,10 +128,22 @@ export const commands = {
   }),
   ...graphCommands,
   ...toolCommands,
-  teamStart: z.object({ mode: team.shape.mode, limit: team.shape.limit }),
+  teamStart: z.strictObject({
+    project: id.nullable(),
+    mode: team.shape.mode,
+    limit: team.shape.limit,
+    options: options.optional(),
+  }),
+  teamCancel: z.strictObject({ id }),
+  teamPost: z.strictObject({ id, message: post }),
+  teamCorrect: z.strictObject({ id, task: z.string().max(24), text: note }),
+  teamTestOnly: z.strictObject({ id }),
+  teamReview: z.strictObject({ id }),
+  teamChange: change,
   teamStop: z.object({ id }),
   teamResume: z.object({ id, owner: profile.optional() }),
   teamStatus: z.object({}),
+  teamOpen: z.strictObject({ id }),
   agentStart: draft.extend({ project: id.nullable() }),
   agentSave: draft.extend({ project: id.nullable() }),
   agentCorrect: draft.omit({ original: true, model: true }).extend({ id }),
@@ -212,9 +227,12 @@ export const request = z
       (data.grant !== undefined &&
         data.op !== "grantCalculator" &&
         !(
-          ["research", "grantReview"].includes(data.op) && data.grant === "once"
+          ["research", "grantReview", "teamChange"].includes(data.op) &&
+          data.grant === "once"
         )) ||
-      (["research", "grantReview", "grantCalculator"].includes(data.op) &&
+      (["research", "grantReview", "grantCalculator", "teamChange"].includes(
+        data.op,
+      ) &&
         !data.grant)
     ) {
       ctx.addIssue({

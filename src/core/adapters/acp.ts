@@ -4,6 +4,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { stopGroup } from "./isolation";
 import type { AgentAdapter, AgentEvent } from "./codex";
 import { z } from "zod";
+import { Transient } from "../orchestration";
 export const profiles = { OpenCode: "opencode", Antigravity: "agy" } as const;
 export class Acp implements AgentAdapter {
   private connection?: acp.ClientConnection;
@@ -11,6 +12,7 @@ export class Acp implements AgentAdapter {
   private session = "";
   private canLoad = false;
   private text = "";
+  private negotiated = false;
   constructor(
     public runtime: keyof typeof profiles,
     private cwd: string,
@@ -20,10 +22,16 @@ export class Acp implements AgentAdapter {
     return {
       runtime: this.runtime,
       authentication: "unknown",
-      capabilities: ["text", "cancel", ...(this.canLoad ? ["resume"] : [])],
+      capabilities: this.negotiated
+        ? ["text", "cancel", ...(this.canLoad ? ["resume"] : [])]
+        : [],
     };
   }
   async open(resume?: string) {
+    if (this.child) throw Error("Session already open.");
+    this.canLoad = false;
+    this.negotiated = false;
+    this.session = "";
     const processChild = (this.child = spawn(
       process.execPath,
       [this.fixture, profiles[this.runtime]],
@@ -63,12 +71,20 @@ export class Acp implements AgentAdapter {
         }
       })
       .connect(stream));
-    const init = await connection.agent.request("initialize", {
-      protocolVersion: acp.PROTOCOL_VERSION,
-      clientCapabilities: {},
-    });
-    if (init.protocolVersion !== acp.PROTOCOL_VERSION)
+    const init = await connection.agent
+      .request("initialize", {
+        protocolVersion: acp.PROTOCOL_VERSION,
+        clientCapabilities: {},
+      })
+      .catch(() => {
+        throw new Transient("Handshake interrupted.");
+      });
+    if (
+      init.protocolVersion !== acp.PROTOCOL_VERSION ||
+      init.agentInfo?.name !== profiles[this.runtime]
+    )
       throw Error("Incompatible ACP protocol.");
+    this.negotiated = true;
     this.canLoad = !!init.agentCapabilities?.loadSession;
     const config = { cwd: this.cwd, mcpServers: [] };
     if (resume) {
@@ -80,17 +96,21 @@ export class Acp implements AgentAdapter {
       this.session = resume;
     } else
       this.session = z
-        .object({ sessionId: z.string().min(1) })
+        .object({ sessionId: z.uuid() })
         .parse(await connection.agent.request("session/new", config)).sessionId;
     return this.session;
   }
   async *runTurn(prompt: string): AsyncGenerator<AgentEvent> {
     if (!this.connection || !this.session) throw Error("No ACP session.");
     this.text = "";
-    const result = await this.connection.agent.request("session/prompt", {
-      sessionId: this.session,
-      prompt: [{ type: "text", text: prompt }],
-    });
+    const result = await this.connection.agent
+      .request("session/prompt", {
+        sessionId: this.session,
+        prompt: [{ type: "text", text: prompt }],
+      })
+      .catch(() => {
+        throw new Transient("Turn interrupted.");
+      });
     if (result.stopReason !== "end_turn") throw Error("Incomplete response.");
     yield { kind: "message", text: this.text };
     yield { kind: "end", status: "completed" };

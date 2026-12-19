@@ -104,12 +104,18 @@ function start() {
         "agentInterrupt",
         "agentCorrect",
         "teamStop",
+        "teamCancel",
         "revokeReview",
         "forgetNode",
       ].includes(r.op)
     )
       for (const job of jobs) job.abort();
-    if (halt) team.stop();
+    const stopping =
+      halt ||
+      ((cmd.op === "teamStop" || cmd.op === "teamCancel") &&
+        team.state?.id === cmd.args.id)
+        ? team.stop(cmd.op === "teamCancel")
+        : undefined;
     // Cancellation and revocations must survive a second Stop in the queue.
     const urgent =
       halt ||
@@ -117,6 +123,7 @@ function start() {
         "revokeCalculator",
         "revokeReview",
         "teamStop",
+        "teamCancel",
         "agentInterrupt",
         "agentCorrect",
       ].includes(r.op);
@@ -134,6 +141,7 @@ function start() {
     chain = chain
       .then(async () => {
         try {
+          await stopping;
           controller.signal.throwIfAborted();
           if ((await cancelled) === false)
             throw Error("No active turn. Refresh the workspace.");
@@ -160,12 +168,27 @@ function start() {
             throw Error("Stop active sessions before switching exercises.");
           if (cmd.op === "teamStart" || cmd.op === "teamResume")
             policy.guard("team", "exercise");
-          if (cmd.op === "teamStart")
-            void team.start(cmd.args.mode, cmd.args.limit);
-          if (cmd.op === "teamStop" && team.state?.id === cmd.args.id)
-            team.stop();
+          if (cmd.op === "teamStart") {
+            if (cmd.args.project !== (core.active?.id ?? null))
+              throw Error("Workspace changed. Review the team plan again.");
+            void team
+              .start(cmd.args.mode, cmd.args.limit, cmd.args.options)
+              .catch(() => port.postMessage({ fatal: "storage" }));
+          }
+          if (cmd.op === "teamCancel" && !stopping)
+            await team.cancel(cmd.args.id);
+          if (cmd.op === "teamPost") team.post(cmd.args.id, cmd.args.message);
+          if (cmd.op === "teamCorrect")
+            team.correct(cmd.args.id, cmd.args.task, cmd.args.text);
+          if (cmd.op === "teamTestOnly") team.testOnly(cmd.args.id);
+          if (cmd.op === "teamReview") team.review(cmd.args.id);
+          if (cmd.op === "teamOpen") team.select(cmd.args.id);
+          if (cmd.op === "teamChange" && r.grant === "once")
+            team.change(cmd.args);
           if (cmd.op === "teamResume")
-            void team.resume(cmd.args.id, cmd.args.owner);
+            void team
+              .resume(cmd.args.id, cmd.args.owner)
+              .catch(() => port.postMessage({ fatal: "storage" }));
           if (cmd.op === "agentProbe") {
             policy.guard("codex", "probe");
             if (cmd.args.target === "installed" && !runtime)
@@ -254,7 +277,10 @@ function start() {
             Object.hasOwn(toolCommands, cmd.op)
               ? core.view()
               : await core.handle(cmd, r.folder, controller.signal, r.grant);
-          if (previous !== policy.project) session.select();
+          if (previous !== policy.project) {
+            session.select();
+            team.select();
+          }
           result.agent = session.state;
           result.versions = session.versions();
           result.permissions = policy.summary();
@@ -274,6 +300,7 @@ function start() {
             }
           }
           result.team = team.state;
+          if (team.state) result.teamHistory = team.history();
           result.connections = {
             installed: connections.installed.state,
             fixture: connections.fixture.state,

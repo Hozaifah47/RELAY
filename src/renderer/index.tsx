@@ -727,7 +727,8 @@ export function App() {
       "Thread",
     );
   function stop() {
-    if (proc?.group && data?.team) void run(api.teamStop({ id: data.team.id }));
+    if (proc?.group && data?.team)
+      void run(api.teamCancel({ id: data.team.id }));
     else if (proc?.solo && data?.agent)
       void run(api.agentInterrupt({ id: data.agent.id }));
     else if (busy) void run(api.stop({}));
@@ -749,6 +750,26 @@ export function App() {
     (c) => !goal.startsWith("/") || c.startsWith(goal.trim().toLowerCase()),
   );
   async function submit(raw = goal) {
+    const mention = /^@([A-Z][a-zA-Z0-9-]{0,23})\s+([\s\S]+)/.exec(raw.trim());
+    if (
+      mention &&
+      data?.team &&
+      mention[1].toLowerCase() !== "codex" &&
+      data.team.steps.some((s) => s.id === mention[1])
+    ) {
+      open(false);
+      if (
+        await run(
+          api.teamPost({
+            id: data.team.id,
+            message: { to: mention[1], text: mention[2], kind: "mention" },
+          }),
+          "Team",
+        )
+      )
+        type("");
+      return;
+    }
     const intent = parse(raw);
     open(false);
     fail("");
@@ -951,12 +972,28 @@ export function App() {
           <span> active</span>
         </span>
         <button
-          title={m?.state === "paused" ? "Resume" : "Pause"}
-          aria-label={m?.state === "paused" ? "Resume" : "Pause"}
-          disabled={!waiting || busy || live}
-          onClick={() => decide(m?.state === "paused" ? "resume" : "pause")}
+          title={
+            proc.group
+              ? "Pause team"
+              : m?.state === "paused"
+                ? "Resume"
+                : "Pause"
+          }
+          aria-label={
+            proc.group
+              ? "Pause team"
+              : m?.state === "paused"
+                ? "Resume"
+                : "Pause"
+          }
+          disabled={busy || (!proc.group && (!waiting || live))}
+          onClick={() =>
+            proc.group && data.team
+              ? run(api.teamStop({ id: data.team.id }))
+              : decide(m?.state === "paused" ? "resume" : "pause")
+          }
         >
-          {m?.state === "paused" ? <Play /> : <Pause />}
+          {!proc.group && m?.state === "paused" ? <Play /> : <Pause />}
         </button>
         <button
           aria-label="Stop"
@@ -1216,7 +1253,7 @@ export function App() {
               </>
             ))}
           {page === "Agents" && <Agents data={data} run={run} />}
-          {page === "Team" && <TeamPanel data={data} run={run} />}
+          {page === "Team" && <TeamPanel key={project} data={data} run={run} />}
           {page === "Settings" && (
             <>
               <h1>Settings</h1>

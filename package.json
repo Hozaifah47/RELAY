@@ -25,6 +25,8 @@
     "format:check": ". ./scripts/node-path.sh && prettier --check src tests scripts *.ts *.mjs package.json tsconfig.json",
     "test:codex-local": ". ./scripts/node-path.sh && vitest run tests/contract/codex-local --reporter=verbose",
     "test:og": ". ./scripts/node-path.sh && vitest run tests/unit/objectgraph",
+    "test:team": ". ./scripts/node-path.sh && vitest run tests/unit/team --reporter=verbose",
+    "bench:team": ". ./scripts/node-path.sh && vitest run tests/bench/team --reporter=verbose --silent=false",
     "bench:og": ". ./scripts/node-path.sh && vitest run tests/bench/objectgraph --reporter=verbose --silent=false"
   },
   "build": {

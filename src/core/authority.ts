@@ -27,7 +27,7 @@ const actions: Record<Tool, readonly string[]> = {
   relay_note: ["create"],
   digest: ["create"],
   context: ["send"],
-  team: ["exercise"],
+  team: ["exercise", "apply", "rollback"],
   launch: ["execute"],
   research: ["read"],
   compare: ["read"],
@@ -187,7 +187,10 @@ export class Authority {
       !this.principals(i).includes(principal)
     )
       throw Error("Action blocked by policy.");
-    if ((i.action === "send" || i.tool === "digest") && kind !== "once")
+    if (
+      (i.action === "send" || i.tool === "digest" || i.tool === "team") &&
+      kind !== "once"
+    )
       throw Error("Fresh review required.");
     const now = Date.now(),
       expires =

@@ -28,6 +28,17 @@ it.each(["same", "mixed"] as const)(
       db.db.close();
       db = new Store(root, "migrations");
       runner = new TeamRunner(db, root, fixture);
+      const t = runner.state!;
+      expect(
+        t.messages.find((m) => m.from === "Parser" && m.to === "Display")
+          ?.state,
+      ).toBe("delivered");
+      expect(t.steps[1].session).not.toBe(t.steps[2].session);
+      expect(t.steps[2].owner).toBe(
+        mode === "same" ? "OpenCode" : "Antigravity",
+      );
+      expect(t.usage.peak).toBe(2);
+      expect(t.usage.repairs).toBe(1);
       expect(runner.state?.steps[3].evidence).toContain("FAIL backward seek");
       expect(runner.state?.steps[5].evidence).toContain(
         "PASS offline playback",

@@ -45,6 +45,7 @@ export class CoreSupervisor {
       data.op === "revoke" ||
       data.op === "revokeReview" ||
       data.op === "teamStop" ||
+      data.op === "teamCancel" ||
       data.op.startsWith("policy") ||
       data.op === "revokeCalculator" ||
       data.op === "agentCorrect" ||
