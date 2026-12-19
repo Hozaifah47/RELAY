@@ -118,7 +118,13 @@ function Editor({ data, run, active }: { active?: SessionState } & Controls) {
     !original.trim() ||
     !goal.trim() ||
     !edits.safeParse(options).success;
-  const draft = { original, goal, options, model } as const;
+  const draft = {
+    original,
+    goal,
+    options,
+    model,
+    project: data.project,
+  } as const;
   const comparison = previous?.brief;
   const changes = comparison
     ? Object.keys(plan).filter(
@@ -336,13 +342,32 @@ export function Agents({
             <FileReview key={pending.hash} session={session} run={run} />
           )}
           {session.status === "uncertain" && (
-            <button
-              onClick={() =>
-                run(window.relay.agentReconcile({ id: session.id }))
-              }
-            >
-              Verify existing file
-            </button>
+            <>
+              <p>
+                Check the file in the directory above. Closing this run leaves
+                the file untouched and records an unverified outcome.
+              </p>
+              <button
+                onClick={() =>
+                  run(window.relay.agentReconcile({ id: session.id }))
+                }
+              >
+                Verify existing file
+              </button>
+              <button
+                className={s.danger}
+                onClick={() =>
+                  run(
+                    window.relay.agentReconcile({
+                      id: session.id,
+                      closeUnverified: true,
+                    }),
+                  )
+                }
+              >
+                Close as unverified
+              </button>
+            </>
           )}
           {active && correcting !== session.id && (
             <button

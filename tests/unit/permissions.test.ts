@@ -192,6 +192,25 @@ it("rejects a substituted directory and reconciles only matching bytes without a
   expect(statSync(path).mtimeMs).toBe(before.mtimeMs);
   expect(s.status).toBe("interrupted");
 });
+it("closes an unverifiable effect without replacing a file or reusing a grant", async () => {
+  session.start("A", "B");
+  const p = await waitFor("draft.md"),
+    s = session.state!;
+  const path = join(s.directory, p.name);
+  writeFileSync(path, "preexisting");
+  session.decide(s.id, p.hash, true, "project");
+  expect(s.status).toBe("uncertain");
+  await vi.waitFor(() => expect(db.authority.summary().rules).toEqual([]));
+  expect(() => session.reconcile(s.id)).toThrow();
+  session.reconcile(s.id, true);
+  expect(db.rows("SELECT outcome FROM session_actions")[0].outcome).toBe(
+    "unverified",
+  );
+  expect(() => session.resume(s.id)).toThrow();
+  await vi.waitFor(() => expect(() => session.start("A", "B")).not.toThrow());
+  await waitFor("draft.md");
+  expect(readFileSync(path, "utf8")).toBe("preexisting");
+});
 it("interrupts during initialization without creating a turn", async () => {
   session.start("A", "B");
   await session.stop();

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { launchDesktop } from "./harness";
@@ -131,6 +131,22 @@ test("reviews fixture scope, corrects a brief, and revokes an approval mid-turn"
     await expect(main).toContainText("Reuse exact fixture grants");
     await mode.selectOption("Supervised");
     await expect(indicator).toHaveText("Supervised");
+    await page.keyboard.press("F2");
+    await click("Approve and run fixture");
+    await expect(main).toContainText("Create draft.md?");
+    const folder = await page.evaluate(
+      async () => (await window.relay.agentStatus({})).agent!.directory,
+    );
+    const target = join(folder, "draft.md");
+    await writeFile(target, "existing", { flag: "wx" });
+    await click("Approve file");
+    await click("Verify existing file");
+    await expect(page.getByRole("alert")).toContainText("No retry performed");
+    await click("Dismiss");
+    await click("Close as unverified");
+    await expect(main).toContainText("Closed without verification");
+    await expect(button("Approve and run fixture")).toBeEnabled();
+    expect(await readFile(target, "utf8")).toBe("existing");
     expect(errors).toEqual([]);
   } finally {
     await app.close();

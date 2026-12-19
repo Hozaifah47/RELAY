@@ -129,10 +129,13 @@ export const commands = {
   teamStop: z.object({ id }),
   teamResume: z.object({ id, owner: profile.optional() }),
   teamStatus: z.object({}),
-  agentStart: draft,
-  agentSave: draft,
+  agentStart: draft.extend({ project: id.nullable() }),
+  agentSave: draft.extend({ project: id.nullable() }),
   agentCorrect: draft.omit({ original: true, model: true }).extend({ id }),
-  agentReconcile: z.strictObject({ id }),
+  agentReconcile: z.strictObject({
+    id,
+    closeUnverified: z.boolean().optional(),
+  }),
   agentStatus: z.object({}),
   agentDecide: z.object({
     id,

@@ -65,6 +65,34 @@ it("rejects malformed frames and exits without hanging", async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+it("withholds credentials split across streamed message frames", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "relay-stream-"));
+  const fixture = join(dir, "stream.cjs");
+  const client = new Codex(dir, { executable: process.execPath, fixture });
+  try {
+    await writeFile(
+      fixture,
+      `
+     const input=require("node:readline").createInterface({input:process.stdin});
+     const send=x=>console.log(JSON.stringify(x));
+     input.on("line",line=>{
+       const {id,method}=JSON.parse(line);
+       if(!id)return;
+       send({id,result:{userAgent:"fixture",thread:{id:"x"},turn:{id:"y"}}});
+       if(method==="turn/start"){
+        for(const delta of ["pass","word=sampleMarker"])send({method:"item/agentMessage/delta",params:{threadId:"x",turnId:"y",itemId:"one",delta}});
+       }
+     });`,
+    );
+    await client.open();
+    await expect(client.runTurn("test").next()).rejects.toThrow(
+      "Unsafe provider message",
+    );
+  } finally {
+    client.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 it("parses a fragmented handshake, deduplicates requests and interrupts", async () => {
   const c = new Codex(tmpdir(), {
     executable: process.execPath,

@@ -34,6 +34,7 @@ import type { Snapshot, Source, Excerpt, Args } from "../shared/protocol";
 import s from "./style.module.css";
 import { Agents, usePrompt } from "./Agents";
 import { Permissions } from "./Permissions";
+import { containsSecret } from "../shared/privacy";
 import { Cable } from "lucide-react";
 import { TeamPanel } from "./TeamPanel";
 import { GraphMemory } from "./GraphMemory";
@@ -480,7 +481,12 @@ function Diff({ data }: { data: Snapshot }) {
     data.current &&
     ["waiting", "paused", "verified"].includes(data.current.state)
   )
-    files.unshift([digest.target, render(digest)]);
+    files.unshift([
+      digest.target,
+      containsSecret(digest.items)
+        ? "Sensitive content withheld"
+        : render(digest),
+    ]);
   const selected = files.find(([name]) => name === id) ?? files[0];
   return (
     <>

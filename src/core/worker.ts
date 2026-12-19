@@ -93,6 +93,7 @@ function start() {
     }
     const r = checked.data,
       controller = new AbortController();
+    const cmd = validate(r.op, r.args);
     const halt =
       r.op.startsWith("policy") ||
       ["stop", "revoke", "pick", "select"].includes(r.op);
@@ -109,14 +110,33 @@ function start() {
     )
       for (const job of jobs) job.abort();
     if (halt) team.stop();
-    const cancelled = halt ? session.stop() : undefined;
-    jobs.add(controller);
+    // Cancellation and revocations must survive a second Stop in the queue.
+    const urgent =
+      halt ||
+      [
+        "revokeCalculator",
+        "revokeReview",
+        "teamStop",
+        "agentInterrupt",
+        "agentCorrect",
+      ].includes(r.op);
+    const cancelled = (
+      halt
+        ? session.stop()
+        : cmd.op === "agentInterrupt"
+          ? session.interrupt(cmd.args.id)
+          : undefined
+    )?.then(
+      () => true,
+      () => false,
+    );
+    if (!urgent) jobs.add(controller);
     chain = chain
       .then(async () => {
         try {
           controller.signal.throwIfAborted();
-          const cmd = validate(r.op, r.args);
-          await cancelled;
+          if ((await cancelled) === false)
+            throw Error("No active turn. Refresh the workspace.");
           const policy = core.authority;
           const previous = policy.project;
           controller.signal.throwIfAborted();
@@ -155,6 +175,8 @@ function start() {
           if (cmd.op === "agentModel")
             connections[cmd.args.target].select(cmd.args.model);
           if (cmd.op === "agentStart" || cmd.op === "agentSave") {
+            if (cmd.args.project !== (core.active?.id ?? null))
+              throw Error("Workspace changed. Review the brief again.");
             const { original, goal, model, options } = cmd.args;
             const selected = connections.fixture.state.selected ?? "fixture";
             if ((model ?? "fixture") !== selected)
@@ -165,7 +187,8 @@ function start() {
           }
           if (cmd.op === "agentCorrect")
             await session.correct(cmd.args.id, cmd.args.goal, cmd.args.options);
-          if (cmd.op === "agentReconcile") session.reconcile(cmd.args.id);
+          if (cmd.op === "agentReconcile")
+            session.reconcile(cmd.args.id, cmd.args.closeUnverified);
           if (cmd.op === "agentDecide")
             session.decide(
               cmd.args.id,
@@ -173,7 +196,6 @@ function start() {
               cmd.args.allow,
               cmd.args.lifetime,
             );
-          if (cmd.op === "agentInterrupt") await session.interrupt(cmd.args.id);
           if (cmd.op === "agentResume") session.resume(cmd.args.id);
           let tool: Snapshot["tool"];
           if (cmd.op === "research") {

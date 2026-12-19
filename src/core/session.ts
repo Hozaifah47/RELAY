@@ -329,6 +329,7 @@ export class Session {
       if (allow) {
         authority.guard("codex", "exercise", s.project, "solo");
         if (!automatic) {
+          authority.withdraw(i);
           if (lifetime !== "once") authority.grant(i, lifetime);
           authority.grant(i, "once");
         }
@@ -358,6 +359,7 @@ export class Session {
           p.name,
         );
       } catch {
+        authority.withdraw(i);
         s.status = "uncertain";
         this.record(
           "Could not verify " +
@@ -372,15 +374,26 @@ export class Session {
     this.record((allow ? "Verified " : "Denied ") + p.name);
     this.client.respondToApproval(p.request, allow);
   }
-  reconcile(id: string) {
+  reconcile(id: string, closeUnverified = false) {
     const s = this.state;
     if (
       !s ||
       s.id !== id ||
-      s.project !== this.store.authority.project ||
+      (s.project ?? "local") !== this.store.authority.project ||
       s.status !== "uncertain"
     )
       throw Error("No uncertain action.");
+    if (closeUnverified) {
+      this.store.run(
+        "UPDATE session_actions SET outcome='unverified' WHERE session=? AND outcome='intent'",
+        id,
+      );
+      s.status = "failed";
+      this.record(
+        "Closed without verification. Existing files left untouched. No retry.",
+      );
+      return;
+    }
     const rows = this.store.rows(
       "SELECT name,digest FROM session_actions JOIN session_evidence USING(session,name) WHERE session=? AND outcome='intent'",
       id,
