@@ -2,6 +2,7 @@ import { z } from "zod";
 import { result, toolCommands } from "./tools";
 import { team, profile } from "./team";
 import { sessionState } from "./agent";
+import { connection, modelName } from "./connections";
 import { graphCommands, graphDocument, graphResult } from "./graph";
 const id = z.uuid();
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
@@ -93,6 +94,9 @@ export const snapshot = z.object({
   team: team.optional(),
   agent: sessionState.optional(),
   runtime: z.string().optional(),
+  connections: z
+    .object({ installed: connection, fixture: connection })
+    .optional(),
   project: id.nullable(),
   root: z.string(),
   projects: z.array(z.object({ id, root: z.string() })),
@@ -110,6 +114,11 @@ export const snapshot = z.object({
 export type Snapshot = z.infer<typeof snapshot>;
 const project = { project: id };
 export const commands = {
+  agentProbe: z.strictObject({ target: z.enum(["installed", "fixture"]) }),
+  agentModel: z.strictObject({
+    target: z.enum(["installed", "fixture"]),
+    model: modelName,
+  }),
   ...graphCommands,
   ...toolCommands,
   teamStart: z.object({ mode: team.shape.mode, limit: team.shape.limit }),

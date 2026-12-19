@@ -4,6 +4,39 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Codex } from "../../src/core/adapters/codex";
 import { template } from "../../src/shared/agent";
+import { Connections } from "../../src/core/connections";
+import { Store } from "../../src/core/store";
+import { discover } from "../../src/main/discovery";
+
+it("probes both catalog pages, rejects hidden models and keeps a validated choice", async () => {
+  expect(discover("/tmp:/tmp/bin", "/tmp/untrusted")).toBeUndefined();
+  const dir = await mkdtemp(join(tmpdir(), "relay-probe-"));
+  const db = new Store(dir, "migrations");
+  const fixture = resolve("tests/fixtures/codex.cjs");
+  try {
+    const probe = new Connections(db, undefined, fixture);
+    await probe.test(new AbortController().signal);
+    expect(probe.state.authentication).toBe("not required");
+    expect(probe.state.models.map((m) => m.model)).toEqual([
+      "fixture",
+      "fixture-compact",
+    ]);
+    expect(() => probe.select("hidden")).toThrow();
+    probe.select("fixture-compact");
+    expect(new Connections(db, undefined, fixture).state.selected).toBe(
+      "fixture-compact",
+    );
+    expect(new Connections(db, undefined).state.models).toEqual([]);
+    const controller = new AbortController();
+    controller.abort();
+    await probe.test(controller.signal);
+    expect(probe.state.status).toBe("failed");
+    expect(probe.state.models).toEqual([]);
+  } finally {
+    db.db.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
 it("preserves original and locked constraints through manual goal edits", () => {
   const b = template(

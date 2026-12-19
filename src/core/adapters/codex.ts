@@ -1,6 +1,8 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { z } from "zod";
 import { sensitive } from "../files";
+import { restrictedArgs, stopGroup } from "./isolation";
+import { catalogModel, type Connection } from "../../shared/connections";
 const rpcId = z.union([z.string(), z.number().int()]);
 const frame = z
   .object({
@@ -39,6 +41,7 @@ export interface AgentAdapter {
 }
 export class Codex implements AgentAdapter {
   private child?: ChildProcessWithoutNullStreams;
+  private closed = false;
   private thread = "";
   private turn = "";
   private next = 0;
@@ -53,7 +56,9 @@ export class Codex implements AgentAdapter {
   >();
   constructor(
     private cwd: string,
-    private launch: { executable: string; fixture?: string },
+    private launch:
+      | { executable: string; fixture: string }
+      | { binary: string; fixture?: never },
   ) {}
   probe() {
     return {
@@ -67,7 +72,10 @@ export class Codex implements AgentAdapter {
     for (const p of this.pending.values()) p.reject(this.failure);
     this.pending.clear();
     this.wake?.();
-    this.child?.kill();
+    if (!this.closed) {
+      this.closed = true;
+      stopGroup(this.child);
+    }
   }
   private send(data: unknown) {
     if (!this.child?.stdin.writable || this.failure)
@@ -98,17 +106,23 @@ export class Codex implements AgentAdapter {
       }
     });
   }
-  async open(resume?: string) {
-    const { executable, fixture } = this.launch;
+  private async initialize() {
+    if (this.child || this.closed) throw Error("Connection closed.");
+    const { fixture } = this.launch;
     const child = (this.child = spawn(
-      executable,
-      fixture ? [fixture] : ["app-server"],
+      "binary" in this.launch ? "/usr/bin/setpriv" : this.launch.executable,
+      "binary" in this.launch
+        ? restrictedArgs(this.launch.binary, this.cwd)
+        : [this.launch.fixture],
       {
         shell: false,
+        detached: true,
         cwd: this.cwd,
         env: {
           PATH: "/usr/bin:/bin",
           HOME: this.cwd,
+          CODEX_HOME: this.cwd,
+          TMPDIR: this.cwd,
           LANG: "C.UTF-8",
           ...(fixture ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
         },
@@ -148,11 +162,60 @@ export class Codex implements AgentAdapter {
         this.fail("Invalid protocol frame.");
       }
     });
-    await this.call("initialize", {
+    const hello = await this.call("initialize", {
       clientInfo: { name: "relay", version: "0.1.0" },
     });
     this.send({ method: "initialized" });
+    return z.object({ userAgent: z.string() }).parse(hello).userAgent;
+  }
+  async inspect(version?: string) {
+    const agent = await this.initialize();
+    if (version && !agent.includes("/" + version + " "))
+      throw Error("Unexpected runtime version.");
+    const account = z
+      .object({
+        requiresOpenaiAuth: z.boolean(),
+        account: z.object({ type: z.string() }).nullish(),
+      })
+      .parse(await this.call("account/read", { refreshToken: false }));
+    const authentication: Connection["authentication"] = account.account
+      ? "signed in"
+      : account.requiresOpenaiAuth
+        ? "signed out"
+        : "not required";
+    const models: Connection["models"] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < 10; page++) {
+      const result = z
+        .object({
+          data: z.array(catalogModel.extend({ hidden: z.boolean() })).max(100),
+          nextCursor: z.string().nullish(),
+        })
+        .parse(
+          await this.call("model/list", {
+            limit: 100,
+            includeHidden: false,
+            cursor,
+          }),
+        );
+      for (const item of result.data)
+        if (
+          !item.hidden &&
+          !sensitive.test(item.model + " " + item.displayName) &&
+          !models.some((m) => m.model === item.model)
+        )
+          models.push(catalogModel.parse(item));
+      if (!result.nextCursor) return { authentication, models };
+      cursor = result.nextCursor;
+    }
+    throw Error("Model catalog is too large.");
+  }
+  async open(resume?: string, model?: string) {
+    if (!this.launch.fixture)
+      throw Error("Installed runtimes support isolated discovery only.");
+    await this.initialize();
     const config = {
+      model,
       sandbox: "read-only",
       approvalPolicy: "on-request",
       cwd: this.cwd,
@@ -247,6 +310,8 @@ export class Codex implements AgentAdapter {
         const { delta } = scope
           .extend({ delta: z.string(), itemId: z.string() })
           .parse(params);
+        if (sensitive.test(delta) || delta.length > 8192)
+          throw Error("Unsafe provider message.");
         yield { kind: "message", text: delta };
       }
       if (method === "thread/tokenUsage/updated") {

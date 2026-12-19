@@ -4,6 +4,8 @@ import { request, reply, validate } from "../shared/protocol";
 import { Relay } from "./relay";
 import { skip } from "./files";
 import { Session } from "./session";
+import { Connections } from "./connections";
+import { installation } from "../shared/connections";
 import { join } from "node:path";
 import { TeamRunner } from "./team";
 import { toolCommands } from "../shared/tools";
@@ -22,11 +24,15 @@ function start() {
     process.argv[2],
     join(process.argv[3], "..", "tests", "fixtures", "acp.cjs"),
   );
-  const session = new Session(
-    core,
-    process.argv[2],
-    join(process.argv[3], "..", "tests", "fixtures", "codex.cjs"),
-  );
+  const fixture = join(process.argv[3], "..", "tests", "fixtures", "codex.cjs");
+  const session = new Session(core, process.argv[2], fixture);
+  const runtime =
+    installation.nullish().parse(JSON.parse(process.argv[4] || "null")) ??
+    undefined;
+  const connections = {
+    installed: new Connections(core, runtime),
+    fixture: new Connections(core, undefined, fixture),
+  };
   let chain = Promise.resolve(),
     watcher: FSWatcher | undefined,
     watched = "",
@@ -114,8 +120,19 @@ function start() {
             team.stop();
           if (cmd.op === "teamResume")
             void team.resume(cmd.args.id, cmd.args.owner);
+          if (cmd.op === "agentProbe") {
+            if (cmd.args.target === "installed" && !runtime)
+              throw Error("Codex installation unavailable.");
+            await connections[cmd.args.target].test(controller.signal);
+          }
+          if (cmd.op === "agentModel")
+            connections[cmd.args.target].select(cmd.args.model);
           if (cmd.op === "agentStart")
-            session.start(cmd.args.original, cmd.args.goal);
+            session.start(
+              cmd.args.original,
+              cmd.args.goal,
+              connections.fixture.state.selected,
+            );
           if (cmd.op === "agentDecide")
             session.decide(cmd.args.id, cmd.args.digest, cmd.args.allow);
           if (cmd.op === "agentInterrupt") await session.interrupt(cmd.args.id);
@@ -188,7 +205,13 @@ function start() {
             }
           }
           result.team = team.state;
-          result.runtime = process.argv[4];
+          result.connections = {
+            installed: connections.installed.state,
+            fixture: connections.fixture.state,
+          };
+          result.runtime = runtime
+            ? runtime.path + " · " + runtime.version
+            : undefined;
           await observe();
           port.postMessage(reply.parse({ id: r.id, ok: true, data: result }));
         } catch (e) {

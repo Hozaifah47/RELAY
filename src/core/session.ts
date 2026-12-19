@@ -61,7 +61,7 @@ export class Session {
       );
     });
   }
-  start(original: string, goal: string) {
+  start(original: string, goal: string, model = "fixture") {
     if (this.client || sensitive.test(original + goal))
       throw Error("Stop the current run or remove sensitive data.");
     const id = randomUUID(),
@@ -71,6 +71,7 @@ export class Session {
       id,
       directory,
       brief: template(original, goal),
+      model,
       status: "starting",
       started: Date.now(),
       logTimes: [],
@@ -100,7 +101,7 @@ export class Session {
       fixture: this.fixture,
     }));
     try {
-      s.thread = await client.open(thread);
+      s.thread = await client.open(thread, s.model);
       s.status = "running";
       this.record();
       for await (const e of client.runTurn(JSON.stringify(s.brief, null, 2))) {

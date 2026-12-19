@@ -1,6 +1,7 @@
 import * as acp from "@agentclientprotocol/sdk";
 import { Readable, Writable } from "node:stream";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { stopGroup } from "./isolation";
 import type { AgentAdapter, AgentEvent } from "./codex";
 import { z } from "zod";
 export const profiles = { OpenCode: "opencode", Antigravity: "agy" } as const;
@@ -28,6 +29,7 @@ export class Acp implements AgentAdapter {
       [this.fixture, profiles[this.runtime]],
       {
         shell: false,
+        detached: true,
         stdio: "pipe",
         cwd: this.cwd,
         env: {
@@ -104,6 +106,7 @@ export class Acp implements AgentAdapter {
   }
   close() {
     this.connection?.close();
-    this.child?.kill();
+    stopGroup(this.child);
+    this.child = undefined;
   }
 }

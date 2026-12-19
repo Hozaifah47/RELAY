@@ -23,6 +23,7 @@
     "dist:linux": ". ./scripts/node-path.sh && npm run build && electron-builder --linux AppImage --publish never",
     "format": ". ./scripts/node-path.sh && prettier --write src tests scripts *.ts *.mjs package.json tsconfig.json",
     "format:check": ". ./scripts/node-path.sh && prettier --check src tests scripts *.ts *.mjs package.json tsconfig.json",
+    "test:codex-local": ". ./scripts/node-path.sh && vitest run tests/contract/codex-local --reporter=verbose",
     "test:og": ". ./scripts/node-path.sh && vitest run tests/unit/objectgraph",
     "bench:og": ". ./scripts/node-path.sh && vitest run tests/bench/objectgraph --reporter=verbose --silent=false"
   },

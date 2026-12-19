@@ -26,7 +26,50 @@ input.on("line", (line) => {
         process.stdout.write(id + ',"result":{"userAgent":"Relay fixture"}}\n'),
       5,
     );
+  } else if (method === "account/read") {
+    if (params.refreshToken !== false) process.exit(4);
+    send({ id, result: { account: null, requiresOpenaiAuth: false } });
+  } else if (method === "model/list") {
+    if (params.cursor)
+      send({
+        id,
+        result: {
+          data: [
+            {
+              model: "fixture-compact",
+              displayName: "Compact fixture",
+              isDefault: false,
+              hidden: false,
+            },
+          ],
+          nextCursor: null,
+        },
+      });
+    else
+      send({
+        id,
+        result: {
+          data: [
+            {
+              model: "fixture",
+              displayName: "Standard fixture",
+              isDefault: true,
+              hidden: false,
+            },
+            {
+              model: "hidden",
+              displayName: "Unavailable",
+              isDefault: false,
+              hidden: true,
+            },
+          ],
+          nextCursor: "more",
+        },
+      });
   } else if (method === "thread/start" || method === "thread/resume") {
+    if (params.model && !["fixture", "fixture-compact"].includes(params.model))
+      process.exit(7);
+    if (params.sandbox !== "read-only") process.exit(8);
     resumed = method === "thread/resume";
     send({ id, result: { thread: { id: scope.threadId } } });
   } else if (method === "turn/start") {

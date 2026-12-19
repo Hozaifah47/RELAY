@@ -17,31 +17,8 @@ import {
 } from "./renderer-policy";
 import { commands, validate } from "../shared/protocol";
 import { CoreSupervisor } from "./supervisor";
-import { realpathSync, readFileSync } from "node:fs";
+import { discover } from "./discovery";
 import { homedir } from "node:os";
-function discover() {
-  for (const folder of (process.env.PATH ?? "").split(":")) {
-    if (
-      !["/usr/local/bin", "/usr/bin", join(homedir(), ".local/bin")].includes(
-        folder,
-      ) &&
-      !folder.startsWith(join(homedir(), ".nvm/versions/node/"))
-    )
-      continue;
-    try {
-      const file = realpathSync(join(folder, "codex"));
-      if (!file.endsWith("/@openai/codex/bin/codex.js")) continue;
-      const pkg = JSON.parse(
-        readFileSync(join(file, "../../package.json"), "utf8"),
-      );
-      if (pkg.name === "@openai/codex" && /^\d+\.\d+\.\d+$/.test(pkg.version))
-        return file + " · " + pkg.version + " · installation detected only";
-    } catch {
-      continue;
-    }
-  }
-  return "";
-}
 const supervisor = new CoreSupervisor(
   launch,
   undefined,
@@ -69,7 +46,7 @@ function launch() {
         app.isPackaged ? process.resourcesPath : app.getAppPath(),
         "migrations",
       ),
-      discover(),
+      JSON.stringify(discover() ?? null),
     ],
     {
       serviceName: "Relay Core",

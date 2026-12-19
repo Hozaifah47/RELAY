@@ -33,6 +33,7 @@ export function template(original: string, goal = original) {
 export const sessionState = z.object({
   id: z.uuid(),
   brief,
+  model: z.string().optional(),
   status: z.enum([
     "starting",
     "running",
