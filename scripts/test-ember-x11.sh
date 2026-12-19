@@ -34,4 +34,5 @@ children+=("$!")
 sleep 1
 wmctrl -m
 kill -0 "${children[2]}"
-RELAY_TEST_X11=1 node_modules/.bin/playwright test companion.spec.ts --output=.cache/ember-results
+if (( $# == 0 )); then set -- companion.spec.ts; fi
+RELAY_TEST_X11=1 node_modules/.bin/playwright test "$@" --output=.cache/ember-results

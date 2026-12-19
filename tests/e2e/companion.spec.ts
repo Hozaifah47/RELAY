@@ -17,6 +17,19 @@ test("saves companion settings across relaunch and keeps Wayland disabled", asyn
       .click();
     const mode = page.getByLabel("Companion mode");
     await expect(mode).toHaveValue("perch");
+    await desktop.app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setContentSize(360, 620),
+    );
+    await mode.selectOption("off");
+    await expect(page.getByLabel("Starting corner")).toBeDisabled();
+    await expect(page.getByLabel("Reduce motion")).toBeDisabled();
+    await mode.selectOption("perch");
+    await expect(page.getByLabel("Starting corner")).toBeEnabled();
+    expect(
+      await page
+        .locator("main")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
     await mode.selectOption("roam");
     await page.getByLabel("Starting corner").selectOption("left");
     for (const label of [

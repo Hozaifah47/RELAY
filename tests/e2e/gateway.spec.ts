@@ -38,6 +38,7 @@ test("reviews exact model requests, requires consent, cancels and separates usag
     await input.fill("api_key=example");
     await expect(button("Preview model request")).toBeDisabled();
     await input.fill("Check the playback summary");
+    await expect(input).toHaveValue("Check the playback summary");
     await click("Preview model request");
     const turn = main.getByRole("region", { name: "Model turn" });
     await expect(turn).toContainText('{"text":"Check the playback summary"}');

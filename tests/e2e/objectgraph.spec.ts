@@ -125,6 +125,10 @@ test("shows only authorized nodes and verified local turns, invalidates live vie
       await page.screenshot({ path: info.outputPath("memory-" + w + ".png") });
     }
     await click("Inspector");
+    await click("Close inspector");
+    await click("Inspector");
+    await button("Dismiss inspector").click({ position: { x: 8, y: 12 } });
+    await click("Inspector");
     await click("View source for audio-clock");
     await expect(
       page.getByRole("region", { name: "Context evidence" }),

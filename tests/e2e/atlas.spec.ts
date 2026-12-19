@@ -26,6 +26,9 @@ test("Atlas follows the selected reader, never lights an unconfirmed turn and su
     await click("Choose folder");
     await expect(page.getByText(/1 ObjectGraph/)).toBeVisible();
     await page.keyboard.press("F3");
+    await click("List");
+    await expect(map).toHaveCount(0);
+    await click("Atlas");
     await map.getByRole("button").first().click();
     await expect(confirmed).toHaveCount(0);
     await button("Focus timing-contract").press("ArrowRight");
@@ -35,6 +38,21 @@ test("Atlas follows the selected reader, never lights an unconfirmed turn and su
       "aria-current",
       "true",
     );
+    await click("Add to preview");
+    await expect(button("Select audio-clock")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await click("Remove from preview");
+    await expect(button("Select audio-clock")).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await click("View source");
+    await expect(
+      page.getByRole("region", { name: "Context evidence" }),
+    ).toContainText("Convert to milliseconds once");
+    await click("Back to context");
     await click("Select seek-behavior");
     await click("Preview (1)");
     await expect(map.locator('[data-mark="preview"]')).toHaveCount(3);
@@ -74,10 +92,15 @@ test("Atlas follows the selected reader, never lights an unconfirmed turn and su
     await expect(confirmed).toHaveCount(0);
     await reader.click();
     await expect(confirmed).toHaveCount(3);
+    await page.getByLabel("Filter nodes").selectOption("Turn");
+    await expect(map.locator("button")).toHaveCount(3);
     await page.getByLabel("Filter nodes").selectOption("Direct");
     await expect(confirmed).toHaveCount(1);
     await click("Zoom in");
     await expect(page.getByText("120%", { exact: true })).toBeVisible();
+    await click("Fit");
+    await click("Zoom out");
+    await expect(page.getByText("80%", { exact: true })).toBeVisible();
     await click("Fit");
     await click("List");
     await expect(page.locator("canvas")).toHaveCount(0);
@@ -100,6 +123,8 @@ test("Atlas follows the selected reader, never lights an unconfirmed turn and su
     await expect(confirmed).toHaveCount(0);
     await reader.click();
     await expect(turn).toHaveValue(delivered);
+    await click("Return");
+    await expect(map).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {
     await app.close();
@@ -176,6 +201,8 @@ test("clusters a thousand duplicate labels and resizes without overlap", async (
     await click("Back");
     await click("Next");
     await expect(page.getByText(/65–128 \/ 1000/)).toBeVisible();
+    await click("Previous");
+    await expect(page.getByText(/1–64 \/ 1000/)).toBeVisible();
     start = Date.now();
     await page.getByLabel("Find a node").fill("n-999");
     await expect(points).toHaveCount(1);
