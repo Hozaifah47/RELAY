@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   coreFailure,
+  graphInvalidation,
   reply,
   request,
   type Command,
@@ -32,6 +33,7 @@ export class CoreSupervisor {
     private readonly start: () => CoreProcess,
     private readonly timeoutMs = 120_000,
     private readonly capacity = 32,
+    private readonly invalidate?: (project: string) => void,
   ) {}
 
   async invoke(command: Invocation): Promise<Snapshot> {
@@ -70,6 +72,11 @@ export class CoreSupervisor {
     this.current = child;
     child.on("message", (raw) => {
       if (this.current !== child || this.draining) return;
+      const invalid = graphInvalidation.safeParse(raw);
+      if (invalid.success) {
+        this.invalidate?.(invalid.data.invalidated);
+        return;
+      }
       const parsed = reply.safeParse(raw);
       if (!parsed.success) {
         const failure = coreFailure.safeParse(raw);

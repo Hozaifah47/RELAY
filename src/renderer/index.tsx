@@ -35,6 +35,7 @@ import s from "./style.module.css";
 import { Agents, usePrompt } from "./Agents";
 import { Cable } from "lucide-react";
 import { TeamPanel } from "./TeamPanel";
+import { GraphMemory } from "./GraphMemory";
 import { Workflow } from "lucide-react";
 
 const api = window.relay;
@@ -196,7 +197,17 @@ function Note({
     </section>
   );
 }
-function Memory({ data, run }: { data: Snapshot; run: Run }) {
+function Memory({
+  data,
+  run,
+  busy,
+  budget,
+}: {
+  data: Snapshot;
+  run: Run;
+  busy: boolean;
+  budget: number;
+}) {
   const [branch, expand] = useState("");
   const children = data.sources.filter((n) => n.path.startsWith(branch));
   const folders = [
@@ -211,90 +222,141 @@ function Memory({ data, run }: { data: Snapshot; run: Run }) {
     [id, select] = useState("");
   const project = data.project!,
     note = data.sources.find((n) => n.id === id);
+  const graph = data.graph;
+  const doc = data.graphs?.find(
+    (d) => d.documentId === graph?.documentId && d.revision === graph?.revision,
+  );
+  if (doc && graph)
+    return (
+      <GraphMemory
+        key={doc.revision}
+        doc={doc}
+        graph={graph}
+        run={run}
+        Confirm={Confirm}
+        busy={busy}
+        budget={budget}
+      />
+    );
   return (
     <>
       <h1>Memory</h1>
-      <form
-        className={s.row}
-        onSubmit={(e) => {
-          e.preventDefault();
-          select("");
-          void run(api.search({ project, q }));
-        }}
-      >
-        <label className={s.fill}>
-          Search this folder
-          <input value={q} onChange={(e) => setQ(e.target.value)} />
-        </label>
-        <button className={s.primary}>
-          <Search />
-          Search
-        </button>
-      </form>
-      <h2 className={s.caption}>
-        Assistant / Projects / {name(data.root)} / {branch}
-      </h2>
-      {!note && branch && (
-        <button onClick={() => expand(branch.replace(/[^/]+\/$/, ""))}>
-          Parent folder
-        </button>
+      {data.graphApprovalNeeded && (
+        <p>
+          This folder has note access only. Choose it again with the folder
+          button to include ObjectGraph files.
+        </p>
       )}
-      {!note &&
-        folders.map((folder) => (
-          <button
-            key={folder}
-            className={s.line}
-            onClick={() => expand(branch + folder + "/")}
-          >
-            <FolderOpen />
-            {folder}
-          </button>
-        ))}
-      {!note && (
-        <Feed
-          items={children.filter(
-            (n) => !n.path.slice(branch.length).includes("/"),
-          )}
-          row={(item) => (
-            <button
-              className={s.line}
-              onClick={() => {
-                select(item.id);
-                void run(api.inspect({ project, id: item.id }));
-              }}
-            >
-              {item.pinned ? <Pin /> : <FileText />}
-              <span>
-                {item.path}
-                <small>{item.summary}</small>
-              </span>
-              <ChevronRight />
-            </button>
-          )}
-        />
-      )}
-      {note && (
+      {!!data.graphs?.length && (
         <>
-          <button
-            onClick={() => {
-              select("");
-              void run(api.snapshot({}));
-            }}
-          >
-            All sources
-          </button>
-          <Note
-            key={note.id + note.revision}
-            note={note}
-            run={run}
-            project={project}
-          />
+          <h2 className={s.caption}>ObjectGraph files</h2>
+          <div className={s.feed}>
+            {data.graphs.map((d) => (
+              <button
+                key={d.documentId}
+                className={s.line}
+                disabled={busy}
+                onClick={() =>
+                  run(api.search_index({ documentId: d.documentId }))
+                }
+              >
+                <Network />
+                <span>{d.path}</span>
+                <small>
+                  {d.role}
+                  {d.diagnostics.length ? " · Check source" : ""}
+                </small>
+                <ChevronRight />
+              </button>
+            ))}
+          </div>
         </>
       )}
-      {data.matches && (
+      {data.sources.length === 0 && data.graphs?.length ? null : (
         <>
-          <h2>{data.matches.length} excerpts</h2>
-          <Evidence items={data.matches} />
+          <form
+            className={s.row}
+            onSubmit={(e) => {
+              e.preventDefault();
+              select("");
+              void run(api.search({ project, q }));
+            }}
+          >
+            <label className={s.fill}>
+              Search this folder
+              <input value={q} onChange={(e) => setQ(e.target.value)} />
+            </label>
+            <button className={s.primary}>
+              <Search />
+              Search
+            </button>
+          </form>
+          <h2 className={s.caption}>
+            Assistant / Projects / {name(data.root)} / {branch}
+          </h2>
+          {!note && branch && (
+            <button onClick={() => expand(branch.replace(/[^/]+\/$/, ""))}>
+              Parent folder
+            </button>
+          )}
+          {!note &&
+            folders.map((folder) => (
+              <button
+                key={folder}
+                className={s.line}
+                onClick={() => expand(branch + folder + "/")}
+              >
+                <FolderOpen />
+                {folder}
+              </button>
+            ))}
+          {!note && (
+            <Feed
+              items={children.filter(
+                (n) => !n.path.slice(branch.length).includes("/"),
+              )}
+              row={(item) => (
+                <button
+                  className={s.line}
+                  onClick={() => {
+                    select(item.id);
+                    void run(api.inspect({ project, id: item.id }));
+                  }}
+                >
+                  {item.pinned ? <Pin /> : <FileText />}
+                  <span>
+                    {item.path}
+                    <small>{item.summary}</small>
+                  </span>
+                  <ChevronRight />
+                </button>
+              )}
+            />
+          )}
+          {note && (
+            <>
+              <button
+                onClick={() => {
+                  select("");
+                  void run(api.snapshot({}));
+                }}
+              >
+                All sources
+              </button>
+              <Note
+                key={note.id + note.revision}
+                note={note}
+                run={run}
+                project={project}
+              />
+            </>
+          )}
+          {data.matches && (
+            <>
+              <h2>{data.matches.length} excerpts</h2>
+              <Evidence items={data.matches} />
+            </>
+          )}
         </>
       )}
     </>
@@ -576,6 +638,7 @@ export function App() {
       if (destination) go(destination);
       return true;
     } catch (e) {
+      set((old) => (old?.graph ? { ...old, graph: undefined } : old));
       fail(
         String(e).split("Error: ").pop() || "Unable to complete the request.",
       );
@@ -588,6 +651,16 @@ export function App() {
     void run(api.snapshot({})).then(focus);
   }, []);
   const project = data?.project;
+  useEffect(() => {
+    if (!project || (page !== "Memory" && !data?.graph)) return;
+    return api.onGraphInvalidation((id) => {
+      if (id !== project || scope.current !== id) return;
+      set((old) =>
+        old?.project === id ? { ...old, graph: undefined, graphs: [] } : old,
+      );
+      if (page === "Memory") void run(api.snapshot({}));
+    });
+  }, [project, page, data?.graph?.revision]);
   useEffect(() => {
     if (!project) return;
     const timer = setTimeout(() => {
@@ -946,7 +1019,7 @@ export function App() {
                   <p>
                     {project
                       ? "Enter a goal below to preview matching excerpts."
-                      : "Choose a folder of Markdown or text notes. Relay reads it locally and asks before saving a digest."}
+                      : "Choose a folder with Markdown, text or ObjectGraph files. Relay reads it locally and asks before saving a digest."}
                   </p>
                   <button
                     onClick={() => {
@@ -1106,12 +1179,21 @@ export function App() {
           {page === "Memory" &&
             (project ? (
               <>
-                <Memory key={project} data={data} run={run} />
+                <Memory
+                  key={project}
+                  data={data}
+                  run={run}
+                  busy={busy}
+                  budget={budget}
+                />
               </>
             ) : (
               <>
                 <h1>Memory</h1>
-                <p>Choose a folder to index Markdown and text files locally.</p>
+                <p>
+                  Choose a folder to index Markdown, text and ObjectGraph files
+                  locally.
+                </p>
               </>
             ))}
           {page === "Agents" && <Agents data={data} run={run} />}
@@ -1121,8 +1203,8 @@ export function App() {
               <h1>Settings</h1>
               <h2>Folder permissions</h2>
               <p>
-                Approve local indexing of Markdown and text files. Writes always
-                require review.
+                Approve local indexing of Markdown, text and ObjectGraph files.
+                Writes always require review.
               </p>
               {folder}
               {data.projects.map((i) => (
@@ -1137,7 +1219,10 @@ export function App() {
               ))}
               {project && (
                 <>
-                  <h3>Current folder · {data.sources.length} sources</h3>
+                  <h3>
+                    Current folder ·{" "}
+                    {data.sources.length + (data.graphs?.length ?? 0)} sources
+                  </h3>
                   <div className={s.row}>
                     <button
                       onClick={() => run(api.rebuild({ project }), "Memory")}
@@ -1200,6 +1285,8 @@ export function App() {
           <button onClick={() => navigate("Memory")}>
             <Database />
             {data.sources.length} indexed notes
+            {!!data.graphs?.length &&
+              " · " + data.graphs.length + " ObjectGraph"}
           </button>
           <small>{(data.bytes / 1048576).toFixed(2)} MB · SQLite</small>
           <h3>Context budget</h3>

@@ -213,7 +213,12 @@ export const reply = z.discriminatedUnion("ok", [
     message: z.string().min(1).max(512),
   }),
 ]);
-export type Bridge = { [K in Operation]: (args: Args<K>) => Promise<Snapshot> };
+export const graphInvalidation = z.strictObject({ invalidated: id });
+export type Bridge = {
+  [K in Operation]: (args: Args<K>) => Promise<Snapshot>;
+} & {
+  onGraphInvalidation: (listener: (project: string) => void) => () => void;
+};
 declare global {
   interface Window {
     relay: Bridge;

@@ -42,7 +42,15 @@ function discover() {
   }
   return "";
 }
-const supervisor = new CoreSupervisor(launch);
+const supervisor = new CoreSupervisor(
+  launch,
+  undefined,
+  undefined,
+  (invalidated) => {
+    if (window && !window.isDestroyed() && window.webContents.getURL() === url)
+      window.webContents.send("relay:graph-invalidated", { invalidated });
+  },
+);
 let window: BrowserWindow;
 const url = rendererURL(app.isPackaged, process.env.ELECTRON_RENDERER_URL);
 protocol.registerSchemesAsPrivileged([

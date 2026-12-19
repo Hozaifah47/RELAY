@@ -88,6 +88,23 @@ export function processes(data: Snapshot) {
 }
 export function events(data: Snapshot) {
   const list = [
+    ...(data.graph?.turns ?? [])
+      .slice()
+      .reverse()
+      .flatMap((turn) =>
+        turn.events.map((e) => ({
+          who: turn.role,
+          time: e.stamp,
+          text:
+            "Turn " +
+            turn.turn.slice(0, 6) +
+            " · " +
+            (e.stage === "sent, unconfirmed" &&
+            turn.acknowledgment === turn.digest
+              ? "sent"
+              : e.stage),
+        })),
+      ),
     ...(data.current?.events ?? []).map((e) => ({
       who: "Relay",
       time: e.stamp,

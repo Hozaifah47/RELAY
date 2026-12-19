@@ -25,7 +25,7 @@ import {
   type Transport,
 } from "./packet";
 
-type Preview = { record: Receipt; wire: string };
+type Preview = { record: Receipt; wire: string; nodes: Assembly["nodes"] };
 type Session = {
   mission: string;
   cache: Map<string, Assembly>;
@@ -215,7 +215,7 @@ export class GraphService {
       };
       state.pending = undefined;
       if (!meter.conflict && packet.nodes.length && !packet.missing)
-        state.pending = { record, wire };
+        state.pending = { record, wire, nodes: packet.nodes };
       this.persist(record);
       result.preview = { turn, nodes: packet.nodes };
     }
@@ -260,6 +260,11 @@ export class GraphService {
       }
     }
     recheck();
+    if (state.pending && cmd.op === "inspectNode")
+      result.preview = {
+        turn: state.pending.record.turn,
+        nodes: state.pending.nodes,
+      };
     result.turns = this.history(revision, view, role);
     return result;
   }

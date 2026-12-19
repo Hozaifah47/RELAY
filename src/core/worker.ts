@@ -41,21 +41,40 @@ function start() {
     watcher = watch(root, {
       ignoreInitial: true,
       followSymlinks: false,
-      ignored: (path) => path !== root && skip.test(basename(path)),
+      ignored: (path) =>
+        path !== root &&
+        ![".ignore", ".gitignore"].includes(basename(path)) &&
+        skip.test(basename(path)),
     });
     watcher.on("error", () => {
       watched = "";
+      if (core.active?.root === root)
+        port.postMessage({ invalidated: core.active.id });
     });
     watcher.on("all", () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
         chain = chain
           .then(async () => {
-            if (core.active?.root === root)
-              await core.sync(core.active, new AbortController().signal);
+            if (core.active?.root !== root) return;
+            const project = core.active;
+            const versions = () =>
+              core
+                .rows(
+                  "SELECT revision FROM graph_documents WHERE project=? ORDER BY path",
+                  project.id,
+                )
+                .map((r) => r.revision)
+                .join();
+            const before = versions();
+            await core.sync(project, new AbortController().signal);
+            if (before !== versions())
+              port.postMessage({ invalidated: project.id });
           })
           .catch(() => {
-            core.cache.clear();
+            core.graphs.clear();
+            if (core.active?.root === root)
+              port.postMessage({ invalidated: core.active.id });
           });
       }, 400);
     });

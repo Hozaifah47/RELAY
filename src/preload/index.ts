@@ -1,8 +1,20 @@
 import { contextBridge, ipcRenderer } from "electron";
-import { commands, validate, snapshot } from "../shared/protocol";
-contextBridge.exposeInMainWorld(
-  "relay",
-  Object.fromEntries(
+import {
+  commands,
+  validate,
+  snapshot,
+  graphInvalidation,
+} from "../shared/protocol";
+contextBridge.exposeInMainWorld("relay", {
+  onGraphInvalidation: (listener: (project: string) => void) => {
+    const receive = (_: unknown, payload: unknown) =>
+      listener(graphInvalidation.parse(payload).invalidated);
+    ipcRenderer.on("relay:graph-invalidated", receive);
+    return () => {
+      ipcRenderer.removeListener("relay:graph-invalidated", receive);
+    };
+  },
+  ...Object.fromEntries(
     Object.keys(commands).map((op) => [
       op,
       async (args: unknown) => {
@@ -13,4 +25,4 @@ contextBridge.exposeInMainWorld(
       },
     ]),
   ),
-);
+});
