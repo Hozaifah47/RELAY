@@ -4,6 +4,7 @@
 
 ### 0.1.0-alpha.2 candidate
 
+- Documented an optional Ubuntu XWayland shortcut for Ember and verified sandboxed companion behavior.
 - Added an optional installed Antigravity test covering ACP startup and the sign-in requirement.
 - Added Linux title bar controls for Minimize, Maximize, Restore Down and Close. On narrow windows the controls move above navigation.
 - Added storage measurements, safe cache cleanup and a persistent one-worker preference for team runs. Empty isolated CLI sessions now expire after ten minutes.

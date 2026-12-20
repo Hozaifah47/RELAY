@@ -75,7 +75,7 @@ In **Memory**, open an ObjectGraph file from **Yggdrasil** or the file list. Use
 
 Open **Settings → Desktop companion**. On Ubuntu with a composited Xorg desktop, minimize Relay to see Ember perched in the bottom right. Choose **Roam** to fly along the lower edge or **Off** to disable it. Restore Relay to remove Ember. Clicks pass through. Choose a starting corner, mute status bubbles, turn off the fire trail or enable reduced motion for a still sprite. The system reduced-motion setting also applies.
 
-Ember shows short updates from Relay tasks and sessions. Restore Relay to review a permission request. The companion cannot approve anything or see prompts and files. It stays disabled on Wayland, including XWayland. Preferences are saved on this device. The original logo stays in Relay. See the [Ember verification record](docs/EMBER-REVIEW.md).
+Ember shows short updates from Relay tasks and sessions. Restore Relay to review a permission request. The companion cannot approve anything or see prompts and files. Native Wayland launches keep Ember disabled. On Ubuntu GNOME with XWayland, the [optional desktop shortcut](docs/EMBER-REVIEW.md#ubuntu-xwayland-shortcut) runs Relay through X11. Quit any existing instance first. Preferences are saved on this device. The original logo stays in Relay.
 
 ## Verify
 

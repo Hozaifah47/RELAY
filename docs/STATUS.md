@@ -1,5 +1,9 @@
 # Relay development
 
+## Phase 10 · Ember desktop shortcut
+
+20 December 2026 · The local alpha.2 shortcut now selects X11 on the available Ubuntu XWayland display. See the [launcher, checks and limitations](EMBER-REVIEW.md#ubuntu-xwayland-shortcut). The tested package at `ebe17e2` remains unchanged. `npm run test:ember` passed 13 cases. With `RELAY_BINARY` set to the launcher, `bash scripts/test-ember-x11.sh companion.spec.ts` passed three sandboxed cases. Perch, Roam and restoration also passed on the host display using a temporary profile. Physical Xorg checks remain open.
+
 ## Phase 10 · Clean main verification, native acceptance pending
 
 On 20 December 2026, `feature/linux-readiness` and all preceding branches were integrated into `main` at `ebe17e2344a3525af7436ea9453a9b82ff37f687`. The tested code ends at `314f032`. The [final verification record](FINAL-VERIFICATION.md) is a separate documentation update. See the [roadmap](ROADMAP.md#10-optimization-testing-and-distribution) and [Linux controls](screenshots/title-bar.png).

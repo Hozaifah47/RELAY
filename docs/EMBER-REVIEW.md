@@ -1,5 +1,33 @@
 # Ember V3 desktop checks
 
+## Ubuntu XWayland shortcut
+
+On 20 December 2026 the local desktop shortcut for the extracted alpha.2 build at `ebe17e2` was configured to use X11 through GNOME's XWayland server. The original AppImage and supplied runtime are unchanged. Native Wayland launches still disable Ember. Only the shortcut selects X11 and sets the X11 environment for the child. Other applications keep their original desktop settings.
+
+To reproduce, place the following executable file named `relay-ember` beside the extracted `squashfs-root` directory. Set the shortcut's Exec entry to its absolute path. The launcher requires a working Chromium sandbox. On the test host the extracted build used the already installed root-owned StageTimer sandbox helper via a local symlink. Removing that helper would affect the shortcut.
+
+```sh
+#!/bin/sh
+set -eu
+app="$(dirname "$(readlink -f "$0")")/squashfs-root/AppRun"
+# Only use the X11 backend over a reachable local XWayland server.
+case "${XDG_SESSION_TYPE:-}:${DISPLAY:-}" in
+  wayland::[0-9]*)
+    if LC_ALL=C timeout 2s /usr/bin/xdpyinfo -queryExtensions 2>/dev/null |
+        awk '$1=="XWAYLAND"{x=1} $1=="Composite"{c=1} $1=="SHAPE"{s=1} END{exit !(x&&c&&s)}'; then
+      unset WAYLAND_DISPLAY
+      export XDG_SESSION_TYPE=x11 GDK_BACKEND=x11
+      exec "$app" --ozone-platform=x11 "$@"
+    fi
+    ;;
+esac
+exec "$app" "$@"
+```
+
+The actual XWayland display reported Composite and SHAPE. A sandboxed Playwright launch through this wrapper with a disposable profile verified the X11 window PID, visible transparent Perch canvas, moving Roam sprite and teardown on restore. Launching the trusted shortcut through GNOME and minimizing the new window showed a 1920 × 224 Ember overlay along the bottom edge in the X11 window tree. Restore removed it. The regular window list omitted this overlay. The original packaged tests ran on private X11 with the sandbox enabled. All three passed, including title bar clicks, click-through, permission bubbles and teardown. The 10 supplied tests and three companion unit tests also passed. Native multi-display Xorg verification remains separate.
+
+## Original Xorg integration
+
 Verified 20 December 2026 on Ubuntu 26.04.1 x64 with Electron 45.8.1. See the [packaged capture](screenshots/ember-x11.png). The teal area is a separate test window receiving clicks below Ember. The permission request came from the existing local agent exercise.
 
 ## Integration

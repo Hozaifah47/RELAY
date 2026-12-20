@@ -156,6 +156,7 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 - [x] Maintain Vitest and Electron regression suites, temporary profiles and an initial Linux AppImage build path. Retain early fixture measurements as historical evidence.
 - [x] Measure first and repeat profile startup, idle and sampled two-worker peak memory, disk use, indexing, packet delivery, long feeds and Yggdrasil frame time on documented hardware. Distinguish live and fixture results.
 - [x] Verify Linux title bar controls through real mouse clicks on a private X11 desktop, including Ember on minimize and teardown on restore.
+- [x] Verify the [optional XWayland launcher](EMBER-REVIEW.md#ubuntu-xwayland-shortcut) with Perch, Roam and restore on Ubuntu GNOME.
 - [x] Check installed [Antigravity ACP](ADAPTERS.md) in a disposable profile. Keep authenticated sessions pending enforceable isolation.
 - [ ] Repeat Ember checks under native composited Ubuntu Xorg with the normal sandbox, multi-monitor and scaling changes, real minimize and restore, and sustained CPU and private-memory measurements on an 8 GB laptop.
 - [x] Profile rendering and indexing, bound caches, batch stream updates, shut down idle workers and offer safe cleanup and single-worker operation.
