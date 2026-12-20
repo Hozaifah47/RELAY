@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added `/file`, `/read` and `/calculator`, native tool reviews, screenshot previews, independent script checks, reviewed MCP comparison and project-scoped tool history.
+- Added source citations, same-origin link review, private drafts during manual takeover and form rejection. Blocked redirects, downloads, submissions and uploads. Recheck permission after DNS resolution.
+
 - Named the interactive memory map Yggdrasil. Migration 010 preserves saved zoom, List selection and filters.
 
 - Added Ember V3 for minimized windows on composited Ubuntu Xorg. Perch, Roam, Off, corner, motion, trail and bubble settings persist locally. Fixed messages reflect real activity. The supplied artwork and Relay branding are unchanged.

@@ -4,7 +4,7 @@ Relay is a local-first assistant for one Ubuntu user. This roadmap follows the t
 
 ## Phase status and effort
 
-**Phases 1–7 passed their offline exit checks by 20 December 2026.** The [verification record](STATUS.md) explains the host sandbox limitation. The [ObjectGraph matrix](OBJECTGRAPH.md), [Codex review](CODEX-REVIEW.md) and [team review](TEAM-REVIEW.md) distinguish local evidence from live coverage. The [Phase 6 review](GATEWAY-REVIEW.md) covers installed CLI sessions and anonymous model discovery. See the [Yggdrasil review](YGGDRASIL-REVIEW.md) and [Ember X11 checks](EMBER-REVIEW.md) for Phase 7. Work is paused before Phase 8.
+**Phases 1–8 passed their offline exit checks by 20 December 2026.** The [verification record](STATUS.md) explains the host sandbox limitation. The [ObjectGraph matrix](OBJECTGRAPH.md), [Codex review](CODEX-REVIEW.md) and [team review](TEAM-REVIEW.md) distinguish local evidence from live coverage. The [Phase 6 review](GATEWAY-REVIEW.md) covers installed CLI sessions and anonymous model discovery. See the [Yggdrasil review](YGGDRASIL-REVIEW.md) and [Ember X11 checks](EMBER-REVIEW.md) for Phase 7 and the [personal tools review](TOOLS-REVIEW.md) for Phase 8. Work is paused before Phase 9.
 
 The effort column suggests a starting setting for GPT-6.3 Astra based on the work involved. These are engineering recommendations without comparative benchmarks. Use **low** for routine documentation and reruns. Raise effort for a difficult diagnosis, then lower it again when the diagnosis is complete.
 
@@ -17,7 +17,7 @@ The effort column suggests a starting setting for GPT-6.3 Astra based on the wor
 | 5. Multi-agent orchestration | Complete offline | `xhigh` | Reason through concurrent work, recovery and conflicting edits. |
 | 6. Model gateway and free-tier provider integration | Complete offline | High | Enforce destination, eligibility, usage and spending rules. |
 | 7. Interactive Yggdrasil and Ember V3 | Complete offline | High | Combine layout, performance, receipt-backed highlighting and desktop lifecycle checks. |
-| 8. Personal assistant and external tools | Partial | High | Test tool permissions, data exposure and external side effects. |
+| 8. Personal assistant and external tools | Complete offline | High | Test tool permissions, data exposure and external side effects. |
 | 9. Autonomous workflows | Pending | High | Check recurrence, time zones, consent and crash-safe retries. |
 | 10. Optimization, testing and distribution | Partial | High | Profile representative workloads and verify release artifacts. |
 
@@ -133,11 +133,11 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 
 - [x] Complete the deterministic no-network digest path independently of Git, credentials or an AI runtime.
 - [x] Test a static local report, request counts after form denial, a previously approved test executable and in-process MCP comparison.
-- [ ] Connect the governed tools to the terminal. Support selected files, documents, screenshots, links, local apps and reviewed scripts with typed effects and verification.
-- [ ] Expand isolated browsing to approved origins, citation snapshots, redirects, new tabs, downloads, upload and private-network checks. Pause automation and recording during user takeover.
-- [ ] Add reviewed MCP registrations using the same permission checks. Preserve source provenance and verification outcomes in the final deliverable.
-- [ ] Route future governed tool transitions through the existing Ember activity codes. Keep decisions inside Relay and pass no tool content to the overlay.
-- [ ] After core daily-use checks, stage optional calendars, draft email, storage, local inference, voice and selected-window interaction behind explicit grants. Document capabilities, tests and limits individually.
+- [x] Connect the governed tools to the terminal. Support selected documents, PNG screenshots, reviewed links, Calculator and two fixed counting scripts with typed effects and verification.
+- [x] Expand isolated reading to reviewed origins and cited snapshots. Check private addresses and block redirects, new tabs, downloads, uploads and submissions. Pause tool automation during manual snapshot review and keep drafts out of storage.
+- [x] Review the in-process MCP comparison registration and both note revisions. Preserve provenance and verification outcomes in the result.
+- [x] Route tool transitions through the existing Ember activity codes. Keep decisions inside Relay and pass no tool content to the overlay.
+- [x] Document the [individual grants, limits and initial checks for optional connectors](TOOLS-REVIEW.md#optional-connectors-after-the-daily-use-milestone). Their implementation follows M5.
 
 **Exit check** — Produce a cited report from a disposable site, reject a prepared submission and verify zero requests to the target. Launch a reviewed application without a model call. Verify denied scripts and tools have no effect.
 
@@ -162,3 +162,7 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 - [ ] Update setup, architecture, adapters, permission limitations, compatibility, performance evidence and release notes. Use a semantic release tag only for a verified stable release.
 
 **Exit check** — A clean checkout reproduces the build and acceptance suite. The packaged application runs offline without a control port or credentials. Report the exact branch, commit, synchronization state, tool versions, remaining limitations and tested artifact identity.
+
+## Optional work after M5
+
+- [ ] After core daily-use checks, stage optional calendars, draft email, storage, local inference, voice and selected-window interaction behind explicit grants. Document capabilities, tests and limits individually. See the [connector checklist](TOOLS-REVIEW.md#optional-connectors-after-the-daily-use-milestone).

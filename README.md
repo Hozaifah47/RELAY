@@ -26,12 +26,21 @@ Copy `sample/` to a writable folder, choose it in Relay, select the playback exa
 | Ctrl+K, arrows, Enter, Escape | Open commands, move, select or dismiss. |
 | F1 through F5 | Help, Agents, Memory, Diff and Run. Run previews a goal before any write. |
 | `/attach` or folder button | Open a native picker to authorize local indexing. |
+| `/file` | Pick a single document or PNG for local review without indexing its folder. |
+| `/read https://example.org/` | Review the exact destination before a single page read. |
+| `/calculator` or `Open calculator` | Review a GNOME Calculator launch or use an existing grant. |
 | `/memory`, `/why`, `/diff`, `/reviews` | Inspect sources, local retrieval reasons, proposed files or pending decisions. |
 | `@codex` followed by a goal | Prepare an editable prompt for the local Codex exercise. Review and start it separately. |
 | `/stop` or Stop | Stop managed CLI sessions, interrupt the current fixture, cancel work or stop a pending digest. This cannot undo a completed write. |
 | Drag the dock divider or focus it and press Up or Down | Resize the activity area. Below 1000 pixels, use dock tabs and the inspector button. |
 
-**Tools** offers local note comparison and Calculator permission review. **Settings** manages approved folders, execution mode and workspace permissions. Memory shows authorized notes and ObjectGraph files.
+**Tools** also offers reviewed counts for text files and an in-process MCP comparison of two indexed notes. **Settings** manages approved folders, execution mode and workspace permissions. Memory shows authorized notes and ObjectGraph files.
+
+## Personal tools
+
+Choose **Tools → Choose file** to inspect UTF-8 Markdown, text or CSV up to 1 MiB, or a still PNG screenshot up to 2 MiB. Text previews show up to 8,000 characters. **Review script** shows the fixed counting program before it reads the full selected text. Observe mode blocks scripts and app launches.
+
+**Review page** requests one GET from a public HTTPS URL or a trusted local test server. A citation shows the URL, timestamp, content hash and extraction method. **Take over** pauses browser work for private review of the static snapshot. Returning control discards the local draft. Uploads and submissions stay blocked. **Clear result** removes the current preview. See the [tool checks and limits](docs/TOOLS-REVIEW.md).
 
 ## Installed agents and model requests
 
@@ -68,6 +77,7 @@ The full unit suite also tests a local web reader. Install Playwright's matching
 ```sh
 npm run browser:install
 npm test
+npm run test:tools
 npm run test:team
 npm run test:gateway
 npm run bench:team
