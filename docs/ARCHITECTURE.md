@@ -8,6 +8,14 @@ The [sandboxed renderer](https://www.electronjs.org/docs/latest/tutorial/sandbox
 
 The supervisor matches replies to random request IDs. It limits outstanding requests to 32 with one additional slot for cancellation or revocation. The standard timeout is 120 seconds. Stop, revoke, team stop and agent interrupt have a five-second limit. If the utility exits, stalls or replies with a malformed envelope, waiting callers receive errors. A new request may start a replacement only after the old process exits. The supervisor never replays a request.
 
+## Scheduled work
+
+The [workflow queue](../src/core/workflows.ts) lives in the utility process. The [worker](../src/core/worker.ts) serializes its timer with workspace, permission and inbox commands. No renderer polling is required. While schedules are active the timer checks the clock at least every 30 seconds when the worker is available. It disarms with no active work. [Luxon](../licenses/Luxon.txt) resolves civil dates independently of the host time zone.
+
+[Migration 011](../migrations/011.sql) commits the next run, remaining budget, unique occurrence and transition evidence together. Main grants the exact saved template after a native review. A project grant is bound to the template revision and routine ID. The queue checks it again before dispatch. Team plans wait for individual decisions and use the existing reviewed team process. Revoking a folder purges its templates, occurrences and event rows.
+
+Only the worker can ask main for a desktop alert. A UUID and review flag select a fixed message. The returned receipt goes directly to the same worker. The [validated preload](../src/preload/index.ts) exposes workspace updates and user actions. It cannot forge notification receipts. See [recovery cases](WORKFLOWS-REVIEW.md).
+
 ## Minimized desktop companion
 
 Main attaches the [Ember controller](../Ember-Terminal-v3/ember-companion/index.cjs) once to the main window after readiness. It starts disabled until the utility returns the stored settings, defaulting to Perch. A Linux X11 session with DISPLAY and no Wayland display is required. The controller owns one unfocused, click-through transparent window along the lower work area while minimized. Restore, Off and teardown destroy that window. Closing Relay detaches listeners and exits.

@@ -4,7 +4,7 @@ Relay is a local-first assistant for one Ubuntu user. This roadmap follows the t
 
 ## Phase status and effort
 
-**Phases 1–8 passed their offline exit checks by 20 December 2026.** The [verification record](STATUS.md) explains the host sandbox limitation. The [ObjectGraph matrix](OBJECTGRAPH.md), [Codex review](CODEX-REVIEW.md) and [team review](TEAM-REVIEW.md) distinguish local evidence from live coverage. The [Phase 6 review](GATEWAY-REVIEW.md) covers installed CLI sessions and anonymous model discovery. See the [Yggdrasil review](YGGDRASIL-REVIEW.md) and [Ember X11 checks](EMBER-REVIEW.md) for Phase 7 and the [personal tools review](TOOLS-REVIEW.md) for Phase 8. Work is paused before Phase 9.
+**Phases 1–9 passed their offline exit checks by 20 December 2026.** The [verification record](STATUS.md) explains the host sandbox limitation. The [ObjectGraph matrix](OBJECTGRAPH.md), [Codex review](CODEX-REVIEW.md) and [team review](TEAM-REVIEW.md) distinguish local evidence from live coverage. The [Phase 6 review](GATEWAY-REVIEW.md) covers installed CLI sessions and anonymous model discovery. See the [Yggdrasil review](YGGDRASIL-REVIEW.md) and [Ember X11 checks](EMBER-REVIEW.md) for Phase 7, the [personal tools review](TOOLS-REVIEW.md) for Phase 8 and [routines and recovery](WORKFLOWS-REVIEW.md) for Phase 9. Work is paused before Phase 10.
 
 The effort column suggests a starting setting for GPT-6.3 Astra based on the work involved. These are engineering recommendations without comparative benchmarks. Use **low** for routine documentation and reruns. Raise effort for a difficult diagnosis, then lower it again when the diagnosis is complete.
 
@@ -18,7 +18,7 @@ The effort column suggests a starting setting for GPT-6.3 Astra based on the wor
 | 6. Model gateway and free-tier provider integration | Complete offline | High | Enforce destination, eligibility, usage and spending rules. |
 | 7. Interactive Yggdrasil and Ember V3 | Complete offline | High | Combine layout, performance, receipt-backed highlighting and desktop lifecycle checks. |
 | 8. Personal assistant and external tools | Complete offline | High | Test tool permissions, data exposure and external side effects. |
-| 9. Autonomous workflows | Pending | High | Check recurrence, time zones, consent and crash-safe retries. |
+| 9. Autonomous workflows | Complete offline | High | Check recurrence, time zones, consent and crash-safe retries. |
 | 10. Optimization, testing and distribution | Partial | High | Profile representative workloads and verify release artifacts. |
 
 Announce each step before starting it. At every phase boundary, complete the [repository handoff](../AGENTS.md#handoff-after-every-phase) so another account can resume from the verified checkpoint. Report tests, limitations, Git state and a restart prompt. Remind the user to lower effort after demanding work and recommend the next phase's effort. Wait for an explicit instruction to begin the next phase.
@@ -143,13 +143,13 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 
 ## 9. Autonomous workflows
 
-- [ ] Add a SQLite schedule queue with time zones, next run, last result, pause, missed-run behavior and idempotent occurrence keys.
-- [ ] Support reminders, OS notifications, routines, reusable workflows, saved teams and a persisted review inbox. State when Relay must be running.
-- [ ] Connect actual scheduled task outcomes to Ember and avoid duplicate alerts when notifications are enabled.
-- [ ] Enforce limits, cancellation and consent at execution time. Queue sensitive actions for review even if a routine was previously approved.
-- [ ] Recover after crashes between intent and acknowledgment. Reconcile uncertain external actions before retrying. Preserve evidence and completion history.
+- [x] Add a SQLite schedule queue with time zones, next run, last result, pause, missed-run behavior and idempotent occurrence keys.
+- [x] Support reminders, OS notifications, routines, reusable workflows, saved teams and a persisted review inbox. State when Relay must be running.
+- [x] Connect actual scheduled task outcomes to Ember and avoid duplicate alerts when notifications are enabled.
+- [x] Enforce limits, cancellation and consent at execution time. Queue sensitive actions for review even if a routine was previously approved.
+- [x] Recover after crashes between intent and acknowledgment. Reconcile uncertain external actions before retrying. Preserve evidence and completion history.
 
-**Exit check** — Restart across missed and repeated occurrences, test daylight-saving transitions and duplicate prevention, then revoke permissions and verify the next run is blocked.
+**Exit check passed offline.** Restart across missed and repeated occurrences, test daylight-saving transitions and duplicate prevention, then revoke permissions and verify the next run is blocked. The [workflow review](WORKFLOWS-REVIEW.md) covers the real SQLite, Electron and minimized Ember paths and the simulated OS receipt.
 
 ## 10. Optimization, testing and distribution
 

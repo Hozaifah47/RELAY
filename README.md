@@ -29,12 +29,23 @@ Copy `sample/` to a writable folder, choose it in Relay, select the playback exa
 | `/file` | Pick a single document or PNG for local review without indexing its folder. |
 | `/read https://example.org/` | Review the exact destination before a single page read. |
 | `/calculator` or `Open calculator` | Review a GNOME Calculator launch or use an existing grant. |
+| `/routines` | Schedule reminders, check memory, reuse a team or open the review inbox. |
 | `/memory`, `/why`, `/diff`, `/reviews` | Inspect sources, local retrieval reasons, proposed files or pending decisions. |
 | `@codex` followed by a goal | Prepare an editable prompt for the local Codex exercise. Review and start it separately. |
 | `/stop` or Stop | Stop managed CLI sessions, interrupt the current fixture, cancel work or stop a pending digest. This cannot undo a completed write. |
 | Drag the dock divider or focus it and press Up or Down | Resize the activity area. Below 1000 pixels, use dock tabs and the inspector button. |
 
 **Tools** also offers reviewed counts for text files and an in-process MCP comparison of two indexed notes. **Settings** manages approved folders, execution mode and workspace permissions. Memory shows authorized notes and ObjectGraph files.
+
+## Routines
+
+Open **Tools → Routines → New routine**. Choose a name, action, local date and time, time zone and repeat rule. For a quick test, choose **Reminder**, select **Start on save**, then **Review schedule**. Allow the schedule in the native dialog. Open **Inbox** and mark the reminder read. **History** keeps the latest 50 outcomes visible. **Reuse** copies a template into a new draft for separate approval.
+
+**Keep Relay running with the workspace selected.** Minimized works. Quit stops the scheduler. Each workspace has its own routines. Use **Settings → Switch to local workspace** to return to personal reminders after opening a folder. A run late by a minute or more follows your choice of skipping it or catching up once. Pause keeps the original next date. Resume applies the same missed-run rule.
+
+**Memory check** counts cached note metadata and digests needing inspection. **Team review** saves a local fixture setup, including a current team’s tasks and budgets if you choose **Copy current team**. Review each request in the inbox. **Prepare paused team** creates a checkpoint. Open it from **History → Open team** to inspect and run it separately. No routine starts provider sessions or applies files.
+
+**Cancel routine** stops future runs and cancels pending team reviews. Use **Settings → Execution permissions** to revoke an individual grant or block Routines. Desktop alerts are opt-in and omit private text. Check unconfirmed alerts against your notification history before acknowledging them. See [limits, timing and recovery](docs/WORKFLOWS-REVIEW.md).
 
 ## Personal tools
 
@@ -78,6 +89,7 @@ The full unit suite also tests a local web reader. Install Playwright's matching
 npm run browser:install
 npm test
 npm run test:tools
+npm run test:workflows
 npm run test:team
 npm run test:gateway
 npm run bench:team

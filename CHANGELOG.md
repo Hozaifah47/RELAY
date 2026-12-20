@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added `/routines`, an inbox, time-zone schedules and reusable reminders, memory checks and local team plans. Migration 011 stores each occurrence and its delivery history.
+- Added per-routine native consent, execution-time revocation checks and fresh team review. Interrupted handoffs and unconfirmed notifications stay available for inspection. Desktop notifications suppress duplicate Ember messages.
+
 - Added `/file`, `/read` and `/calculator`, native tool reviews, screenshot previews, independent script checks, reviewed MCP comparison and project-scoped tool history.
 - Added source citations, same-origin link review, private drafts during manual takeover and form rejection. Blocked redirects, downloads, submissions and uploads. Recheck permission after DNS resolution.
 
