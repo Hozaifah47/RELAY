@@ -162,6 +162,7 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 - [x] Run accessibility, high contrast, reduced motion, keyboard, resize, failure recovery, authority, no-network and missing-runtime regressions. Preserve screenshots and measured benchmarks.
 - [x] Build the Linux alpha AppImage with original icons and licenses, verify clean-profile launch and repeat SQLite, FTS5, permissions, digest and restart checks inside the extracted runtime.
 - [x] Update setup, architecture, adapters, permission limitations, compatibility, performance evidence and release notes.
+- [x] Consolidate all branch history on main and repeat the offline suite, benchmarks and packaging from a clean checkout. See [exact revision, artifact and results](FINAL-VERIFICATION.md).
 - [ ] Verify the mounted AppImage with the default Chromium sandbox on a compatible host. Use a semantic release tag only for a verified stable release.
 
 **Exit check** — A clean checkout reproduces the build and acceptance suite. The packaged application runs offline without a control port or credentials. Report the exact branch, commit, synchronization state, tool versions, remaining limitations and tested artifact identity.

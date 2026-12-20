@@ -27,8 +27,14 @@ RELAY_TEST_STANDALONE=1 RELAY_TEST_SUSTAINED=1 \
   --ro-bind "$work" "$work" --bind "$PWD/.cache" "$PWD/.cache" -- \
   bash scripts/test-ember-x11.sh companion.spec.ts desktop.spec.ts foundation.spec.ts \
   resources.spec.ts team.spec.ts terminal.spec.ts workflows.spec.ts yggdrasil.spec.ts objectgraph.spec.ts \
-  gateway.spec.ts permissions.spec.ts personal.spec.ts
+  gateway.spec.ts permissions.spec.ts personal.spec.ts \
+  --grep-invert 'selects a screenshot|terminal navigation'
+
+RELAY_BINARY="$work/squashfs-root/AppRun" \
+  bash scripts/test-ember-x11.sh personal.spec.ts terminal.spec.ts
 ```
+
+The second command uses a private display with normal host ownership. Two tests need the real root-owned `mawk` and GNOME Calculator executables to reach permission review. An unprivileged Bubblewrap namespace can report owner 65534 for system files. Relay rejects them before the dialog. The two remaining cases in these suites also run in the disconnected group. See the [clean main results](FINAL-VERIFICATION.md#disconnected-package).
 
 The [standalone check](../scripts/check-offline.mjs) uses a new profile at 125% scale and waits for a real window. It checks SQLite integrity, FTS5 and normal exit. It inspects Chromium's startup event log for web URLs and takes ten process-tree TCP and UDP samples 200 ms apart. Sampling can miss a short-lived socket. The separate Playwright phase opens local automation connections and simulates native responses.
 

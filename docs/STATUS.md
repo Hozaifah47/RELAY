@@ -1,5 +1,14 @@
 # Relay development
 
+## Phase 10 · Clean main verification, native acceptance pending
+
+On 20 December 2026, `feature/linux-readiness` and all preceding branches were integrated into `main` at `ebe17e2344a3525af7436ea9453a9b82ff37f687`. The tested code ends at `314f032`. The [final verification record](FINAL-VERIFICATION.md) is a separate documentation update. See the [roadmap](ROADMAP.md#10-optimization-testing-and-distribution) and [Linux controls](screenshots/title-bar.png).
+
+- Clean clone, `npm ci`, `npm run browser:install`, both CLI contracts, workflows, Ember, `npm test` (167 passed), `RELAY_TEST_CLI=1 RELAY_TEST_UNSANDBOXED=1 npm run verify:foundation` (22 desktop cases and 24 focused tests), both benchmarks and `npm run dist:linux` passed. Codex and OpenCode opened empty sessions. Antigravity 1.6.1 negotiated ACP and required sign-in in isolation. Authenticated task execution remains blocked.
+- The extracted alpha.2 passed the standalone offline check and 21 cases on disconnected X11. All four personal and terminal cases passed with host file ownership, covering 23 unique packaged cases in total. A cache-local FUSE library enabled a mounted run with four passing desktop cases using reduced Chromium isolation. Normal launch is blocked on this host. The [report](FINAL-VERIFICATION.md#artifact) records the exact hash, performance regressions, sustained companion samples and outstanding host checks. No stable tag.
+
+**Resume only the remaining host checks.** Use **low** GPT-6.3 Astra effort for routine review and **high** for Phase 10 native acceptance. In a fresh account, say “Read AGENTS.md, docs/STATUS.md and docs/FINAL-VERIFICATION.md. Resume the remaining Phase 10 checks from main on a compatible Ubuntu Xorg host.”
+
 ## Phase 10 · Linux alpha candidate
 
 Verified 20 December 2026 on `feature/linux-readiness` at `314f032`, including [window controls](screenshots/title-bar.png) at `30e8790`, storage, worker and package changes at `0654dd5` and baseline tests at `5c7cb8a`. See the [Linux acceptance procedure and measurements](RELEASE-REVIEW.md) and [roadmap](ROADMAP.md).
