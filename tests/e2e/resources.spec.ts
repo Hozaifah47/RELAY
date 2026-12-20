@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -200,9 +201,21 @@ test("uses keyboard resource controls in high contrast without losing work", asy
           .locator("main")
           .evaluate((el) => el.scrollWidth <= el.clientWidth),
       ).toBe(true);
-      await page.screenshot({
-        path: info.outputPath("resources-" + width + ".png"),
-      });
+      const path = info.outputPath("resources-" + width + ".png");
+      if (process.env.RELAY_TEST_X11 === "1") {
+        // Only the private desktop capture includes Electron's title bar buttons.
+        const { x, y } = await app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows()[0].getBounds(),
+        );
+        await page.screenshot();
+        execFileSync("import", [
+          "-window",
+          "root",
+          "-crop",
+          `${width}x${height}+${x}+${y}`,
+          path,
+        ]);
+      } else await page.screenshot({ path });
     }
     await page.emulateMedia({
       forcedColors: "active",

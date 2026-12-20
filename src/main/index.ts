@@ -98,6 +98,14 @@ async function openWindow() {
     minWidth: 360,
     minHeight: 500,
     backgroundColor: "#191816",
+    ...(process.platform === "linux" && {
+      titleBarStyle: "hidden" as const,
+      titleBarOverlay: {
+        color: "#191816",
+        symbolColor: "#f2e9d8",
+        height: 46,
+      },
+    }),
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, "../preload/index.js"),

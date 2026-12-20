@@ -7,6 +7,76 @@ import { tmpdir } from "node:os";
 import { launchDesktop } from "./harness";
 import { defaultCompanion } from "../../src/shared/companion";
 
+test("X11 title bar maximizes, restores and minimizes to Ember", async ({}, info) => {
+  test.skip(process.env.RELAY_TEST_X11 !== "1", "Needs a private X11 display");
+  const home = await mkdtemp(join(tmpdir(), "relay-title-"));
+  const { app, page } = await launchDesktop(home, home);
+  try {
+    const state = () =>
+      app.evaluate(({ BrowserWindow }) => {
+        const windows = BrowserWindow.getAllWindows();
+        const main = windows.find((w) => w.getTitle() === "Relay")!;
+        return {
+          ...main.getBounds(),
+          maximized: main.isMaximized(),
+          minimized: main.isMinimized(),
+          windows: windows.length,
+        };
+      });
+    // Electron draws these buttons outside the renderer on the private desktop.
+    const click = async (button: "minimize" | "maximize") => {
+      const bounds = await state();
+      await expect
+        .poll(() => page.evaluate(() => innerWidth))
+        .toBe(bounds.width);
+      const { right, height } = await page.evaluate(() => {
+        const overlay = (
+          navigator as Navigator & {
+            windowControlsOverlay: { getTitlebarAreaRect(): DOMRect };
+          }
+        ).windowControlsOverlay;
+        const rect = overlay.getTitlebarAreaRect();
+        return { right: rect.right, height: rect.height };
+      });
+      const controls = bounds.width - right;
+      expect(controls).toBeGreaterThan(80);
+      const x = right + controls * (button === "maximize" ? 0.5 : 1 / 6);
+      execFileSync("xdotool", [
+        "mousemove",
+        String(bounds.x + Math.round(x)),
+        String(bounds.y + Math.round(height / 2)),
+        "click",
+        "1",
+      ]);
+    };
+    const start = await state();
+    execFileSync("import", [
+      "-window",
+      "root",
+      "-crop",
+      `${start.width}x48+${start.x}+${start.y}`,
+      info.outputPath("title-bar.png"),
+    ]);
+    await click("maximize");
+    await expect.poll(state).toMatchObject({ maximized: true });
+    await click("maximize");
+    await expect
+      .poll(state)
+      .toMatchObject({ maximized: false, width: start.width });
+    await click("minimize");
+    await expect.poll(state).toMatchObject({ minimized: true, windows: 2 });
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .find((w) => w.getTitle() === "Relay")!
+        .restore(),
+    );
+    await expect.poll(state).toMatchObject({ minimized: false, windows: 1 });
+  } finally {
+    await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
 test("saves companion settings across relaunch and keeps Wayland disabled", async () => {
   const home = await mkdtemp(join(tmpdir(), "relay-ember-"));
   let desktop = await launchDesktop(home, home);

@@ -18,6 +18,7 @@
   --gold: #f3c47b;
   --edge: #887c69;
   --rule: #474039;
+  --caption: 0px;
   background: var(--base);
   color: var(--paper);
   font:
@@ -100,13 +101,22 @@ svg {
 .shell {
   display: grid;
   height: 100dvh;
+  padding-top: var(--caption);
   grid-template-columns: 100%;
 }
 header {
   border-bottom: 1px solid var(--paper);
   padding: 0 1vw;
+  padding-left: calc(env(titlebar-area-x, 0px) + 1vw);
+  padding-right: calc(
+    101% - env(titlebar-area-width, 100%) - env(titlebar-area-x, 0px)
+  );
+  app-region: drag;
   gap: 1vw;
   font-size: 16px;
+}
+header button {
+  app-region: no-drag;
 }
 .brand {
   padding: 0 2vw 0 0;
@@ -556,9 +566,16 @@ footer button {
     padding-block: 4px;
   }
 }
+@media (max-width: 1120px) {
+  header,
+  nav {
+    gap: 3px;
+    font-size: 13px;
+  }
+}
 @media (max-width: 999px) {
   .shade {
-    top: 48px;
+    top: calc(48px + var(--caption));
   }
   .area {
     grid-template-columns: 1fr;
@@ -569,7 +586,7 @@ footer button {
   aside[data-open="true"] {
     display: block;
     position: fixed;
-    inset: 48px 0 0 auto;
+    inset: calc(48px + var(--caption)) 0 0 auto;
     width: min(360px, 90vw);
     z-index: 10;
   }
@@ -597,8 +614,6 @@ footer button {
     border: 0;
     padding: 1px 6px;
   }
-  header,
-  nav,
   footer {
     gap: 3px;
     font-size: 13px;
@@ -610,11 +625,10 @@ footer button {
     margin-top: 2px;
   }
 }
-@media (max-width: 780px) {
+@media (max-width: 865px) {
   .brand strong,
   nav span,
-  .count span,
-  footer button span {
+  .count span {
     display: none;
   }
   nav svg {
@@ -631,7 +645,14 @@ footer button {
     width: 32px;
   }
   header button,
-  nav button,
+  nav button {
+    padding: 6px;
+  }
+}
+@media (max-width: 780px) {
+  footer button span {
+    display: none;
+  }
   footer button {
     padding: 6px;
   }
@@ -651,6 +672,22 @@ footer button {
   .entry input,
   .entry strong {
     font-size: 13px;
+  }
+}
+@media (max-width: 560px) {
+  :root {
+    --caption: env(titlebar-area-height, 0px);
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    height: var(--caption);
+    app-region: drag;
+  }
+  header {
+    padding: 0 1vw;
+    app-region: no-drag;
   }
 }
 @media (max-width: 540px) {
