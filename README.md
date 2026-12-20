@@ -21,6 +21,8 @@ Copy `sample/` to a writable folder, choose it in Relay, select the playback exa
 
 ## Terminal controls
 
+Linux shows **Minimize**, **Maximize / Restore Down** and **Close** together in the [title bar](docs/screenshots/title-bar.png). Drag an empty part of the bar to move Relay. At narrow widths the buttons sit above the navigation row. Minimize keeps Relay running. Close quits. Ember requires a composited X11 session and stays off on Wayland.
+
 | Input | Action |
 | --- | --- |
 | Ctrl+K, arrows, Enter, Escape | Open commands, move, select or dismiss. |
@@ -125,13 +127,25 @@ The optional installation test queries an empty profile under Linux filesystem a
 
 **Settings → Execution mode** defaults to Supervised. Observe permits approved reads and probes. Autopilot can reuse exact fixture grants when you start a matching run. A grant covers one filename and identical content in a new fixture directory. The brief, model and workspace must match. You can block a tool or revoke a grant in Settings. Changing permissions stops active runs. Digest writes and context delivery always need fresh review. See [permission and recovery checks](docs/CODEX-REVIEW.md).
 
+Run `npm run test:antigravity-local` with `~/.local/bin/agy` and Bubblewrap to verify the installed ACP handshake and expected authentication refusal in an empty profile. Antigravity task execution remains unavailable.
+
+## Storage and workers
+
+Open `/settings` to see the database, write-ahead journal and cached searches. **Clear read caches** drops derived results, resets graph previews and asks SQLite to trim its journal. Reopen a preview before delivery. This preserves source files, indexed notes, pending digests, history and schedules.
+
+**Limit teams to one active worker** applies across workspaces when starting or resuming a team. Use it on a busy laptop. An empty isolated Codex or OpenCode session stops after ten minutes. Existing terminal sessions stay separate.
+
 ## Linux packaging
 
-The first package build downloads additional build tools. Run the desktop tests against the unpacked binary to exercise its bundled code and migrations.
+The first build downloads packaging tools. Relay checks the AppImage launcher, desktop entry, icon, migrations and notices and prints its SHA-256. Mounting this image requires FUSE and `libfuse.so.2`. The production launcher keeps Chromium's sandbox requirements. For a standalone check use a fresh extraction directory, the private X11 tools above and `ss` from iproute2.
 
 ```sh
 npm run dist:linux
-RELAY_BINARY="$PWD/release/linux-unpacked/relay" npm run test:e2e
+root="$PWD"
+work=$(mktemp -d)
+(cd "$work" && "$root/release/Relay-0.1.0-alpha.2.AppImage" --appimage-extract)
+RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
+  bash scripts/test-ember-x11.sh desktop.spec.ts foundation.spec.ts resources.spec.ts companion.spec.ts
 ```
 
-Builds stay in `release/`. The package script disables publishing. See [architecture and limits](docs/ARCHITECTURE.md).
+Builds stay in `release/`. The package script disables publishing. The extraction in `$work` can be discarded after testing. See [architecture and limits](docs/ARCHITECTURE.md) and the [Phase 10 review](docs/RELEASE-REVIEW.md).

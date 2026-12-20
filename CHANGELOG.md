@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### 0.1.0-alpha.2 candidate
+
+- Added an optional installed Antigravity test covering ACP startup and the sign-in requirement.
+- Added Linux title bar controls for Minimize, Maximize, Restore Down and Close. On narrow windows the controls move above navigation.
+- Added storage measurements, safe cache cleanup and a persistent one-worker preference for team runs. Empty isolated CLI sessions now expire after ten minutes.
+- Bounded note and packet caches, reused database statements, deferred Team loading and reduced live status traffic.
+- Improved keyboard focus, contrast and narrow Settings layouts. Corrected singular note counts in the workspace and routine summaries.
+- Removed the packaged launcher's automatic sandbox bypass. Prevented background downloads of spelling dictionaries. Added offline startup diagnostics, the Relay icon, bundled notices and AppImage content checks.
+
+### Earlier development
+
 - Added `/routines`, an inbox, time-zone schedules and reusable reminders, memory checks and local team plans. Migration 011 stores each occurrence and its delivery history.
 - Added per-routine native consent, execution-time revocation checks and fresh team review. Interrupted handoffs and unconfirmed notifications stay available for inspection. Desktop notifications suppress duplicate Ember messages.
 

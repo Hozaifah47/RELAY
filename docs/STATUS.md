@@ -1,5 +1,15 @@
 # Relay development
 
+## Phase 10 · Linux alpha candidate
+
+Verified 20 December 2026 on `feature/linux-readiness` at `314f032`, including [window controls](screenshots/title-bar.png) at `30e8790`, storage, worker and package changes at `0654dd5` and baseline tests at `5c7cb8a`. See the [Linux acceptance procedure and measurements](RELEASE-REVIEW.md) and [roadmap](ROADMAP.md).
+
+- `npm run test:cli-local` opened isolated Codex 0.179.0 and OpenCode 2.2.7 sessions. `npm run test:antigravity-local` verified Antigravity 1.6.1 over ACP v1 and the authentication refusal in a disposable profile. Host sign-in was checked separately. No model turn or project data was sent to a provider.
+- `npm run test:workflows` passed 14 cases, `npm test` passed 167 tests and `npm run test:ember` passed 10 supplied and three integration tests. `RELAY_TEST_CLI=1 RELAY_TEST_UNSANDBOXED=1 npm run verify:foundation` passed Node and Electron SQLite checks, types, lint, formatting, 24 overlapping tests, production build and 22 desktop cases. Both X11-specific scenarios passed separately.
+- `npm run bench:team` measured 194 and 172 ms. `npm run bench:og` passed both sizes with 3/3 recall in 299 tokens versus 54,695 whole for 1,204 nodes, 10/11 cache hits and a 5.08 ms warm median. The 2,001-event feed mounted 14 rows in 44 ms. Yggdrasil opened 1,000 nodes in 151 ms with a 16.7 ms median focus frame interval.
+- `npm run dist:linux` with a private output directory built the unpublished alpha.2 candidate with SHA-256 `c1f1d60f967d763da0f0f5249dff59d71ea2af274e8d0dc0d242969c512fcb55`. The extracted launcher passed standalone startup and nine desktop, foundation, resource and companion cases under disconnected X11. The compositor emitted transient X resource warnings. Chromium isolation was reduced for disposable desktop tests only.
+- All earlier local and remote branches are ancestors. Integrate the tested tree into main and repeat acceptance in a clean checkout. Native multi-monitor Ubuntu Xorg, a working Chromium sandbox and a FUSE-mounted launch remain outstanding. No stable tag.
+
 ## Phase 9 · Autonomous workflows complete offline
 
 Verified 20 December 2026 on `feature/autonomous-workflows` at `9185782`, after the queue checkpoint `8f90bcd` and Phase 8 handoff `3fb66fa`. See the [workflow review](WORKFLOWS-REVIEW.md), [architecture](ARCHITECTURE.md#scheduled-work), [desktop inbox](screenshots/routines-1366.png) and [roadmap](ROADMAP.md).

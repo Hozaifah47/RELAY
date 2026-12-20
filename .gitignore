@@ -20,6 +20,7 @@ playwright-report/
 .auth/
 playwright/.auth/
 *.AppImage
+squashfs-root/
 *.pem
 *.key
 *.p12

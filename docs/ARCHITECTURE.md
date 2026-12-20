@@ -8,6 +8,16 @@ The [sandboxed renderer](https://www.electronjs.org/docs/latest/tutorial/sandbox
 
 The supervisor matches replies to random request IDs. It limits outstanding requests to 32 with one additional slot for cancellation or revocation. The standard timeout is 120 seconds. Stop, revoke, team stop and agent interrupt have a five-second limit. If the utility exits, stalls or replies with a malformed envelope, waiting callers receive errors. A new request may start a replacement only after the old process exits. The supervisor never replays a request.
 
+## Runtime and storage limits
+
+The desktop disables spellcheck for fresh sessions. A local dictionary URL outside the allowed asset paths prevents a fallback Chromium download. The [standalone check](../scripts/check-offline.mjs) inspects Chromium events and samples sockets before Playwright opens its test connections.
+
+The Team panel loads on demand. While work runs, a visible window asks for a validated runtime batch every 400 ms, or every two seconds with only CLI sessions active. Hidden windows stop polling. Each batch carries the project, agent, CLI, team, gateway and permission state. Sources and mission history stay out of these replies. The renderer discards replies for other projects.
+
+Scans read revision metadata and reuse prepared chunk statements. [Read caches](../src/core/memory/cache.ts) evict least recently used entries. Note results have limits of 32 entries and 2 MiB of encoded values. Four graph views can each retain eight packets up to 512 KiB combined per view. These budgets exclude JavaScript object overhead. Eviction never grants delivery. A cache reset clears derived previews and asks SQLite to checkpoint its WAL and release unused memory. A busy journal can remain until another checkpoint.
+
+The single-worker preference constrains team scheduling, including saved plans. It leaves existing grants, dependencies and already running children alone.
+
 ## Scheduled work
 
 The [workflow queue](../src/core/workflows.ts) lives in the utility process. The [worker](../src/core/worker.ts) serializes its timer with workspace, permission and inbox commands. No renderer polling is required. While schedules are active the timer checks the clock at least every 30 seconds when the worker is available. It disarms with no active work. [Luxon](../licenses/Luxon.txt) resolves civil dates independently of the host time zone.

@@ -4,7 +4,7 @@ Relay is a local-first assistant for one Ubuntu user. This roadmap follows the t
 
 ## Phase status and effort
 
-**Phases 1–9 passed their offline exit checks by 20 December 2026.** The [verification record](STATUS.md) explains the host sandbox limitation. The [ObjectGraph matrix](OBJECTGRAPH.md), [Codex review](CODEX-REVIEW.md) and [team review](TEAM-REVIEW.md) distinguish local evidence from live coverage. The [Phase 6 review](GATEWAY-REVIEW.md) covers installed CLI sessions and anonymous model discovery. See the [Yggdrasil review](YGGDRASIL-REVIEW.md) and [Ember X11 checks](EMBER-REVIEW.md) for Phase 7, the [personal tools review](TOOLS-REVIEW.md) for Phase 8 and [routines and recovery](WORKFLOWS-REVIEW.md) for Phase 9. Work is paused before Phase 10.
+**Phases 1–9 passed their offline exit checks by 20 December 2026.** The [verification record](STATUS.md) explains the host sandbox limitation. The [ObjectGraph matrix](OBJECTGRAPH.md), [Codex review](CODEX-REVIEW.md) and [team review](TEAM-REVIEW.md) distinguish local evidence from live coverage. The [Phase 6 review](GATEWAY-REVIEW.md) covers installed CLI sessions and anonymous model discovery. See the [Yggdrasil review](YGGDRASIL-REVIEW.md) and [Ember X11 checks](EMBER-REVIEW.md) for Phase 7, the [personal tools review](TOOLS-REVIEW.md) for Phase 8 and [routines and recovery](WORKFLOWS-REVIEW.md) for Phase 9. Phase 10 includes [Linux package checks and remaining host acceptance](RELEASE-REVIEW.md).
 
 The effort column suggests a starting setting for GPT-6.3 Astra based on the work involved. These are engineering recommendations without comparative benchmarks. Use **low** for routine documentation and reruns. Raise effort for a difficult diagnosis, then lower it again when the diagnosis is complete.
 
@@ -19,7 +19,7 @@ The effort column suggests a starting setting for GPT-6.3 Astra based on the wor
 | 7. Interactive Yggdrasil and Ember V3 | Complete offline | High | Combine layout, performance, receipt-backed highlighting and desktop lifecycle checks. |
 | 8. Personal assistant and external tools | Complete offline | High | Test tool permissions, data exposure and external side effects. |
 | 9. Autonomous workflows | Complete offline | High | Check recurrence, time zones, consent and crash-safe retries. |
-| 10. Optimization, testing and distribution | Partial | High | Profile representative workloads and verify release artifacts. |
+| 10. Optimization, testing and distribution | Native host checks pending | High | Profile representative workloads and verify release artifacts. |
 
 Announce each step before starting it. At every phase boundary, complete the [repository handoff](../AGENTS.md#handoff-after-every-phase) so another account can resume from the verified checkpoint. Report tests, limitations, Git state and a restart prompt. Remind the user to lower effort after demanding work and recommend the next phase's effort. Wait for an explicit instruction to begin the next phase.
 
@@ -154,12 +154,15 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 ## 10. Optimization, testing and distribution
 
 - [x] Maintain Vitest and Electron regression suites, temporary profiles and an initial Linux AppImage build path. Retain early fixture measurements as historical evidence.
-- [ ] Measure cold and warm startup, idle and two-worker peak memory, disk use, indexing, packet delivery, long feeds and Yggdrasil frame time on documented hardware. Distinguish live and fixture results.
+- [x] Measure first and repeat profile startup, idle and sampled two-worker peak memory, disk use, indexing, packet delivery, long feeds and Yggdrasil frame time on documented hardware. Distinguish live and fixture results.
+- [x] Verify Linux title bar controls through real mouse clicks on a private X11 desktop, including Ember on minimize and teardown on restore.
+- [x] Check installed [Antigravity ACP](ADAPTERS.md) in a disposable profile. Keep authenticated sessions pending enforceable isolation.
 - [ ] Repeat Ember checks under native composited Ubuntu Xorg with the normal sandbox, multi-monitor and scaling changes, real minimize and restore, and sustained CPU and private-memory measurements on an 8 GB laptop.
-- [ ] Profile rendering and indexing, bound caches, batch stream updates, shut down idle workers and offer safe cleanup and single-worker operation.
-- [ ] Run accessibility, high contrast, reduced motion, keyboard, resize, failure recovery, authority, no-network and missing-runtime regressions. Preserve screenshots and measured benchmarks.
-- [ ] Build the final Linux AppImage with original icons and licenses, verify clean-profile launch and repeat SQLite, FTS5, permissions, digest and restart checks inside the packaged runtime.
-- [ ] Update setup, architecture, adapters, permission limitations, compatibility, performance evidence and release notes. Use a semantic release tag only for a verified stable release.
+- [x] Profile rendering and indexing, bound caches, batch stream updates, shut down idle workers and offer safe cleanup and single-worker operation.
+- [x] Run accessibility, high contrast, reduced motion, keyboard, resize, failure recovery, authority, no-network and missing-runtime regressions. Preserve screenshots and measured benchmarks.
+- [x] Build the Linux alpha AppImage with original icons and licenses, verify clean-profile launch and repeat SQLite, FTS5, permissions, digest and restart checks inside the extracted runtime.
+- [x] Update setup, architecture, adapters, permission limitations, compatibility, performance evidence and release notes.
+- [ ] Verify the mounted AppImage with the default Chromium sandbox on a compatible host. Use a semantic release tag only for a verified stable release.
 
 **Exit check** — A clean checkout reproduces the build and acceptance suite. The packaged application runs offline without a control port or credentials. Report the exact branch, commit, synchronization state, tool versions, remaining limitations and tested artifact identity.
 
