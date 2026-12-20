@@ -297,7 +297,7 @@ it("keeps local work separate and purges folder schedules on revocation", async 
   );
   q.tick();
   expect(q.view().inbox[0].evidence).toContain(
-    "1 indexed notes · 1 without summaries · 1 locked",
+    "1 indexed note · 1 without a summary · 1 locked",
   );
   await db.handle({ op: "revoke", args: { project: id } });
   expect(q.view().routines[0].id).toBe(local);

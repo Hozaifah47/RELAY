@@ -58,6 +58,7 @@ describe("renderer trust boundary", () => {
   });
   it("keeps the privileged renderer capabilities disabled", () => {
     expect(rendererFlags).toMatchObject({
+      spellcheck: false,
       sandbox: true,
       webSecurity: true,
       contextIsolation: true,

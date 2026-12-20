@@ -20,6 +20,7 @@ export const securityHeaders = {
 };
 
 export const rendererFlags = {
+  spellcheck: false,
   sandbox: true,
   contextIsolation: true,
   webSecurity: true,

@@ -14,6 +14,7 @@ import {
   request,
   type Command,
   type Snapshot,
+  type RuntimeBatch,
 } from "../shared/protocol";
 
 export interface CoreProcess {
@@ -23,7 +24,8 @@ export interface CoreProcess {
   kill(): boolean;
 }
 interface Pending {
-  resolve: (value: Snapshot) => void;
+  batch: boolean;
+  resolve: (value: Snapshot | RuntimeBatch) => void;
   reject: (reason: Error) => void;
   timer: ReturnType<typeof setTimeout>;
 }
@@ -52,6 +54,18 @@ export class CoreSupervisor {
   ) {}
 
   async invoke(command: Invocation): Promise<Snapshot> {
+    if (command.op === "runtimeBatch")
+      throw Error("Use the runtime status channel.");
+    const result = await this.dispatch(command);
+    if (!("sources" in result)) throw Error("Incomplete snapshot.");
+    return result;
+  }
+  batch(): Promise<RuntimeBatch> {
+    return this.dispatch({ op: "runtimeBatch", args: {} });
+  }
+  private async dispatch(
+    command: Invocation,
+  ): Promise<Snapshot | RuntimeBatch> {
     const data = request.parse({ id: randomUUID(), ...command });
     if (this.closed || this.draining)
       throw Error("Relay Core is shutting down. Refresh after it exits.");
@@ -74,7 +88,7 @@ export class CoreSupervisor {
         "Relay Core is busy. Wait for a pending operation or press Stop.",
       );
     const child = this.current ?? this.launch();
-    return new Promise<Snapshot>((resolve, reject) => {
+    return new Promise<Snapshot | RuntimeBatch>((resolve, reject) => {
       const timer = setTimeout(
         () =>
           this.reset(
@@ -82,7 +96,12 @@ export class CoreSupervisor {
           ),
         priority ? Math.min(this.timeoutMs, 5000) : this.timeoutMs,
       );
-      this.pending.set(data.id, { resolve, reject, timer });
+      this.pending.set(data.id, {
+        batch: data.op === "runtimeBatch",
+        resolve,
+        reject,
+        timer,
+      });
       try {
         child.postMessage(data);
       } catch {
@@ -137,6 +156,10 @@ export class CoreSupervisor {
       const data = parsed.data;
       const entry = this.pending.get(data.id);
       if (!entry) return;
+      if (data.ok && entry.batch !== (data.ok === "batch")) {
+        this.reset("Mismatched runtime response.");
+        return;
+      }
       this.pending.delete(data.id);
       clearTimeout(entry.timer);
       if (data.ok) entry.resolve(data.data);

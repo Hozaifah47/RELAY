@@ -172,13 +172,13 @@ export class WorkflowQueue {
     );
     return (
       r.total +
-      " indexed notes · " +
+      (r.total === 1 ? " indexed note · " : " indexed notes · ") +
       r.missing +
-      " without summaries · " +
+      (r.missing === 1 ? " without a summary · " : " without summaries · ") +
       r.locked +
       " locked · " +
       m.pending +
-      " digests to inspect"
+      (m.pending === 1 ? " digest to inspect" : " digests to inspect")
     );
   }
   delay() {

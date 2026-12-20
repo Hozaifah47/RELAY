@@ -4,6 +4,7 @@ import {
   commands,
   validate,
   snapshot,
+  runtimeBatch,
   graphInvalidation,
 } from "../shared/protocol";
 contextBridge.exposeInMainWorld("relay", {
@@ -30,7 +31,7 @@ contextBridge.exposeInMainWorld("relay", {
       op,
       async (args: unknown) => {
         const cmd = validate(op, args);
-        return snapshot.parse(
+        return (op === "runtimeBatch" ? runtimeBatch : snapshot).parse(
           await ipcRenderer.invoke("relay:" + op, cmd.args),
         );
       },

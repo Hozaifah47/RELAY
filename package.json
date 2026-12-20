@@ -1,7 +1,8 @@
 {
   "name": "relay-desktop",
   "productName": "Relay",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.2",
+  "desktopName": "org.relay.desktop",
   "private": true,
   "main": "out/main/index.js",
   "description": "Local-first personal desktop assistant",
@@ -37,6 +38,16 @@
   },
   "build": {
     "appId": "org.relay.desktop",
+    "afterAllArtifactBuild": "./scripts/check-package.mjs",
+    "extraFiles": [
+      {
+        "from": "build/AppRun",
+        "to": "AppRun"
+      }
+    ],
+    "appImage": {
+      "executableArgs": []
+    },
     "files": [
       "out/**/*"
     ],
@@ -57,12 +68,30 @@
       "tests/fixtures/acp.cjs",
       "tests/fixtures/codex.cjs",
       "migrations",
-      "licenses"
+      "licenses",
+      {
+        "from": "out",
+        "to": "licenses/bundled",
+        "filter": [
+          "*/dependencies.md"
+        ]
+      },
+      {
+        "from": "node_modules/playwright-core",
+        "to": "licenses/playwright-core",
+        "filter": [
+          "LICENSE",
+          "NOTICE",
+          "ThirdPartyNotices.txt"
+        ]
+      }
     ],
     "directories": {
       "output": "release"
     },
     "linux": {
+      "icon": "build/relay.svg",
+      "syncDesktopName": true,
       "category": "Utility",
       "executableName": "relay"
     }

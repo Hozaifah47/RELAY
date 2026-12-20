@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Store } from "../store";
+import { ReadCache } from "./cache";
 import { hash, type scan } from "../files";
 import { parseObjectGraph } from "./parser";
 import { GraphError, type Diagnostic, type Variant } from "./model";
@@ -20,7 +21,10 @@ export function structured(path: string, body: string) {
 }
 
 export class GraphIndex {
-  private readonly views = new Map<string, View>();
+  private readonly views = new ReadCache<View>(4);
+  get cachedViews() {
+    return this.views.size;
+  }
   private readonly reviewers = new Set<string>();
   constructor(private store: Store) {}
 
@@ -264,7 +268,6 @@ export class GraphIndex {
         });
       }
       view = viewFor([...nodes.values()], doc.role);
-      if (this.views.size >= 4) this.views.clear();
       this.views.set(key, view);
     }
     return { ...doc, view, markers: this.markers(project, doc.path) };

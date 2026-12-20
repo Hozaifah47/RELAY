@@ -75,7 +75,7 @@ export class CliSessions {
       client.close();
       this.activity?.(status === "blocked" ? "blocked" : "offline");
     };
-    const timer = setTimeout(() => finish("blocked"), 15000);
+    let timer = setTimeout(() => finish("blocked"), 15000);
     this.activity?.("working");
     slot.close = () => finish("stopped");
     const exit = () =>
@@ -89,6 +89,9 @@ export class CliSessions {
         if (slot.state !== state || !slot.close) return;
         clearTimeout(timer);
         Object.assign(state, info, { status: "ready" });
+        // Installed providers currently support only isolated empty sessions.
+        timer = setTimeout(() => finish("stopped"), 10 * 60 * 1000);
+        timer.unref();
         this.activity?.("idle");
       })
       .catch(() => finish("blocked"));

@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+# Use Electron's normal sandbox requirements on every desktop.
+root=$(dirname "$(readlink -f "$0")")
+exec "$root/relay" "$@"

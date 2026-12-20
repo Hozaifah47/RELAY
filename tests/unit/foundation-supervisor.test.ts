@@ -44,6 +44,24 @@ function setup(capacity = 32) {
 }
 afterEach(() => vi.useRealTimers());
 describe("supervised utility", () => {
+  it("accepts a runtime batch only for the matching poll", async () => {
+    const { supervisor, children } = setup();
+    const first = supervisor.batch();
+    const child = children[0];
+    child.emit("message", {
+      id: child.sent[0].id,
+      ok: "batch",
+      data: { project: null, cli: [] },
+    });
+    await expect(first).resolves.toEqual({ project: null, cli: [] });
+    const second = supervisor.invoke(read);
+    child.emit("message", {
+      id: child.sent[1].id,
+      ok: "batch",
+      data: { project: null },
+    });
+    await expect(second).rejects.toThrow("Mismatched");
+  });
   it("matches concurrent replies and ignores stale and duplicate results", async () => {
     const { supervisor, children } = setup();
     const one = supervisor.invoke(read),

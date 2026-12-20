@@ -24,6 +24,7 @@ const api = window.relay;
 const sample =
   "Summary | | Summarize the local test.\nChecks | | Verify the results.\nReport | Summary, Checks | Record the outcome.";
 function Setup({ data, run }: { data: Snapshot; run: Run }) {
+  const capped = !!data.resources?.singleWorker;
   const [mixed, mix] = useState(true),
     [single, one] = useState(false),
     [route, select] = useState<Options["route"]>("Auto"),
@@ -56,7 +57,7 @@ function Setup({ data, run }: { data: Snapshot; run: Run }) {
       api.teamStart({
         project: data.project,
         mode: mixed ? "mixed" : "same",
-        limit: single ? 1 : 2,
+        limit: single || capped ? 1 : 2,
         options: {
           route,
           limits: budget,
@@ -92,8 +93,16 @@ function Setup({ data, run }: { data: Snapshot; run: Run }) {
         <button aria-pressed={mixed} onClick={() => mix(!mixed)}>
           {mixed ? "OpenCode + Antigravity" : "OpenCode only"}
         </button>
-        <button aria-pressed={single} onClick={() => one(!single)}>
-          {single ? "One active worker" : "Two active workers"}
+        <button
+          disabled={capped}
+          aria-pressed={capped || single}
+          onClick={() => one(!single)}
+        >
+          {capped
+            ? "One worker · Settings"
+            : single
+              ? "One active worker"
+              : "Two active workers"}
         </button>
       </div>
       {custom && (
@@ -434,7 +443,7 @@ function positions(t: Team) {
     return { x: (col - (width.get(row)! - 1) / 2) * 270, y: row * 115 };
   });
 }
-function Results({ t, run }: Props) {
+function Results({ t, run, capped }: Props & { capped: boolean }) {
   const [tab, change] = useState(t.status === "paused" ? "Tasks" : "Team map"),
     [id, choose] = useState(""),
     [file, pick] = useState("");
@@ -449,7 +458,7 @@ function Results({ t, run }: Props) {
           Team {t.status === "stopping" ? "pause or stop requested" : t.status}
         </h2>
         <small>
-          Local ACP fixtures · {t.route} · {t.limit} active maximum
+          Local ACP fixtures · {t.route} · {capped ? 1 : t.limit} active maximum
         </small>
       </div>
       <small>
@@ -623,7 +632,12 @@ export function TeamPanel({ data, run }: { data: Snapshot; run: Run }) {
       )}
       {t ? (
         <>
-          <Results key={t.id} t={t} run={run} />
+          <Results
+            key={t.id}
+            t={t}
+            run={run}
+            capped={!!data.resources?.singleWorker}
+          />
           {!["running", "stopping"].includes(t.status) &&
             data.teamHistory?.some((a) => a.id !== t.id) && (
               <details>

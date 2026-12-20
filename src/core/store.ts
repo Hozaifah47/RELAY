@@ -1,4 +1,7 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
+import { lstatSync } from "node:fs";
+import { join } from "node:path";
+import { ReadCache } from "./memory/cache";
 import type { Activity } from "../shared/companion";
 import { openDatabase } from "./database";
 import { Authority } from "./authority";
@@ -18,10 +21,13 @@ import { scan, chunks, terms, hash, estimate, type Project } from "./files";
 export class Store {
   activity?: (status: Activity) => void;
   db: DatabaseSync;
-  cache = new Map<string, Excerpt[]>();
+  cache = new ReadCache<Excerpt[]>(32, 2 * 1024 * 1024);
   readonly graphs = new GraphIndex(this);
   readonly authority = new Authority(this);
-  constructor(profile: string, migrations: string) {
+  constructor(
+    private profile: string,
+    migrations: string,
+  ) {
     this.db = openDatabase(profile, migrations);
     this.transaction(() => {
       this.graphs.endReview();
@@ -62,6 +68,29 @@ export class Store {
       }
       this.run("UPDATE tool_runs SET state='uncertain' WHERE state='intent'");
     });
+  }
+  get singleWorker() {
+    return (
+      this.rows("SELECT value FROM settings WHERE key='singleWorker'")[0]
+        ?.value === "1"
+    );
+  }
+  resources() {
+    const wal = lstatSync(join(this.profile, "relay.sqlite-wal"), {
+      throwIfNoEntry: false,
+    });
+    return {
+      singleWorker: this.singleWorker,
+      walBytes: wal?.isFile() ? wal.size : 0,
+      reads: this.cache.size,
+      views: this.graphs.cachedViews,
+    };
+  }
+  releaseCaches() {
+    this.graphs.clear();
+    const [checkpoint] = this.rows("PRAGMA wal_checkpoint(TRUNCATE)");
+    this.db.exec("PRAGMA shrink_memory");
+    return checkpoint.busy === 0;
   }
   transaction<T>(fn: () => T) {
     this.db.exec("BEGIN IMMEDIATE");
@@ -107,12 +136,22 @@ export class Store {
         ? await tokenizer()
         : undefined;
     signal.throwIfAborted();
-    const old = new Map(this.sources(project.id).map((s) => [s.path, s]));
+    const old = new Map(
+      this.rows(
+        "SELECT path,id,revision,modified,summary FROM sources WHERE project=?",
+        project.id,
+      ).map((s) => [String(s.path), s]),
+    );
     this.transaction(() => {
-      const reclassified = [...old.values()].filter((s) => files.has(s.path));
+      const reclassified = [...old.keys()].filter((path) => files.has(path));
       this.graphs.sync(project.id, files, rebuild, approved, countTokens);
-      for (const s of reclassified)
-        if (!files.has(s.path)) this.clearMissions(project.id, s.id);
+      for (const path of reclassified)
+        if (!files.has(path))
+          this.clearMissions(project.id, String(old.get(path)!.id));
+      const insertChunk = this.db.prepare(
+        "INSERT INTO chunks VALUES(?,?,?,?,?,?)",
+      );
+      const deleteChunks = this.db.prepare("DELETE FROM chunks WHERE source=?");
       for (const [path, s] of old)
         if (!files.has(path)) {
           this.run("DELETE FROM sources WHERE id=?", s.id);
@@ -128,7 +167,7 @@ export class Store {
           continue;
         this.cache.clear();
         const id = prev?.id ?? randomUUID();
-        this.run("DELETE FROM chunks WHERE source=?", id);
+        if (prev) deleteChunks.run(id);
         this.run(
           `INSERT INTO sources(id,project,path,revision,modified,summary) VALUES(?,?,?,?,?,?)
  ON CONFLICT(id) DO UPDATE SET modified=excluded.modified,revision=excluded.revision,summary=CASE WHEN sources.locked=1 THEN sources.summary ELSE excluded.summary END`,
@@ -142,15 +181,7 @@ export class Store {
             : f.body.trim().split("\n")[0].slice(0, 120),
         );
         for (const c of chunks(f.body))
-          this.run(
-            "INSERT INTO chunks VALUES(?,?,?,?,?,?)",
-            id,
-            path,
-            c.heading,
-            c.body,
-            c.first,
-            c.last,
-          );
+          insertChunk.run(id, path, c.heading, c.body, c.first, c.last);
       }
     });
   }
@@ -222,7 +253,6 @@ export class Store {
       throw Error(
         "The matching excerpts exceed your budget. Increase the token limit.",
       );
-    if (this.cache.size >= 32) this.cache.clear();
     this.cache.set(key, items);
     return { items, used, hits: 0 };
   }

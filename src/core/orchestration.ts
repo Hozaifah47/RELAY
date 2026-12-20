@@ -151,6 +151,7 @@ export async function schedule(
   signal: AbortSignal,
   save: () => void,
   execute: (s: Step, lease: string) => Promise<void>,
+  maximum: Team["limit"] = 2,
 ) {
   const deadline = Date.now() + t.limits.seconds * 1000 - t.usage.elapsed;
   while (t.steps.some((s) => s.status !== "succeeded")) {
@@ -164,7 +165,9 @@ export async function schedule(
         )
       )
         s.status = "ready";
-    const batch = t.steps.filter((s) => s.status === "ready").slice(0, t.limit);
+    const batch = t.steps
+      .filter((s) => s.status === "ready")
+      .slice(0, Math.min(t.limit, maximum));
     if (!batch.length) throw new Blocked("Blocked dependency.");
     save();
     t.usage.peak = Math.max(t.usage.peak, batch.length);

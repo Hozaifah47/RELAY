@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { ReadCache } from "./cache";
 import type { Relay } from "../relay";
 import { hash, type Project } from "../files";
 import {
@@ -28,7 +29,7 @@ import {
 type Preview = { record: Receipt; wire: string; nodes: Assembly["nodes"] };
 type Session = {
   mission: string;
-  cache: Map<string, Assembly>;
+  cache: ReadCache<Assembly>;
   pending?: Preview;
 };
 type Stage = Receipt["events"][number]["stage"];
@@ -45,7 +46,10 @@ export class GraphService {
   private session(view: View) {
     let s = this.sessions.get(view);
     if (!s) {
-      s = { mission: randomUUID(), cache: new Map() };
+      s = {
+        mission: randomUUID(),
+        cache: new ReadCache<Assembly>(8, 512 * 1024),
+      };
       this.sessions.set(view, s);
     }
     return s;
@@ -210,7 +214,6 @@ export class GraphService {
       const cached = state.cache.get(key);
       const packet = cached ?? assemble(view, cmd.args, count);
       if (!cached) {
-        if (state.cache.size >= 8) state.cache.clear();
         state.cache.set(key, packet);
       }
       const turn = randomUUID();

@@ -38,5 +38,8 @@ for attempt in {1..100}; do
 done
 wmctrl -m
 kill -0 "${children[2]}"
+if [[ "${RELAY_TEST_STANDALONE:-0}" == 1 ]]; then
+  RELAY_TEST_X11=1 node scripts/check-offline.mjs
+fi
 if (( $# == 0 )); then set -- companion.spec.ts; fi
 RELAY_TEST_X11=1 node_modules/.bin/playwright test "$@" --output=.cache/ember-results

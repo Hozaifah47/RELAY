@@ -99,6 +99,14 @@ export const layout = z.strictObject({
 });
 export type Layout = z.infer<typeof layout>;
 export const snapshot = z.object({
+  resources: z
+    .strictObject({
+      singleWorker: z.boolean(),
+      walBytes: z.number().nonnegative(),
+      reads: z.number().int().nonnegative(),
+      views: z.number().int().nonnegative(),
+    })
+    .optional(),
   workflows: workflows.optional(),
   gateway: gateway.optional(),
   cli: z.array(cliState).optional(),
@@ -137,8 +145,22 @@ export const snapshot = z.object({
   bytes: z.number(),
 });
 export type Snapshot = z.infer<typeof snapshot>;
+export const runtimeBatch = snapshot
+  .pick({
+    project: true,
+    agent: true,
+    cli: true,
+    team: true,
+    gateway: true,
+    permissions: true,
+  })
+  .strict();
+export type RuntimeBatch = z.infer<typeof runtimeBatch>;
 const project = { project: id };
 export const commands = {
+  releaseCaches: z.strictObject({}),
+  setSingleWorker: z.strictObject({ enabled: z.boolean() }),
+  runtimeBatch: z.strictObject({}),
   ...workflowCommands,
   toolStatus: z.strictObject({}),
   saveCompanion: companionSettings,
@@ -298,6 +320,7 @@ export const coreFailure = z.strictObject({
   fatal: z.enum(["storage", "protocol"]),
 });
 export const reply = z.discriminatedUnion("ok", [
+  z.strictObject({ id, ok: z.literal("batch"), data: runtimeBatch }),
   z.strictObject({ id, ok: z.literal(true), data: snapshot }),
   z.strictObject({
     id,
@@ -307,7 +330,9 @@ export const reply = z.discriminatedUnion("ok", [
 ]);
 export const graphInvalidation = z.strictObject({ invalidated: id });
 export type Bridge = {
-  [K in Operation]: (args: Args<K>) => Promise<Snapshot>;
+  [K in Operation]: (
+    args: Args<K>,
+  ) => Promise<K extends "runtimeBatch" ? RuntimeBatch : Snapshot>;
 } & {
   onGraphInvalidation: (listener: (project: string) => void) => () => void;
   onWorkflows: (

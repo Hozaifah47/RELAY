@@ -348,6 +348,7 @@ export class TeamRunner {
       controller.signal,
       () => this.save(),
       (s, lease) => this.execute(t, s, lease, controller.signal),
+      this.db.singleWorker ? 1 : 2,
     )
       .then(() => {
         controller.signal.throwIfAborted();

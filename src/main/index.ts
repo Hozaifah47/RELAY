@@ -73,6 +73,12 @@ function launch() {
     },
   );
 }
+// Chromium can still request a dictionary when spellchecking is disabled.
+// Route any fallback to a local path outside the renderer asset allowlist.
+app.on("session-created", (created) => {
+  created.setSpellCheckerDictionaryDownloadURL("relay://app/disabled/");
+  created.setSpellCheckerEnabled(false);
+});
 async function openWindow() {
   const ui = session.fromPartition("relay-ui", { cache: false });
   if (url === startURL)
@@ -200,6 +206,7 @@ async function openWindow() {
       }
       checkCaller();
       const cmd = validate(op, args);
+      if (cmd.op === "runtimeBatch") return supervisor.batch();
       if (
         op.startsWith("policy") ||
         reviewedTools.has(op) ||

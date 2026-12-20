@@ -1,5 +1,13 @@
 import { createRoot } from "react-dom/client";
-import { useEffect, useMemo, useState, useRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useRef,
+  lazy,
+  Suspense,
+  type ReactNode,
+} from "react";
 import type { Layout } from "../shared/protocol";
 import { commands, defaults, parse, processes, events } from "./terminal";
 import { render } from "../shared/digest";
@@ -36,7 +44,9 @@ import { Agents, usePrompt } from "./Agents";
 import { Permissions } from "./Permissions";
 import { containsSecret } from "../shared/privacy";
 import { Cable } from "lucide-react";
-import { TeamPanel } from "./TeamPanel";
+const TeamPanel = lazy(async () => ({
+  default: (await import("./TeamPanel")).TeamPanel,
+}));
 import { GraphMemory } from "./GraphMemory";
 import { Yggdrasil } from "./Yggdrasil";
 import { CompanionPreferences } from "./CompanionSettings";
@@ -699,6 +709,11 @@ export function App() {
     proc?.group ||
     data?.gateway?.current?.status === "running"
   );
+  const cliOnly =
+    !!cliActive &&
+    !proc?.solo &&
+    !proc?.group &&
+    data?.gateway?.current?.status !== "running";
   useEffect(() => {
     if (!live) return;
     let ended = false,
@@ -708,7 +723,7 @@ export function App() {
       if (document.hidden || polling) return;
       polling = true;
       try {
-        const next = await api.agentStatus({});
+        const next = await api.runtimeBatch({});
         if (!ended)
           set((old) =>
             old && old.project === next.project
@@ -728,7 +743,8 @@ export function App() {
       } finally {
         polling = false;
       }
-      if (!ended && !document.hidden) timer = setTimeout(poll, 400);
+      if (!ended && !document.hidden)
+        timer = setTimeout(poll, cliOnly ? 2000 : 400);
     };
     const wake = () => {
       clearTimeout(timer);
@@ -741,7 +757,7 @@ export function App() {
       ended = true;
       clearTimeout(timer);
     };
-  }, [live]);
+  }, [live, cliOnly, project]);
   const m = data?.current,
     p = m?.payload,
     thread = page === "Thread" && m;
@@ -1376,10 +1392,60 @@ export function App() {
               </>
             ))}
           {page === "Agents" && <Agents data={data} run={run} />}
-          {page === "Team" && <TeamPanel key={project} data={data} run={run} />}
+          {page === "Team" && (
+            <Suspense fallback={<p role="status">Opening team…</p>}>
+              <TeamPanel key={project} data={data} run={run} />
+            </Suspense>
+          )}
           {page === "Settings" && (
             <>
               <h1>Settings</h1>
+              {data.resources && (
+                <>
+                  <h2 className={s.caption}>Storage and workers</h2>
+                  <div className={s.row}>
+                    <div className={s.storage}>
+                      <strong>
+                        {(data.bytes / 1048576).toFixed(2)} MiB database
+                      </strong>
+                      <small>
+                        {Math.ceil(data.resources.walBytes / 1024)} KiB journal
+                        · {data.resources.reads} cached{" "}
+                        {data.resources.reads === 1 ? "search" : "searches"} ·{" "}
+                        {data.resources.views} graph{" "}
+                        {data.resources.views === 1 ? "view" : "views"}
+                      </small>
+                    </div>
+                    <button
+                      className={s.clearReads}
+                      disabled={busy}
+                      onClick={() => run(api.releaseCaches({}))}
+                    >
+                      Clear read caches
+                    </button>
+                  </div>
+                  <small>
+                    Clearing trims the SQLite journal and resets graph previews.
+                    Files, history and schedules stay intact.
+                  </small>
+                  <label className={s.toggle}>
+                    <input
+                      type="checkbox"
+                      checked={data.resources.singleWorker}
+                      disabled={busy || proc.group}
+                      onChange={(e) =>
+                        run(api.setSingleWorker({ enabled: e.target.checked }))
+                      }
+                    />
+                    Limit teams to one active worker
+                  </label>
+                  <small>
+                    {proc.group
+                      ? "Pause the team to change this limit."
+                      : "Applies to new and resumed teams in every workspace."}
+                  </small>
+                </>
+              )}
               <CompanionPreferences data={data} run={run} busy={busy} />
               <Permissions data={data} run={run} />
               <h2>Folder permissions</h2>
@@ -1474,11 +1540,12 @@ export function App() {
             <h3>Local memory</h3>
             <button onClick={() => navigate("Memory")}>
               <Database />
-              {data.sources.length} indexed notes
+              {data.sources.length} indexed{" "}
+              {data.sources.length === 1 ? "note" : "notes"}
               {!!data.graphs?.length &&
                 " · " + data.graphs.length + " ObjectGraph"}
             </button>
-            <small>{(data.bytes / 1048576).toFixed(2)} MB · SQLite</small>
+            <small>{(data.bytes / 1048576).toFixed(2)} MiB · SQLite</small>
             <h3>Context budget</h3>
             <button onClick={() => show(!detail)} aria-expanded={detail}>
               {budget.toLocaleString()} tokens <SlidersHorizontal />

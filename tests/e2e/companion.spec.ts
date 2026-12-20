@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { launchDesktop } from "./harness";
@@ -71,6 +72,8 @@ test("saves companion settings across relaunch and keeps Wayland disabled", asyn
 });
 
 test("X11 desktop passes clicks through Ember and displays real agent states", async ({}, info) => {
+  const sustained = process.env.RELAY_TEST_SUSTAINED === "1";
+  if (sustained) test.setTimeout(110000);
   test.skip(
     process.env.RELAY_TEST_X11 !== "1",
     "Needs a dedicated composited X11 test desktop",
@@ -208,20 +211,45 @@ test("X11 desktop passes clicks through Ember and displays real agent states", a
       info.outputPath("ember-x11.png"),
     ]);
     const measure = async (mode: string) => {
+      const pid = (await pixel()).pid as number;
+      const duration = sustained ? 30000 : 1500;
+      const privateKiB = () => {
+        try {
+          const rollup = readFileSync("/proc/" + pid + "/smaps_rollup", "utf8");
+          const values = [
+            ...rollup.matchAll(/^Private_(?:Clean|Dirty):\s+(\d+)/gm),
+          ];
+          return values.length === 2
+            ? values.reduce((sum, v) => sum + Number(v[1]), 0)
+            : null;
+        } catch {
+          return null;
+        }
+      };
+      const initial = privateKiB();
       const sample = await app.evaluate(
-        async ({ app }, pid) => {
+        async ({ app }, { pid, duration }) => {
           const read = () => app.getAppMetrics().find((m) => m.pid === pid);
           read();
-          await new Promise((resolve) => setTimeout(resolve, 1500));
+          await new Promise((resolve) => setTimeout(resolve, duration));
           const { memory, cpu } = read()!;
           return {
             rssKiB: memory.workingSetSize,
             percentCPUUsage: cpu.percentCPUUsage,
           };
         },
-        (await pixel()).pid,
+        { pid, duration },
       );
-      console.log("Ember renderer", mode, sample);
+      console.log(
+        "Ember renderer",
+        mode,
+        JSON.stringify({
+          ...sample,
+          duration,
+          initialPrivateKiB: initial,
+          finalPrivateKiB: privateKiB(),
+        }),
+      );
     };
     await measure("roam");
     await toggle(false);

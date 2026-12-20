@@ -11,7 +11,7 @@ export function CliPanel({ data, run }: Controls) {
       <summary>Installed CLI sessions · {active.length} open</summary>
       <p>
         Start a new session in a temporary workspace. Each CLI has a private
-        home and no external network. Closing discards the session.
+        home and no external network. Empty sessions close after 10 minutes.
       </p>
       <p>
         Account access, prompts and native tools are blocked. Existing terminal

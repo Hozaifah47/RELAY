@@ -49,6 +49,7 @@ export class Relay extends Store {
         "layout:" + id,
       )[0]?.value;
     return snapshot.parse({
+      resources: this.resources(),
       layout: saved
         ? layout.safeParse(JSON.parse(String(saved))).data
         : undefined,
@@ -76,6 +77,21 @@ export class Relay extends Store {
     signal = new AbortController().signal,
     grant?: "once" | "day",
   ): Promise<Snapshot> {
+    if (cmd.op === "setSingleWorker") {
+      this.run(
+        "INSERT OR REPLACE INTO settings VALUES('singleWorker',?)",
+        cmd.args.enabled ? "1" : "0",
+      );
+      return this.view();
+    }
+    if (cmd.op === "releaseCaches") {
+      const trimmed = this.releaseCaches();
+      return this.view({
+        notice: trimmed
+          ? "Read caches cleared. SQLite journal trimmed."
+          : "Read caches cleared. Journal in use. Try again later.",
+      });
+    }
     if (cmd.op === "localWorkspace") {
       this.graphs.endReview();
       this.run("DELETE FROM settings WHERE key='project'");

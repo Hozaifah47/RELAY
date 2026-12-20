@@ -86,6 +86,15 @@ test("measures first and repeat launch, indexing and a two-worker offline run", 
     );
     const search = Date.now() - indexed;
     expect(result.matches).toHaveLength(2);
+    const batch = await page.evaluate(() => window.relay.runtimeBatch({}));
+    expect(batch.project).toBe(project);
+    expect(batch).not.toHaveProperty("sources");
+    expect(batch).not.toHaveProperty("history");
+    console.log(
+      "Status bytes",
+      JSON.stringify(result).length,
+      JSON.stringify(batch).length,
+    );
     let peak = 0,
       observed = 0,
       samples = 0;
@@ -116,7 +125,7 @@ test("measures first and repeat launch, indexing and a two-worker offline run", 
     const finished = await page.evaluate(() => window.relay.teamStatus({}));
     expect(finished.team?.usage.peak).toBe(2);
     expect(observed).toBe(2);
-    expect(sample(root).workers).toBe(0);
+    await expect.poll(() => sample(root).workers).toBe(0);
     expect(errors).toEqual([]);
     await app.close();
     closed = true;
@@ -135,6 +144,87 @@ test("measures first and repeat launch, indexing and a two-worker offline run", 
     );
   } finally {
     if (!closed) await desktop.app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("uses keyboard resource controls in high contrast without losing work", async ({}, info) => {
+  const home = await mkdtemp(join(tmpdir(), "relay-keyboard-"));
+  const notes = join(home, "notes");
+  await mkdir(notes);
+  await writeFile(join(notes, "cue.md"), "Playback timing decision");
+  const { app, page, errors } = await launchDesktop(home, notes);
+  try {
+    await page.emulateMedia({ contrast: "more", reducedMotion: "reduce" });
+    const prompt = page.getByLabel("Mission goal");
+    async function enter(text: string) {
+      await prompt.fill(text);
+      await prompt.press("Enter");
+    }
+    await enter("/attach");
+    await expect(
+      page.getByRole("button", { name: "notes", exact: true }).first(),
+    ).toBeVisible();
+    await enter("Playback timing");
+    await expect(
+      page.getByRole("button", { name: "Approve once", exact: true }),
+    ).toBeVisible();
+    await enter("/settings");
+    await expect(
+      page.getByText("1 indexed note", { exact: true }),
+    ).toBeVisible();
+    const clear = page.getByRole("button", { name: "Clear read caches" });
+    const limit = page.getByLabel("Limit teams to one active worker");
+    await clear.focus();
+    await page.keyboard.press("Tab");
+    await expect(limit).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(limit).toBeChecked();
+    await page.keyboard.press("Shift+Tab");
+    await expect(clear).toBeFocused();
+    await expect(page.locator("main")).toContainText("1 cached search");
+    for (const [width, height] of [
+      [1366, 768],
+      [1024, 700],
+      [360, 620],
+    ]) {
+      await app.evaluate(
+        ({ BrowserWindow }, [width, height]) =>
+          BrowserWindow.getAllWindows()[0].setContentSize(width, height),
+        [width, height],
+      );
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+      await page.locator("main").evaluate((el) => (el.scrollTop = 0));
+      expect(
+        await page
+          .locator("main")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+      await page.screenshot({
+        path: info.outputPath("resources-" + width + ".png"),
+      });
+    }
+    await page.emulateMedia({
+      forcedColors: "active",
+      reducedMotion: "reduce",
+    });
+    await expect(clear).toHaveCSS("outline-width", "3px");
+    await clear.press("Enter");
+    await expect(page.getByRole("alert")).toContainText("journal trimmed");
+    const state = await page.evaluate(() => window.relay.agentStatus({}));
+    expect(state.resources).toMatchObject({
+      reads: 0,
+      views: 0,
+      singleWorker: true,
+    });
+    expect(state.current?.state).toBe("waiting");
+    await enter("/team");
+    await expect(
+      page.getByRole("button", { name: "One worker · Settings" }),
+    ).toBeDisabled();
+    expect(errors).toEqual([]);
+  } finally {
+    await app.close();
     await rm(home, { recursive: true, force: true });
   }
 });

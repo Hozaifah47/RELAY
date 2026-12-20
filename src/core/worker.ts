@@ -210,6 +210,23 @@ function start() {
           if ((await cancelled) === false)
             throw Error("No active turn. Refresh the workspace.");
           const policy = core.authority;
+          if (cmd.op === "runtimeBatch") {
+            port.postMessage(
+              reply.parse({
+                id: r.id,
+                ok: "batch",
+                data: {
+                  project: core.active?.id ?? null,
+                  agent: session.state,
+                  team: team.state,
+                  gateway: gateway.state,
+                  cli: cli.state,
+                  permissions: policy.summary(),
+                },
+              }),
+            );
+            return;
+          }
           const previous = policy.project;
           if (halt || cmd.op === "forget") personal.clear();
           controller.signal.throwIfAborted();
@@ -220,6 +237,8 @@ function start() {
             policy.revoke(cmd.args.project, cmd.args.id);
           const teamBusy =
             team.state && ["running", "stopping"].includes(team.state.status);
+          if (teamBusy && cmd.op === "setSingleWorker")
+            throw Error("Pause the team before changing its worker limit.");
           const agentBusy =
             session.state &&
             ["starting", "running", "waiting", "interrupting"].includes(
