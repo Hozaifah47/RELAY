@@ -41,6 +41,7 @@ import { GraphMemory } from "./GraphMemory";
 import { Yggdrasil } from "./Yggdrasil";
 import { CompanionPreferences } from "./CompanionSettings";
 import { Tools } from "./Tools";
+import { Routines } from "./Routines";
 import { Workflow } from "lucide-react";
 
 const api = window.relay;
@@ -660,6 +661,13 @@ export function App() {
     void run(api.snapshot({})).then(focus);
   }, []);
   const project = data?.project;
+  useEffect(
+    () =>
+      api.onWorkflows(({ project, workflows }) => {
+        set((old) => (old?.project === project ? { ...old, workflows } : old));
+      }),
+    [],
+  );
   useEffect(() => {
     if (!project || (page !== "Memory" && !data?.graph)) return;
     return api.onGraphInvalidation((id) => {
@@ -740,7 +748,15 @@ export function App() {
   const waiting = !!(p && m && ["waiting", "paused"].includes(m.state));
   const pending =
     data?.history.filter((i) => ["waiting", "paused"].includes(i.state)) ?? [];
-  const reviews = pending.length + Number(!!data?.agent?.pending);
+  const routineReviews =
+    data?.workflows?.inbox.filter(
+      (i) =>
+        i.result === "review" ||
+        i.result === "uncertain" ||
+        i.alert === "uncertain",
+    ).length ?? 0;
+  const reviews =
+    pending.length + Number(!!data?.agent?.pending) + routineReviews;
   const decide = (decision: Args<"decide">["decision"]) =>
     m &&
     p &&
@@ -1018,7 +1034,7 @@ export function App() {
                 v === page ||
                 (v === "Missions" &&
                   (home || !!thread || panels.some(([x]) => x === page))) ||
-                (v === "Tools" && page === "Settings")
+                (v === "Tools" && (page === "Settings" || page === "Routines"))
                   ? "page"
                   : undefined
               }
@@ -1026,6 +1042,9 @@ export function App() {
             >
               <Icon />
               <span>{v}</span>
+              {v === "Tools" && !!data.workflows?.inbox.length && (
+                <em title="Routine inbox">{data.workflows.inbox.length}</em>
+              )}
             </button>
           ))}
         </nav>
@@ -1166,6 +1185,11 @@ export function App() {
           {page === "Approvals" && (
             <>
               <h1>Approvals</h1>
+              {!!routineReviews && (
+                <button onClick={() => go("Routines")}>
+                  Review routines · {routineReviews}
+                </button>
+              )}
               {data.agent?.pending && (
                 <button onClick={() => go("Agents")}>
                   Review Codex fixture · {data.agent.pending.name}
@@ -1191,7 +1215,8 @@ export function App() {
                 Enter a goal to preview a local digest. Attach a folder with
                 /attach. @codex opens a local fixture draft for review. Use
                 /file for a document or screenshot, /read followed by a page
-                address, or /calculator for a reviewed launch.
+                address, or /calculator for a reviewed launch. Use /routines for
+                reminders, schedules and the local inbox.
               </p>
               <p>
                 Ctrl K opens commands. Use ↑ ↓ and Enter to select. Escape
@@ -1223,6 +1248,16 @@ export function App() {
               <p>Local selection only. No confirmed agent delivery.</p>
             </>
           )}
+          {page === "Routines" && (
+            <Routines
+              key={project}
+              data={data}
+              run={run}
+              busy={busy}
+              team={() => go("Team")}
+              tools={() => navigate("Tools")}
+            />
+          )}
           {page === "Tools" && (
             <Tools
               key={project}
@@ -1230,6 +1265,7 @@ export function App() {
               run={run}
               busy={busy}
               settings={() => go("Settings")}
+              routines={() => go("Routines")}
             />
           )}
           {thread && (
@@ -1352,6 +1388,14 @@ export function App() {
                 Writes always require review.
               </p>
               {folder}
+              {project && (
+                <button
+                  className={s.line}
+                  onClick={() => run(api.localWorkspace({}), "Routines")}
+                >
+                  Switch to local workspace
+                </button>
+              )}
               {data.projects.map((i) => (
                 <button
                   key={i.id}
@@ -1376,7 +1420,7 @@ export function App() {
                     </button>
                     <Confirm
                       title="Revoke access"
-                      detail="Remove indexed content and related mission data for this folder. Saved files remain."
+                      detail="Remove indexed content, routines, inbox and related mission data for this folder. Saved files remain."
                       action={() => run(api.revoke({ project }))}
                     />
                   </div>

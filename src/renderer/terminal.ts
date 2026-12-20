@@ -14,6 +14,7 @@ export const routes = {
   "/agents": "Agents",
   "/memory": "Memory",
   "/tools": "Tools",
+  "/routines": "Routines",
   "/settings": "Settings",
   "/activity": "Activity",
   "/diff": "Diff",
@@ -151,6 +152,15 @@ export function processes(data: Snapshot) {
 }
 export function events(data: Snapshot) {
   const list = [
+    ...(data.workflows?.history ?? []).map((o) => ({
+      who: "Routines",
+      time: o.stamp,
+      text:
+        (data.workflows?.routines.find((r) => r.id === o.routine)?.template
+          .title ?? "Routine") +
+        " · " +
+        o.result,
+    })),
     ...(data.cli ?? [])
       .filter((c) => c.started)
       .map((c) => ({

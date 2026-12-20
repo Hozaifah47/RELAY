@@ -31,7 +31,11 @@ HOME="$temp" fluxbox -no-slit -no-toolbar -rc "$temp/flux" >"$temp/flux.log" 2>&
 children+=("$!")
 xcompmgr -n &
 children+=("$!")
-sleep 1
+for attempt in {1..100}; do
+  kill -0 "${children[1]}"
+  if wmctrl -m >/dev/null 2>&1; then break; fi
+  sleep .1
+done
 wmctrl -m
 kill -0 "${children[2]}"
 if (( $# == 0 )); then set -- companion.spec.ts; fi

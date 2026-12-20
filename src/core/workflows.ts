@@ -240,10 +240,11 @@ export class WorkflowQueue {
           key,
         );
         // Keep one unread delivery per routine. Earlier outcomes remain in history.
-        this.db.run(
-          "UPDATE occurrences SET unread=0 WHERE routine=? AND unread=1 AND result NOT IN ('review','uncertain','preparing') AND alert NOT IN ('uncertain','intent')",
-          key,
-        );
+        if (result !== "skipped")
+          this.db.run(
+            "UPDATE occurrences SET unread=0 WHERE routine=? AND unread=1 AND result NOT IN ('review','uncertain','preparing') AND alert NOT IN ('uncertain','intent')",
+            key,
+          );
         const inserted = this.db.run(
           `INSERT INTO occurrences(id,routine,due,stamp,result,evidence,alert,unread)
  VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(routine,due) DO NOTHING`,
@@ -256,6 +257,8 @@ export class WorkflowQueue {
           alert ? "intent" : "off",
           Number(result !== "skipped"),
         );
+        if (!future && !pending && result !== "review")
+          this.db.authority.withdraw(this.intent(key, t));
         if (inserted.changes) return { uuid, result, alert };
       });
       if (!item) continue;

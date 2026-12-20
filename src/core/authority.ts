@@ -82,7 +82,10 @@ export class Authority {
       mode: this.mode,
       project: this.project,
       rules: this.db.rows(
-        "SELECT id,principal,tool,kind,expires,substr(scope,1,10) AS scope FROM permissions WHERE project=? AND (expires IS NULL OR expires>?) ORDER BY created DESC",
+        `SELECT p.id,principal,tool,kind,expires,
+          coalesce(json_extract(r.template,'$.title') || ' · ', '') || substr(scope,1,10) AS scope
+          FROM permissions p LEFT JOIN routines r ON p.tool='routine' AND p.task=r.id AND p.project=r.project
+          WHERE p.project=? AND (expires IS NULL OR expires>?) ORDER BY created DESC`,
         this.project,
         Date.now(),
       ),
@@ -230,7 +233,9 @@ export class Authority {
       i.tool,
       kind,
       scope,
-      kind === "once" || kind === "task" ? i.task : null,
+      kind === "once" || kind === "task" || i.tool === "routine"
+        ? i.task
+        : null,
       expires,
       now,
     );

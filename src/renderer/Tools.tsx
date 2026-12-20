@@ -105,7 +105,8 @@ export function Tools({
   run,
   busy,
   settings,
-}: Controls & { busy: boolean; settings: () => void }) {
+  routines,
+}: Controls & { busy: boolean; settings: () => void; routines: () => void }) {
   const [a, left] = useState(""),
     [b, right] = useState("");
   const [url, edit] = useState(data.tool?.report?.url ?? "");
@@ -135,6 +136,12 @@ export function Tools({
     <>
       <div className={s.row}>
         <h1 className={t.title}>Tools</h1>
+        <button onClick={routines}>
+          Routines
+          {data.workflows?.inbox.length
+            ? " · " + data.workflows.inbox.length + " new"
+            : ""}
+        </button>
         <button onClick={settings}>
           <Settings2 />
           Permissions and settings
@@ -342,8 +349,6 @@ export function Tools({
           {observe && (
             <small>Observe mode blocks scripts and app launches.</small>
           )}
-          <h2 className={s.caption}>Routines</h2>
-          <p>Scheduling is unavailable in this build.</p>
         </>
       )}
       {Boolean(data.toolHistory?.length) && (

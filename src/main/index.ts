@@ -231,9 +231,16 @@ async function openWindow() {
           message:
             "Allow this routine in " + (state.root || "Local workspace") + "?",
           detail: [
+            "Owner · Routines · review expires in two minutes",
             t.title,
             t.action.kind === "team"
-              ? "Queue a local team for review each time. No automatic launch."
+              ? "Queue a local team for review each time. No automatic launch.\n" +
+                (t.action.setup.plan?.goal ?? "OrpheTune lyrics") +
+                " · " +
+                t.action.setup.route +
+                " · " +
+                t.action.setup.limit +
+                " max active"
               : t.action.kind === "memory"
                 ? "Count indexed notes and digests needing attention."
                 : "Deliver a reminder to the local inbox.",

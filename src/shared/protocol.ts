@@ -79,6 +79,7 @@ export const layout = z.strictObject({
     "Memory",
     "Agents",
     "Tools",
+    "Routines",
     "Settings",
     "Team",
     "Approvals",

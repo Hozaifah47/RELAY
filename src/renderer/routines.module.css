@@ -1,0 +1,100 @@
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 18px 0 4px;
+  border-bottom: 1px solid var(--edge);
+}
+.tabs button[aria-pressed="true"] {
+  box-shadow: inset 0 -2px var(--gold);
+}
+.record {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  flex-wrap: wrap;
+  border-top: none;
+  margin: 0;
+  padding: 14px 0;
+}
+.record > div:first-child {
+  flex: 1 1 300px;
+}
+.record small,
+.record summary {
+  margin-block: 4px;
+}
+.form {
+  max-width: 850px;
+  margin-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+.fields {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+.fields label {
+  flex: 1 1 150px;
+}
+.fields label:has(input[type="datetime-local"]) {
+  flex-basis: 235px;
+}
+.fields label:has(input[list]) {
+  flex-basis: 205px;
+}
+.fields select,
+.fields input {
+  width: 100%;
+  color: var(--paper);
+  margin-top: 3px;
+}
+.fields .wide {
+  flex: 2 1 220px;
+}
+.toggle {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  gap: 7px;
+  cursor: pointer;
+  margin-right: 12px;
+}
+.toggle input {
+  cursor: pointer;
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+  min-width: 17px;
+  margin: 0;
+}
+.heading h1 {
+  flex-basis: max-content;
+}
+@media (max-width: 540px) {
+  .heading button:first-child span,
+  .heading button:last-child svg {
+    display: none;
+  }
+  .heading {
+    gap: 4px;
+  }
+  .heading button:first-child {
+    justify-content: center;
+  }
+  .fields label,
+  .fields .wide {
+    flex-basis: 100%;
+  }
+  .tabs {
+    gap: 0;
+  }
+  .tabs button {
+    padding-inline: 5px;
+  }
+  .toggle {
+    margin: 0;
+  }
+}
