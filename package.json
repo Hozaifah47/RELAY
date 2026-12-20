@@ -31,6 +31,7 @@
     "test:ember": ". ./scripts/node-path.sh && node --test --test-isolation=none Ember-Terminal-v3/ember-companion/tests/*.test.cjs && vitest run tests/unit/companion.test.ts",
     "test:team": ". ./scripts/node-path.sh && vitest run tests/unit/team --reporter=verbose",
     "test:cli-local": ". ./scripts/node-path.sh && vitest run tests/contract/cli-local --reporter=verbose --silent=false",
+    "test:antigravity-local": ". ./scripts/node-path.sh && vitest run tests/contract/antigravity-local --reporter=verbose --silent=false",
     "test:gateway": ". ./scripts/node-path.sh && vitest run tests/unit/gateway --reporter=verbose",
     "test:catalog": ". ./scripts/node-path.sh && vitest run tests/contract/catalog --reporter=verbose --silent=false",
     "bench:team": ". ./scripts/node-path.sh && vitest run tests/bench/team --reporter=verbose --silent=false",

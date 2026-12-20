@@ -1,0 +1,62 @@
+import { expect, it } from "vitest";
+import * as acp from "@agentclientprotocol/sdk";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { Readable, Writable } from "node:stream";
+import { isolatedCli, stopGroup } from "../../src/core/adapters/isolation";
+
+it("negotiates installed Antigravity ACP and requires authentication before an empty session", async () => {
+  const binary = join(homedir(), ".local/bin/agy");
+  const file = statSync(binary);
+  expect([0, process.getuid!()]).toContain(file.uid);
+  expect(file.mode & 0o022).toBe(0);
+  const { command, args, env } = isolatedCli(binary, "agy");
+  const child = spawn(command, args, {
+    cwd: "/tmp",
+    env,
+    detached: true,
+    timeout: 15000,
+    killSignal: "SIGKILL",
+  });
+  const closed = once(child, "close");
+  child.stderr.resume();
+  const stream = acp.ndJsonStream(
+    Writable.toWeb(child.stdin) as WritableStream<Uint8Array>,
+    Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
+  );
+  const connection = acp
+    .client()
+    .onRequest("session/request_permission", () => ({
+      outcome: { outcome: "cancelled" as const },
+    }))
+    .connect(stream);
+  try {
+    const init = await connection.agent.request("initialize", {
+      protocolVersion: acp.PROTOCOL_VERSION,
+      clientCapabilities: {},
+    });
+    expect(init.protocolVersion).toBe(acp.PROTOCOL_VERSION);
+    expect(init.agentInfo?.name).toBe("Antigravity ACP Server");
+    expect(init.agentInfo?.version).toMatch(/^\d+\.\d+\.\d+/);
+    expect(init.authMethods?.length).toBeGreaterThan(0);
+    console.log(
+      init.agentInfo?.name,
+      init.agentInfo?.version,
+      "ACP",
+      init.protocolVersion,
+    );
+    await expect(
+      connection.agent.request("session/new", {
+        cwd: "/tmp/work",
+        mcpServers: [],
+      }),
+    ).rejects.toMatchObject({ code: -32000 });
+  } finally {
+    connection.close();
+    stopGroup(child);
+    await closed;
+  }
+}, 20000);

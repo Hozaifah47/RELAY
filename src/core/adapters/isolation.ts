@@ -70,7 +70,10 @@ export function stopGroup(child?: ChildProcess) {
 
 // A private loopback lets the OpenCode ACP process talk to its own server.
 // No project, home, host sockets, network interfaces or CLI configuration mounted.
-export function isolatedCli(binary: string, name: "codex" | "opencode") {
+export function isolatedCli(
+  binary: string,
+  name: "codex" | "opencode" | "agy",
+) {
   if (
     process.platform !== "linux" ||
     process.arch !== "x64" ||
@@ -84,6 +87,7 @@ export function isolatedCli(binary: string, name: "codex" | "opencode") {
     "libpthread.so.0",
     "libdl.so.2",
     "libm.so.6",
+    ...(name === "agy" ? ["libresolv.so.2", "librt.so.1"] : []),
   ];
   const program = "/bin/" + name;
   return {
@@ -104,7 +108,7 @@ export function isolatedCli(binary: string, name: "codex" | "opencode") {
       "/tmp/work",
       "--chdir",
       "/tmp/work",
-      ...(name === "opencode"
+      ...(name !== "codex"
         ? [
             ...libraries.flatMap((lib) => [
               "--ro-bind",
@@ -122,7 +126,9 @@ export function isolatedCli(binary: string, name: "codex" | "opencode") {
       program,
       ...(name === "codex"
         ? ["app-server", "-c", "analytics.enabled=false"]
-        : ["acp"]),
+        : name === "agy"
+          ? ["acp", "--stdio", "--disable-telemetry", "--sandbox"]
+          : ["acp"]),
     ],
     env: {
       HOME: "/tmp",
@@ -130,10 +136,12 @@ export function isolatedCli(binary: string, name: "codex" | "opencode") {
       TMPDIR: "/tmp",
       ...(name === "codex"
         ? { CODEX_HOME: "/tmp" }
-        : {
-            OPENCODE_DISABLE_AUTOUPDATE: "true",
-            OPENCODE_DISABLE_MODELS_FETCH: "true",
-          }),
+        : name === "opencode"
+          ? {
+              OPENCODE_DISABLE_AUTOUPDATE: "true",
+              OPENCODE_DISABLE_MODELS_FETCH: "true",
+            }
+          : {}),
     },
   };
 }
