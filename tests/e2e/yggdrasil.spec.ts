@@ -174,6 +174,24 @@ test("clusters a thousand duplicate labels and resizes without overlap", async (
     await expect(page.getByText(/1–64 \/ 1000/)).toBeVisible();
     await frame();
     const open = Date.now() - start;
+    const intervals = await points.evaluateAll(async (buttons) => {
+      const times: number[] = [];
+      for (let i = 0; i <= 30; i++) {
+        (buttons[i % buttons.length] as HTMLButtonElement).focus();
+        times.push(
+          await new Promise<number>((resolve) =>
+            requestAnimationFrame(resolve),
+          ),
+        );
+      }
+      const gaps = times
+        .slice(1)
+        .map((t, i) => t - times[i])
+        .sort((a, b) => a - b);
+      return { median: gaps[14], p95: gaps[28] };
+    });
+    console.log("Yggdrasil focus frames ms", intervals);
+    expect(intervals.median).toBeGreaterThan(0);
     const resize = [];
     for (const w of [1024, 1366, 1024, 1366]) {
       start = Date.now();

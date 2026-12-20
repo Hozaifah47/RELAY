@@ -41,9 +41,10 @@ export async function launchDesktop(
     await expect(page.getByLabel("Mission goal")).toBeVisible({
       timeout: 10000,
     });
-    console.log("Ready ms", Date.now() - begin);
+    const readyMs = Date.now() - begin;
+    console.log("Ready ms", readyMs);
     expect(await page.evaluate(() => typeof window.require)).toBe("undefined");
-    return { app, page, errors };
+    return { app, page, errors, readyMs };
   } catch (error) {
     await app.close();
     throw error;

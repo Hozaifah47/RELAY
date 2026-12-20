@@ -17,6 +17,7 @@ Start with [the latest checkpoint](docs/STATUS.md) and [the ten-phase roadmap](d
 2. Keep main stable. Use focused feature or fix branches, Conventional Commits and automatic pushes for tested checkpoints. Use pull requests for milestone integration when available. Respect branch protections. Never force-push, rewrite shared history or destructively reset. If authentication is unavailable, continue locally and report pending synchronization.
 3. Follow the [README](README.md) for the pinned Node toolchain and test prerequisites. Run phase acceptance tests, relevant benchmarks, `npm test` and `npm run verify:foundation` before integration. Fix regressions. Keep credentials, personal profiles, databases, dependencies, caches and build output out of Git.
 4. Maintain the README, changelog, ignore rules, environment example, roadmap and status record. Use Semantic Versioning and tag verified stable releases only.
+5. For final project verification, integrate the tested changes into main first. Repeat acceptance and packaging from a clean checkout of that exact main commit. Record the result separately. If code changes again, repeat final verification on the new main revision.
 
 ## Handoff after every phase
 
