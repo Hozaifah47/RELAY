@@ -76,6 +76,14 @@ export class Relay extends Store {
     signal = new AbortController().signal,
     grant?: "once" | "day",
   ): Promise<Snapshot> {
+    if (cmd.op === "localWorkspace") {
+      this.graphs.endReview();
+      this.run("DELETE FROM settings WHERE key='project'");
+      this.active = null;
+      this.current = null;
+      this.cache.clear();
+      return this.view();
+    }
     if (cmd.op === "pick" && folder) {
       const root = await realpath(folder);
       if (root === "/") throw Error("Choose a specific notes folder.");

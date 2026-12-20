@@ -24,6 +24,7 @@ export type Intent = {
   revision: string;
 };
 const actions: Record<Tool, readonly string[]> = {
+  routine: ["schedule"],
   relay_note: ["create"],
   digest: ["create"],
   context: ["send"],
@@ -171,7 +172,8 @@ export class Authority {
           (i.action === "send" ||
             (this.mode === "Supervised" &&
               i.action !== "read" &&
-              i.tool !== "launch")))
+              i.tool !== "launch" &&
+              i.tool !== "routine")))
       )
         return "ask";
     }

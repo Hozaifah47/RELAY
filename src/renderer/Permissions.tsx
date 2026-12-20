@@ -8,6 +8,7 @@ export type Controls = {
   run: (job: Promise<Snapshot>) => Promise<boolean>;
 };
 const names: Record<Tool, string> = {
+  routine: "Routines",
   relay_note: "Fixture files",
   digest: "Digest exports",
   launch: "Calculator",

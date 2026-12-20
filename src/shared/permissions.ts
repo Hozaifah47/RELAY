@@ -2,6 +2,7 @@ import { z } from "zod";
 export const mode = z.enum(["Observe", "Supervised", "Autopilot"]);
 export const lifetime = z.enum(["once", "task", "hour", "project"]);
 export const tools = z.enum([
+  "routine",
   "relay_note",
   "digest",
   "launch",

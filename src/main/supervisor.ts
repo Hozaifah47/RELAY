@@ -2,6 +2,12 @@ import { randomUUID } from "node:crypto";
 import { activity, type Activity } from "../shared/companion";
 import type { ToolReview } from "../shared/tools";
 import {
+  alertRequest,
+  workflowUpdate,
+  type AlertRequest,
+  type AlertOutcome,
+} from "../shared/workflows";
+import {
   coreFailure,
   graphInvalidation,
   reply,
@@ -31,6 +37,8 @@ const lost = "Relay Core stopped. Refresh to reconcile any interrupted action.";
 
 // Requests belong to exactly one child. A replacement only sees fresh user intents.
 export class CoreSupervisor {
+  onWorkflows?: (update: ReturnType<typeof workflowUpdate.parse>) => void;
+  notify?: (request: AlertRequest) => Promise<AlertOutcome>;
   onActivity?: (status: Activity) => void;
   private current?: CoreProcess;
   private draining = false;
@@ -90,6 +98,25 @@ export class CoreSupervisor {
       const status = activity.safeParse(raw);
       if (status.success) {
         this.onActivity?.(status.data.activity);
+        return;
+      }
+      const update = workflowUpdate.safeParse(raw);
+      if (update.success) {
+        this.onWorkflows?.(update.data);
+        return;
+      }
+      const alert = alertRequest.safeParse(raw);
+      if (alert.success) {
+        const receipt = alert.data.notify;
+        void (this.notify?.(alert.data) ?? Promise.resolve("failed"))
+          .catch(() => "uncertain")
+          .then((outcome) => {
+            if (this.current === child && !this.draining)
+              child.postMessage({ receipt, outcome });
+          })
+          .catch(() => {
+            if (this.current === child) this.reset(lost);
+          });
         return;
       }
       const invalid = graphInvalidation.safeParse(raw);

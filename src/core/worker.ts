@@ -13,6 +13,8 @@ import { TeamRunner } from "./team";
 import { Gateway } from "./gateway";
 import { toolCommands, toolEvidence } from "../shared/tools";
 import { PersonalTools } from "./personal";
+import { WorkflowQueue } from "./workflows";
+import { alertReceipt } from "../shared/workflows";
 
 const port = process.parentPort;
 function start() {
@@ -56,6 +58,27 @@ function start() {
     watched = "",
     timer: NodeJS.Timeout | undefined;
   const jobs = new Set<AbortController>();
+  const queue = new WorkflowQueue(core, (request) => port.postMessage(request));
+  let alarm: NodeJS.Timeout | undefined,
+    workflows = queue.view();
+  function refreshQueue() {
+    workflows = queue.view();
+    port.postMessage({ workflows, project: core.active?.id ?? null });
+  }
+  function arm() {
+    clearTimeout(alarm);
+    const delay = queue.delay();
+    if (delay === null) return;
+    alarm = setTimeout(() => {
+      chain = chain
+        .then(() => {
+          if (queue.tick()) refreshQueue();
+          arm();
+        })
+        .catch(() => port.postMessage({ fatal: "storage" }));
+    }, delay);
+  }
+  arm();
   const toolJobs = new Set<AbortController>();
   async function observe() {
     const root = core.active?.root ?? "";
@@ -105,6 +128,16 @@ function start() {
     });
   }
   port.on("message", ({ data }) => {
+    const ack = alertReceipt.safeParse(data);
+    if (ack.success) {
+      chain = chain
+        .then(() => {
+          queue.receipt(ack.data.receipt, ack.data.outcome);
+          refreshQueue();
+        })
+        .catch(() => port.postMessage({ fatal: "storage" }));
+      return;
+    }
     const checked = request.safeParse(data);
     if (!checked.success) {
       port.postMessage({ fatal: "protocol" });
@@ -117,7 +150,7 @@ function start() {
     if (cmd.op === "clearTool") for (const job of toolJobs) job.abort();
     const halt =
       r.op.startsWith("policy") ||
-      ["stop", "revoke", "pick", "select"].includes(r.op);
+      ["stop", "revoke", "pick", "select", "localWorkspace"].includes(r.op);
     const resetModel =
       (cmd.op === "modelClear" || cmd.op === "modelPrivacy") &&
       cmd.args.project === (core.active?.id ?? null);
@@ -192,6 +225,29 @@ function start() {
             ["starting", "running", "waiting", "interrupting"].includes(
               session.state.status,
             );
+          if (cmd.op === "routineCreate" && r.grant === "once")
+            queue.create(cmd.args);
+          if (cmd.op === "routineControl") queue.control(cmd.args);
+          if (cmd.op === "routineReview") {
+            if (
+              cmd.args.action === "prepare" &&
+              (teamBusy || agentBusy || gateway.running)
+            )
+              throw Error("Pause active work before preparing a team.");
+            queue.review(cmd.args, (setup, id) => {
+              void team.start(
+                setup.mode,
+                setup.limit,
+                {
+                  route: setup.route,
+                  limits: setup.limits,
+                  plan: setup.plan,
+                  hold: true,
+                },
+                id,
+              );
+            });
+          }
           if (
             cmd.op === "modelPreview" ||
             cmd.op === "modelPrivacy" ||
@@ -313,6 +369,7 @@ function start() {
             cmd.op.startsWith("agent") ||
             cmd.op.startsWith("model") ||
             cmd.op.startsWith("policy") ||
+            cmd.op.startsWith("routine") ||
             cmd.op.startsWith("team") ||
             toolOperation ||
             cmd.op === "toolStatus"
@@ -324,6 +381,11 @@ function start() {
             session.select();
             team.select();
           }
+          if (previous !== policy.project || cmd.op.startsWith("routine")) {
+            workflows = queue.view();
+            arm();
+          }
+          result.workflows = workflows;
           result.companion = companion;
           if (
             cmd.op === "plan" ||

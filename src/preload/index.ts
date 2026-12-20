@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
+import { workflowUpdate } from "../shared/workflows";
 import {
   commands,
   validate,
@@ -6,6 +7,16 @@ import {
   graphInvalidation,
 } from "../shared/protocol";
 contextBridge.exposeInMainWorld("relay", {
+  onWorkflows: (
+    listener: (update: ReturnType<typeof workflowUpdate.parse>) => void,
+  ) => {
+    const receive = (_: unknown, raw: unknown) =>
+      listener(workflowUpdate.parse(raw));
+    ipcRenderer.on("relay:workflows", receive);
+    return () => {
+      ipcRenderer.removeListener("relay:workflows", receive);
+    };
+  },
   onGraphInvalidation: (listener: (project: string) => void) => {
     const receive = (_: unknown, payload: unknown) =>
       listener(graphInvalidation.parse(payload).invalidated);

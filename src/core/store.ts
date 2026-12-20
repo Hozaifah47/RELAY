@@ -303,6 +303,7 @@ export class Store {
           "DELETE FROM tool_runs WHERE id IN (SELECT run FROM tool_scopes WHERE project=?)",
           project,
         );
+        this.run("DELETE FROM routines WHERE project=?", project);
         this.run("DELETE FROM permissions WHERE project=?", project);
         this.run("DELETE FROM brief_versions WHERE project=?", project);
         this.run("DELETE FROM model_receipts WHERE project=?", project);

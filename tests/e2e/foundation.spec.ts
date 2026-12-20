@@ -45,7 +45,11 @@ test("the renderer stays local and exposes only validated named operations", asy
     });
     expect(result).toEqual({
       globals: [],
-      methods: [...Object.keys(commands), "onGraphInvalidation"].sort(),
+      methods: [
+        ...Object.keys(commands),
+        "onGraphInvalidation",
+        "onWorkflows",
+      ].sort(),
       blocked: [true, true, true],
       popup: true,
       rejected: true,

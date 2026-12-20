@@ -143,7 +143,12 @@ export class TeamRunner {
     for (const name of ["owner", "Lead", ...(s ? [s.owner, s.id] : [])])
       a.guard("team", "exercise", t.project, name);
   }
-  start(mode: Team["mode"], limit: Team["limit"], input: Options = {}) {
+  start(
+    mode: Team["mode"],
+    limit: Team["limit"],
+    input: Options = {},
+    id = randomUUID(),
+  ) {
     if (this.controller) throw Error("Team already active.");
     const opts = options.parse(input),
       a = this.db.authority;
@@ -157,8 +162,7 @@ export class TeamRunner {
         return false;
       }
     });
-    const id = randomUUID(),
-      directory = join(this.root, "teams", id);
+    const directory = join(this.root, "teams", team.shape.id.parse(id));
     const t = team.parse({
       id,
       directory,

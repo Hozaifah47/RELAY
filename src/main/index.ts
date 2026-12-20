@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  Notification,
   dialog,
   ipcMain,
   utilityProcess,
@@ -123,7 +124,40 @@ async function openWindow() {
   supervisor.onActivity = (status) => {
     if (ember?.available) ember.update(status);
   };
+  supervisor.onWorkflows = (update) => {
+    if (!window.isDestroyed() && window.webContents.getURL() === url)
+      window.webContents.send("relay:workflows", update);
+  };
+  supervisor.notify = async ({ review }) => {
+    if (!Notification.isSupported()) return "failed";
+    const alert = new Notification({
+      title: "Relay",
+      body: review
+        ? "A routine needs review. Open Routines."
+        : "A routine reached your inbox. Open Routines.",
+    });
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => resolve("uncertain"), 10000);
+      alert.once("show", () => {
+        clearTimeout(timer);
+        resolve("shown");
+      });
+      alert.once("failed", () => {
+        clearTimeout(timer);
+        resolve("failed");
+      });
+      alert.once("click", () => {
+        if (!window.isDestroyed()) {
+          window.restore();
+          window.show();
+        }
+      });
+      alert.show();
+    });
+  };
   window.once("closed", () => {
+    supervisor.notify = undefined;
+    supervisor.onWorkflows = undefined;
     supervisor.onActivity = undefined;
     ember?.dispose();
     for (const op of Object.keys(commands))
@@ -171,6 +205,9 @@ async function openWindow() {
         reviewedTools.has(op) ||
         [
           "pick",
+          "localWorkspace",
+          "routineCreate",
+          "routineControl",
           "select",
           "revoke",
           "forget",
@@ -183,6 +220,48 @@ async function openWindow() {
         toolGeneration++;
       const reviewGeneration = toolGeneration;
       let grant: "once" | "day" | undefined;
+      if (cmd.op === "routineCreate") {
+        const t = cmd.args.template;
+        const state = await supervisor.invoke({ op: "agentStatus", args: {} });
+        if (state.project !== cmd.args.project)
+          throw Error("Workspace changed.");
+        const deadline = Date.now() + 120000;
+        checkCaller();
+        const result = await ask({
+          message:
+            "Allow this routine in " + (state.root || "Local workspace") + "?",
+          detail: [
+            t.title,
+            t.action.kind === "team"
+              ? "Queue a local team for review each time. No automatic launch."
+              : t.action.kind === "memory"
+                ? "Count indexed notes and digests needing attention."
+                : "Deliver a reminder to the local inbox.",
+            t.start.replace("T", " ") +
+              " · " +
+              t.zone +
+              " · " +
+              t.repeat +
+              (t.repeat === "once" ? "" : " · up to " + t.limit + " runs"),
+            t.missed === "skip"
+              ? "Skip missed runs."
+              : "Catch up once after missed runs.",
+            t.notify
+              ? "Show generic desktop notifications."
+              : "No desktop notifications.",
+          ].join("\n"),
+          buttons: ["Cancel", "Allow routine"],
+          defaultId: 0,
+          cancelId: 0,
+        });
+        if (
+          result.response !== 1 ||
+          Date.now() >= deadline ||
+          reviewGeneration !== toolGeneration
+        )
+          throw Error("Routine cancelled or review expired.");
+        grant = "once";
+      }
       if (cmd.op === "agentCliStart") {
         const state = await supervisor.invoke({ op: "agentStatus", args: {} });
         const runtime = state.cli?.find((s) => s.name === cmd.args.name);

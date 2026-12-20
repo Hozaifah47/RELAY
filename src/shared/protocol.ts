@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { workflowCommands, workflows, workflowUpdate } from "./workflows";
 import { companionSettings } from "./companion";
 import { gateway, gatewayCommands } from "./gateway";
 import {
@@ -97,6 +98,7 @@ export const layout = z.strictObject({
 });
 export type Layout = z.infer<typeof layout>;
 export const snapshot = z.object({
+  workflows: workflows.optional(),
   gateway: gateway.optional(),
   cli: z.array(cliState).optional(),
   graphs: z.array(graphDocument).optional(),
@@ -136,6 +138,7 @@ export const snapshot = z.object({
 export type Snapshot = z.infer<typeof snapshot>;
 const project = { project: id };
 export const commands = {
+  ...workflowCommands,
   toolStatus: z.strictObject({}),
   saveCompanion: companionSettings,
   ...gatewayCommands,
@@ -269,6 +272,7 @@ export const request = z
             "modelSend",
             "modelDiscover",
             "agentCliStart",
+            "routineCreate",
           ].includes(data.op) && data.grant === "once"
         )) ||
       ([
@@ -279,6 +283,7 @@ export const request = z
         "modelSend",
         "modelDiscover",
         "agentCliStart",
+        "routineCreate",
       ].includes(data.op) &&
         !data.grant)
     ) {
@@ -304,6 +309,9 @@ export type Bridge = {
   [K in Operation]: (args: Args<K>) => Promise<Snapshot>;
 } & {
   onGraphInvalidation: (listener: (project: string) => void) => () => void;
+  onWorkflows: (
+    listener: (update: z.infer<typeof workflowUpdate>) => void,
+  ) => () => void;
 };
 declare global {
   interface Window {
