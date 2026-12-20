@@ -13,6 +13,7 @@ export async function readSelection(path: string, signal: AbortSignal) {
   if (
     ![".txt", ".md", ".csv", ".png"].includes(ext) ||
     skip.test(name) ||
+    sensitive.test(name) ||
     /[\u202a-\u202e\u2066-\u2069]/.test(name) ||
     (await realpath(path)) !== path
   )

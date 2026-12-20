@@ -94,7 +94,9 @@ it("extracts a cited local page without contacting a form, a redirect target or 
     const origin = "http://127.0.0.1:" + addr.port;
     const browser = new Research(false),
       signal = new AbortController().signal;
-    const report = await browser.extract(origin + "/", signal);
+    const report = await browser.extract(origin + "/", signal, () =>
+      signal.throwIfAborted(),
+    );
     expect(report.text).toContain("Playback review");
     expect(report.engine).toBe("Chromium");
     expect(report.url).toBe(origin + "/");
@@ -103,7 +105,9 @@ it("extracts a cited local page without contacting a form, a redirect target or 
     expect(requests).toEqual(["GET /"]);
     requests = [];
     await expect(
-      browser.extract(origin + "/redirect", signal),
+      browser.extract(origin + "/redirect", signal, () =>
+        signal.throwIfAborted(),
+      ),
     ).rejects.toThrow();
     expect(requests).toEqual(["GET /redirect"]);
   } finally {

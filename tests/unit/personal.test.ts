@@ -243,6 +243,7 @@ it("checks the complete DNS answer set and canonical URLs before connection", ()
     "https://localhost/",
     "file:///tmp/doc",
     "https://a.org/../b",
+    "http://127.0.0.1:4000/ghp_" + "x".repeat(30),
   ])
     expect(webPage.safeParse(raw).success).toBe(false);
   for (const address of [
@@ -276,6 +277,35 @@ it("retains only readable text and same-origin review links, never form values",
   expect(() =>
     extractSnapshot("https://example.org/", "password=private", true),
   ).toThrow("sensitive");
+});
+it("checks approval at dispatch and rejects invalid UTF-8 before creating a citation", async () => {
+  const hits: string[] = [];
+  const server = createServer((request, response) => {
+    hits.push(request.url!);
+    response.setHeader("content-type", "text/plain");
+    response.end(Buffer.from([0xfe, 0xff, 0x41]));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const addr = server.address();
+    if (!addr || typeof addr === "string") throw Error();
+    const origin = "http://127.0.0.1:" + addr.port;
+    const reader = new Research(false);
+    await expect(
+      reader.extract(origin + "/stale", signal, () => {
+        throw Error("Approval expired");
+      }),
+    ).rejects.toThrow("Approval expired");
+    await expect(
+      reader.extract(origin + "/invalid", signal, () =>
+        signal.throwIfAborted(),
+      ),
+    ).rejects.toThrow("UTF-8");
+    expect(hits).toEqual(["/invalid"]);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
 });
 it("blocks all browser work during takeover, rejects attachments and stops a stalled read", async () => {
   const hits: string[] = [];

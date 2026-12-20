@@ -168,6 +168,7 @@ async function openWindow() {
       const cmd = validate(op, args);
       if (
         op.startsWith("policy") ||
+        reviewedTools.has(op) ||
         [
           "pick",
           "select",
@@ -320,6 +321,8 @@ async function openWindow() {
         checkCaller();
         if (reviewGeneration !== toolGeneration || !state.permissions)
           throw Error("Review cancelled.");
+        if (state.tool?.report?.manual)
+          throw Error("Return browser control or clear the snapshot first.");
         review = {
           project: state.permissions.project,
           expires: Date.now() + 120000,

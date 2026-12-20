@@ -111,7 +111,11 @@ export class PersonalTools {
                 "research",
                 cmd.args,
                 signal,
-                () => this.browser.extract(cmd.args.url, signal),
+                () =>
+                  this.browser.extract(cmd.args.url, signal, () => {
+                    check();
+                    policy.guard("research", "read", project, worker);
+                  }),
               ),
             };
           } finally {

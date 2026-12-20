@@ -1,4 +1,5 @@
 import { Resolver } from "node:dns/promises";
+import { isUtf8 } from "node:buffer";
 import { get as httpsGet } from "node:https";
 import { get as httpGet, type IncomingMessage } from "node:http";
 import { BlockList, isIPv4 } from "node:net";
@@ -40,7 +41,11 @@ export function publicAddress(answers: string[]) {
     throw Error("Private or unsupported network destination.");
   return answers[0];
 }
-async function readPage(url: string, signal: AbortSignal) {
+async function readPage(
+  url: string,
+  signal: AbortSignal,
+  checkDispatch: () => void,
+) {
   const target = new URL(url);
   const local = localPage.safeParse(url).success;
   let address = "127.0.0.1";
@@ -57,6 +62,7 @@ async function readPage(url: string, signal: AbortSignal) {
   }
   signal.throwIfAborted();
   // Pin the reviewed host to the checked address. Do not pass through a proxy or a second resolver.
+  checkDispatch();
   const source = await new Promise<IncomingMessage>((resolve, reject) => {
     const options = {
       hostname: address,
@@ -97,8 +103,11 @@ async function readPage(url: string, signal: AbortSignal) {
       if (length > 1048576) throw Error("Page exceeds 1 MiB.");
       parts.push(part);
     }
+    const bytes = Buffer.concat(parts);
+    if (!isUtf8(bytes) || bytes.includes(0))
+      throw Error("Expected a UTF-8 text page.");
     return {
-      body: Buffer.concat(parts).toString("utf8"),
+      body: bytes.toString("utf8"),
       plain: /^text\/plain/i.test(mime),
     };
   } finally {
@@ -255,7 +264,11 @@ export class Research {
     this.current = { ...this.current, manual };
     return this.current;
   }
-  async extract(target: string, signal: AbortSignal) {
+  async extract(
+    target: string,
+    signal: AbortSignal,
+    checkDispatch: () => void,
+  ) {
     if (this.manual) throw Error("Return control before reading another page.");
     this.clear();
     const url = webPage.parse(target);
@@ -263,6 +276,7 @@ export class Research {
     const source = await readPage(
       url,
       AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+      checkDispatch,
     );
     const snapshot = extractSnapshot(url, source.body, source.plain);
     signal.throwIfAborted();

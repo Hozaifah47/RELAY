@@ -9,7 +9,7 @@ export const localPage = z
   .refine((s) => {
     try {
       const u = new URL(s);
-      return u.href === s && +u.port >= 1024;
+      return u.href === s && +u.port >= 1024 && !sensitive.test(s);
     } catch {
       return false;
     }
