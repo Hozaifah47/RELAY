@@ -2,7 +2,11 @@
 
 ## Conversation
 
-Start Relay, select the RELAY mark, or enter `/core`. On a narrow screen open Inspector and choose **RELAY Core**. Messages are scoped to the current workspace. Switch back to the local workspace in Settings for personal conversations.
+Start Relay, select the RELAY mark, or enter `/core`. On a narrow screen open Inspector and choose **RELAY Core**. Startup opens personal chat, even with a folder selected. You can switch folders during a personal reply. The unsent personal draft stays in memory until you close Relay. Personal replies use personal history and skip automatic project retrieval.
+
+To discuss a folder, select it for a mission and use **Settings → Open project chat**. Finish or interrupt any active reply first. The folder name identifies project chat. **Return to personal chat** restores personal history and the unsent draft. Switching folders also exits project chat. Existing project conversations stay available when you reopen their folder and chat.
+
+Model choices, system instructions and personal preferences apply across chats. Earlier project preferences are shown for reference in project chat. Check the compiled text before sharing. The personal connection applies only to personal chat. Project chat shares its connection with **F2 → Model gateway** and agent tasks. Both connections start disabled on restart. Provider checks and sends still require separate approval.
 
 1. Type an idea or question and press Enter. Relay records it in local history. Offline, messages remain available for later review. No generated reply appears until a model is connected.
 2. Open **Models and instructions**. Select **Enable model connections** and explicitly check the intended provider. Each check can contact that service. Choose a primary model or leave automatic routing enabled. With a primary selected, optionally choose a fallback. Save style preferences, personal context, decisions and the memory setting here.
@@ -46,5 +50,9 @@ The [renderer](../src/renderer/Core.tsx) uses the [named bridge](../src/shared/p
 - The build configuration and package manifests separate acceptance from production. The [package check](../scripts/check-package.mjs) rejects test resources and known demo text. The [blank-profile test](../tests/e2e/clean.spec.ts) checks two starts, disabled operations and empty views. Example documents moved under tests and existing test paths and schema checks were updated.
 
 ## Verification
+
+The alpha.5 review used [personal home](screenshots/personal-home.png), [360-pixel home](screenshots/personal-core-360.png) and [a test reply alongside a task](screenshots/personal-conversation.png). Fresh profiles opened without a folder prompt or seeded work. The terminal test revoked folder access, checked the cleared source list and returned to the picker through New mission. The provider test checked that a five-minute workspace approval cannot authorize a personal catalog check. No test sent a live model prompt.
+
+The anti-slop review kept the existing terminal palette, native controls, headings and keyboard navigation. The composer remained visible on the narrow screen and the transcript scrolled within the main panel. The inspector identified personal chat. The project name and return action appeared only after an explicit switch. The new captures use synthetic inputs. Earlier captures below show alpha.4.
 
 Run `npm test` and `npm run verify:foundation`. The [conversation tests](../tests/unit/conversation.test.ts) cover intent, history, scoped retrieval, permission revocation, unavailable providers and replacement previews. The [desktop check](../tests/e2e/core.spec.ts) uses a disposable loopback SSE server for model switching, prompt editing, continuity, search, team progress and restart. It exercises the production HTTP adapter without a live account. [Home](screenshots/core-home.png), [narrow screen](screenshots/core-360.png) and [conversation](screenshots/core-conversation.png) show a disposable workspace. Responses and tasks pictured in the latter are test fixtures.

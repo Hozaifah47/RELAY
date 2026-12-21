@@ -6,6 +6,10 @@
 
 Production and ordinary development use the same restricted bridge. The acceptance build in a separate output directory enables the protocol exercises discussed below. Fixture sessions, team rehearsals, echo requests and team routines in earlier reviews describe automated tests. The installed Team view uses reviewed provider requests. No profile is seeded from the test tree.
 
+The conversation service uses the local history by default. A project attachment is valid only for the selected folder. A switch drops project jobs and attachment, but keeps an active personal reply. Search, summaries, edits and completed replies use the conversation key. The global settings record holds instructions, preferences and model choices. Existing project settings stay readable until revocation. Automatic graph retrieval needs an explicit project chat.
+
+Desktop review and worker dispatch both use the [connection check](../src/shared/delegation.ts). Personal access covers an explicitly requested personal catalog and identified personal reply turns. Agent tasks and project chat require the workspace gateway. The worker rechecks the selected chat before editing or compiling a message. Personal replies also respect blocks in the local scope while another workspace is active.
+
 ## Desktop boundary
 
 Electron main owns the window, native dialogs and one supervised utility process. Built pages load at `relay://app/index.html` in an in-memory session. A [custom protocol](https://www.electronjs.org/docs/latest/api/protocol) serves the entry page and named build assets. Response headers restrict scripts and block renderer connections. The development server is restricted to its exact loopback origin. Packaged builds ignore the development URL.

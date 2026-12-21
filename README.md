@@ -21,7 +21,11 @@ If nvm supplies another npm version, `npm install --global npm@10.9.9` selects t
 
 Press Enter to save a message locally. For replies, open **Models and instructions → Enable model connections** and check [Antigravity](docs/ANTIGRAVITY.md), a local server or a [compatible endpoint](docs/RELAY-CORE.md#providers). Choose a primary model and optional fallback. Inspect **Compiled prompt** and choose **Review reply request** to approve the destination and text. No reply is generated offline without a model.
 
-To prepare a digest, attach a folder with your own notes. Choose **Create mission** on a question or press F5 with a goal. Inspect the passages and **Diff**, then review the new file in **Approvals**. Reopen saved work in **Missions**.
+Personal chat follows you across projects. Its history, draft and model connection are separate from project work. Instructions, model choices and the personal preferences you enter are shared across chats. Inspect the prompt before sharing those preferences with a provider.
+
+Choose **New mission → Choose folder** to attach notes. **Settings → Open project chat** switches to that project's history and permits retrieval from its approved Yggdrasil documents. **Return to personal chat** leaves the folder attached for missions. Project chat and agent tasks share the connection under **F2 → Model gateway**. Enabling personal chat leaves that gateway unchanged. Both connections start offline after relaunch.
+
+To prepare a digest, choose **Create mission** on a question or press F5 with a goal. Inspect the passages and **Diff**, then review the new file in **Approvals**. Reopen saved work in **Missions**.
 
 ## Terminal controls
 
@@ -135,7 +139,7 @@ The first build downloads packaging tools. Relay checks the AppImage launcher, d
 npm run dist:linux
 root="$PWD"
 work=$(mktemp -d)
-(cd "$work" && "$root/release/Relay-0.1.0-alpha.4.AppImage" --appimage-extract)
+(cd "$work" && "$root/release/Relay-0.1.0-alpha.5.AppImage" --appimage-extract)
 RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts objectgraph.spec.ts --grep-invert 'X11 desktop passes'
 ```

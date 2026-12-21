@@ -1,6 +1,6 @@
 # Phase 5 · Local team orchestration
 
-Verified on 19 December 2026 at `b447831`. See [how to run a mission](../README.md#local-exercises), [adapter coverage](ADAPTERS.md) and the [handoff](STATUS.md).
+Verified on 19 December 2026 at `b447831`. These exercises now run in the [isolated acceptance build](../README.md#permissions-and-test-isolation). See [adapter coverage](ADAPTERS.md) and the [handoff](STATUS.md).
 
 ## What runs
 

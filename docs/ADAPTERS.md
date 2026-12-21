@@ -2,6 +2,8 @@
 
 ## Reasoning providers
 
+Personal chat and workspace tasks can use the same provider choices. Their connection switches and repeat account-check approvals are independent. A provider catalog may be visible across scopes. Seeing a model does not grant permission to send. Project chat uses the workspace gateway. Only a reviewed personal reply can keep streaming when you switch folders.
+
 [RELAY Core](RELAY-CORE.md#providers) and agent tasks share the [provider registry contract](../src/core/routing.ts) and [agent interface](../src/core/adapters/agent.ts). [Antigravity](ANTIGRAVITY.md) and [compatible streaming servers](../src/core/adapters/compatible.ts) expose discovered text models. Discovery, authorization, dispatch and cancellation are distinct. A different destination requires a new review. Protocol exercises described below run only in automated tests.
 
 ## Installed CLI sessions

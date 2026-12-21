@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 0.1.0-alpha.5 candidate
+
+- Keep personal history, drafts and in-progress replies available across folder changes. Open project chat explicitly from Settings for project history and Yggdrasil retrieval.
+- Separate personal model access from project and task access. Both default to local only. Preserve global instructions and model choices across chats. Show older project preferences for reference.
+- Check conversation isolation, approval boundaries, folder revocation, restart and blank production profiles. Restrict Vitest discovery to the test tree so cached checkouts cannot add duplicate cases.
+
 ### 0.1.0-alpha.4 candidate
 
 - Open RELAY Core on launch. Search workspace conversations, review compiled prompts, switch models, interrupt replies and prepare missions while agent tasks continue.
