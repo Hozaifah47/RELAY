@@ -19,7 +19,7 @@ The effort column suggests a starting setting for GPT-6.3 Astra based on the wor
 | 7. Interactive Yggdrasil and Ember V3 | Complete offline | High | Combine layout, performance, receipt-backed highlighting and desktop lifecycle checks. |
 | 8. Personal assistant and external tools | Complete offline | High | Test tool permissions, data exposure and external side effects. |
 | 9. Autonomous workflows | Complete offline | High | Check recurrence, time zones, consent and crash-safe retries. |
-| 10. Optimization, testing and distribution | Native host checks pending | High | Profile representative workloads and verify release artifacts. |
+| 10. Optimization, testing and distribution | Native display, mounted launch and live reply pending | High | Profile representative workloads and verify release artifacts. |
 
 Announce each step before starting it. At every phase boundary, complete the [repository handoff](../AGENTS.md#handoff-after-every-phase) so another account can resume from the verified checkpoint. Report tests, limitations, Git state and a restart prompt. Remind the user to lower effort after demanding work and recommend the next phase's effort. Wait for an explicit instruction to begin the next phase.
 
@@ -163,6 +163,7 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 - [x] Verify Linux title bar controls through real mouse clicks on a private X11 desktop, including Ember on minimize and teardown on restore.
 - [x] Verify the [optional XWayland launcher](EMBER-REVIEW.md#ubuntu-xwayland-shortcut) with Perch, Roam and restore on Ubuntu GNOME.
 - [x] Check installed [Antigravity ACP](ADAPTERS.md) in a disposable profile. Keep authenticated sessions pending enforceable isolation.
+- [x] Verify the sandboxed Ember lifecycle, display resize at a fixed 125% scale and Chromium private footprint on a [private X11 display](HOST-VERIFICATION.md#packaging-and-display-checks).
 - [ ] Repeat Ember checks under native composited Ubuntu Xorg with the normal sandbox, multi-monitor and scaling changes, real minimize and restore, and sustained CPU and private-memory measurements on an 8 GB laptop.
 - [x] Profile rendering and indexing, bound caches, batch stream updates, shut down idle workers and offer safe cleanup and single-worker operation.
 - [x] Run accessibility, high contrast, reduced motion, keyboard, resize, failure recovery, authority, no-network and missing-runtime regressions. Preserve screenshots and measured benchmarks.
@@ -181,7 +182,8 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 - [x] Include all branch histories on main, repeat acceptance from the [clean alpha.4 checkout](CORE-VERIFICATION.md) and verify the desktop shortcut with temporary profiles.
 - [x] Keep [personal chat](RELAY-CORE.md#conversation) across project switches. Require explicit project chat for project history and automatic graph context. Check separate model access, repeat approvals, streaming, revocation, empty profiles and restart.
 - [x] Integrate all branches before final testing. Repeat the full offline suite and [alpha.5 package checks](ALPHA5-VERIFICATION.md) on a clean main checkout. Record sustained sandboxed private X11 results separately from native acceptance.
-- [ ] Verify dedicated Antigravity sign-in and an authorized live reply. Keep native Codex and OpenCode turns blocked until isolation enforces the same policy.
+- [x] Verify dedicated [Antigravity sign-in](ANTIGRAVITY.md#setup) across isolated processes and read model and quota metadata.
+- [ ] Verify a live Antigravity reply with fresh authorization. The one approved attempt stopped at a policy check. Keep native Codex and OpenCode turns blocked until isolation enforces the same policy.
 - [ ] Finish Phase 10 host acceptance above before a stable tag. Use high effort for isolation and native checks.
 
 ## Optional work after M5

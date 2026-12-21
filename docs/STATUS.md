@@ -1,5 +1,15 @@
 # Relay development
 
+## Isolated sign-in and packaged Ember checks · 21 December 2026
+
+Resume from main. Tested code `0ed6912` includes all earlier branch tips. This handoff changes documentation only. The [Phase 10 record](HOST-VERIFICATION.md) contains commands, exact SHA-256, performance results and remaining limits. The [roadmap](ROADMAP.md#10-optimization-testing-and-distribution) remains open.
+
+- Dedicated [Antigravity sign-in](ANTIGRAVITY.md#setup) persisted across isolated processes. Eight models and two quota windows were discovered. One approved live attempt stopped at a policy check without a verified reply. The authorization was used. Never retry without fresh approval. The new adapter exposes a fixed error code for future diagnosis. Keep the permission checks intact.
+- Clean main passed 203 unit tests, local CLI, workflow and Ember suites, both benchmarks, foundation with 26 desktop cases, four private X11 cases, offline standalone startup and 13 packaged cases. Sandboxed Chromium footprint measurements and 125% display resizing passed. The tested extraction depended on the existing system sandbox helper.
+- The mounted image exited 133 on this host. Repeat with a supported sandbox setup on a compatible machine. Native Xorg multi-monitor and physical scaling checks still need hardware. No stable tag. The alpha.4 shortcut and prior alpha.5 launcher are unchanged. Lower GPT-6.3 Astra effort to low for review and use high for remaining Phase 10 diagnostics.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/HOST-VERIFICATION.md. Continue only Phase 10 from main. Preserve profiles. Use disposable profiles for testing. Do not repeat the live request without new authorization.”
+
 ## Personal chat and model access · 21 December 2026
 
 Tested main `8b22857` includes `401ce8e` from `fix/global-core` and all earlier local and fetched branches. The [alpha.5 record](ALPHA5-VERIFICATION.md) contains commands, limits, benchmarks and the exact checksum. The handoff is documentation only.
