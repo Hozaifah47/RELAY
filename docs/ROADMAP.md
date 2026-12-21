@@ -178,6 +178,7 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 - [x] Default to [conversation](RELAY-CORE.md), with local history, search, preferences, edited previews, selective graph context and explicit mission conversion.
 - [x] Share discovered models, usage, streaming and cancellation across conversations and text tasks. Verify switching and fallback review while background work continues.
 - [x] Isolate test inputs, simulated providers and rehearsal controls. Verify fresh and reopened blank profiles.
+- [x] Include all branch histories on main, repeat acceptance from the [clean alpha.4 checkout](CORE-VERIFICATION.md) and verify the desktop shortcut with temporary profiles.
 - [ ] Verify dedicated Antigravity sign-in and an authorized live reply. Keep native Codex and OpenCode turns blocked until isolation enforces the same policy.
 - [ ] Finish Phase 10 host acceptance above before a stable tag. Use high effort for isolation and native checks.
 

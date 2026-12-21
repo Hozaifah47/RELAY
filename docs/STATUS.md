@@ -1,5 +1,13 @@
 # Relay development
 
+## Clean main and desktop launcher · 21 December 2026
+
+All branch histories through [RELAY Core](RELAY-CORE.md) are included in `f351c17c0f5f9ece3d8bfcf2bc0fbd220b204137` on main. This documentation-only update records the [exact artifact and verification procedure](CORE-VERIFICATION.md). A clean clone passed 189 unit tests, installed CLI checks, workflows, Ember, both benchmarks, foundation with 25 desktop cases, three private X11 cases, packaging, standalone startup and ten sandboxed packaged cases. The new launcher passed four more checks. The trusted shortcut points to alpha.4 and retains the user profile.
+
+No signed-in generation or provider-native tool use was tested. Dedicated Antigravity sign-in, native multi-monitor Ubuntu Xorg, sustained performance and a sandboxed mounted launch remain open. See [Phase 10](ROADMAP.md#10-optimization-testing-and-distribution). Use low GPT-6.3 Astra effort for routine review and high for native acceptance. No stable tag.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/CORE-VERIFICATION.md. Continue the remaining Phase 10 host checks from main. Preserve the existing profile and verify empty startup with a disposable profile.”
+
 ## RELAY Core and clean startup · 21 December 2026
 
 Tested code `d281b9d` on `feature/relay-core` includes [Antigravity](ANTIGRAVITY.md) and [RELAY Core](RELAY-CORE.md). [Conversation](screenshots/core-home.png) is the landing view. The shared provider interface supports reviewed text tasks, selectable primary and fallback models, streaming, interruption and bounded worker-visible graph context. Migration 013 preserves local messages and preferences. Normal builds exclude test agents and sample content. Existing user profiles are preserved.

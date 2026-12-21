@@ -127,7 +127,7 @@ Open `/settings` to see the database, write-ahead journal and cached searches. *
 
 ## Linux packaging
 
-See the [clean main verification report](docs/FINAL-VERIFICATION.md) for the tested alpha.2 checksum and remaining native desktop checks.
+See the [alpha.4 verification report](docs/CORE-VERIFICATION.md) for the clean main checksum, launcher checks and remaining native desktop work. The [alpha.2 report](docs/FINAL-VERIFICATION.md) records earlier measurements.
 
 The first build downloads packaging tools. Relay checks the AppImage launcher, desktop entry, icon, migrations and notices and prints its SHA-256. Mounting this image requires FUSE and `libfuse.so.2`. The production launcher keeps Chromium's sandbox requirements. For a standalone check use a fresh extraction directory, the private X11 tools above and `ss` from iproute2.
 
