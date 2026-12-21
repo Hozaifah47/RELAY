@@ -24,7 +24,7 @@ Only the bundled deterministic child can open turns. It receives the visible loc
 
 ## OpenCode and Antigravity
 
-For the text adapter, [sign in using the isolated terminal command](ANTIGRAVITY.md#setup). A separate CLI process verified the dedicated session and the account returned model and quota metadata. A live response remains unverified. The ACP checks below use separate empty profiles.
+The [isolated text adapter](ANTIGRAVITY.md#setup) verified sign-in and model metadata. Antigravity 1.6.1 advertised tools during a live check and is limited to previews. Other versions must report zero tools before RELAY sends input. The ACP checks below use separate empty profiles.
 
 The [official TypeScript ACP SDK](https://github.com/agentclientprotocol/typescript-sdk) 2.15.0 negotiates independent v1 sessions over stdio. Team missions use both local fixture profiles. The separate [OpenCode](https://opencode.ai/docs/cli/acp/) session control verifies installed startup only. Authenticated OpenCode and Antigravity turns remain unverified. The client advertises no filesystem or terminal capabilities, rejects permission requests, sends cancellation and checks for load support.
 

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 0.1.0-alpha.6 candidate
+
+- Limit Antigravity 1.6.1 to catalog previews after a live check reported enabled tools. For other versions, withhold the prompt until the CLI confirms the selected model, agent, review mode and empty tool list.
+- Offer a reviewed fallback when a previously eligible model becomes restricted before dispatch.
+- Verify mounted Linux startup using the running executable's FUSE mount and renderer security flags.
+
 - Use `npm run login:antigravity` for isolated sign-in. Verify persistence before activating the profile and preserve existing sessions. Live replies remain unverified.
 - Check Ember click-through, digest review, pause, denial, restore and teardown in the packaged app. Measure sandboxed renderer memory with Chromium and verify private X11 resizing at 125% scale.
 

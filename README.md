@@ -21,7 +21,7 @@ If nvm supplies another npm version, `npm install --global npm@10.9.9` selects t
 
 Press Enter to save a message locally. For replies, open **Models and instructions → Enable model connections** and check [Antigravity](docs/ANTIGRAVITY.md), a local server or a [compatible endpoint](docs/RELAY-CORE.md#providers). Choose a primary model and optional fallback. Inspect **Compiled prompt** and choose **Review reply request** to approve the destination and text. No reply is generated offline without a model.
 
-For Antigravity, run `npm run login:antigravity` from the checkout in a private terminal with a billing-disabled account. Check the dedicated session with `npm run login:antigravity -- --status`. Isolated sign-in and model discovery passed. The first live test stopped at a policy check, so a reply remains unverified.
+Antigravity 1.6.1 supports catalog previews only. It reported available tools during a text-only test, so RELAY blocks sending through that version. Choose another provider for replies. For isolated account setup, run `npm run login:antigravity` from the checkout in a private terminal with a billing-disabled account. Check the dedicated session with `npm run login:antigravity -- --status`.
 
 Personal chat follows you across projects. Its history, draft and model connection are separate from project work. Instructions, model choices and the personal preferences you enter are shared across chats. Inspect the prompt before sharing those preferences with a provider.
 
@@ -143,9 +143,17 @@ The first build downloads packaging tools. Relay checks the AppImage launcher, d
 npm run dist:linux
 root="$PWD"
 work=$(mktemp -d)
-(cd "$work" && "$root/release/Relay-0.1.0-alpha.5.AppImage" --appimage-extract)
+(cd "$work" && "$root/release/Relay-0.1.0-alpha.6.AppImage" --appimage-extract)
 RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts ember-display.spec.ts objectgraph.spec.ts
+```
+
+To test the mounted image on a compatible Linux desktop, run the following command as a regular user. The test checks the running executable's read-only FUSE mount, renderer sandbox flags, SQLite, FTS5, network activity and shutdown. It rejects the extracted app and the unsandboxed test option.
+
+```sh
+RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.6.AppImage" \
+  RELAY_TEST_STANDALONE=1 RELAY_TEST_MOUNTED=1 \
+  bash scripts/test-ember-x11.sh clean.spec.ts companion.spec.ts
 ```
 
 Builds stay in `release/`. The package script disables publishing. The extraction in `$work` can be discarded after testing. See [architecture and limits](docs/ARCHITECTURE.md) and the [Phase 10 review](docs/RELEASE-REVIEW.md).

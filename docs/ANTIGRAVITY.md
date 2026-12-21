@@ -2,6 +2,8 @@
 
 ## Setup
 
+**Antigravity 1.6.1 is limited to catalog previews.** A live test returned a nonempty tool list. The task panel, personal chat, approval dialog and worker block sending through this version. Changing accounts will not remove this restriction. Use an eligible alternative for replies.
+
 Ubuntu x64 needs the official executable at `~/.local/bin/agy`, `/usr/local/bin/agy` or `/usr/bin/agy`. Use a regular file owned by you or root without group or world write permission. Restart Relay after installation.
 
 For conversation use **RELAY Core → Models and instructions → Enable model connections → Check Antigravity**. For a separate task open **F2 → Model gateway → Enable external requests**, then **Antigravity → Check models and quota**. Review the account check. Relay runs `--version`, `login --status`, `models` and `usage --json` from a temporary directory. Without a dedicated profile this uses the installed account for metadata only. You can preview a route. Sending remains disabled.
@@ -21,7 +23,9 @@ Choose a role or model and enter a task. Optionally choose an authorized worker 
 
 ## Verified surface
 
-On 21 December 2026 the isolated session survived restart and agy 1.6.1 returned eight models and two quota windows. One approved text-only attempt stopped at the adapter's policy check. No reply was verified. The error did not identify a field or establish quota consumption. No retry was made. Keep the checks enabled and obtain fresh authorization before another attempt.
+On 21 December 2026 the isolated session survived restart and agy 1.6.1 returned eight models and two quota windows. The first approved text-only attempt stopped at a generic policy check. A separately authorized diagnostic on main `3a4312f` stopped with `tools-enabled`. Both used the earlier implementation, which wrote the prompt before inspecting the initialization event. No reply was verified. The tool list alone does not establish that any tool executed or that quota was consumed. Neither request was automatically retried.
+
+Starting with alpha.6, eligible CLIs must send a valid initialization event before receiving any prompt bytes. RELAY waits up to ten seconds. Missing or nonempty tools, an unexpected identity or an unapproved permission mode block the prompt. A CLI that waits for input before announcing its tools cannot be used for this route. Test compatibility with an empty profile and local fixtures first. Any further live submission requires fresh approval.
 
 Only current listings become candidates. Routing uses role, task complexity, capabilities, capacity, recent latency, available cost estimates and remaining quota.
 

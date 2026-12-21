@@ -1,5 +1,12 @@
 # Relay development
 
+## Phase 10 · Provider checks before prompt delivery · 21 December 2026
+
+Tested code `0068a68` on `fix/antigravity-preflight`. [Antigravity 1.6.1](ANTIGRAVITY.md#verified-surface) reported enabled tools during a separately approved diagnostic on the earlier main revision. The prior authorization is consumed. This version supports catalog previews only. Other versions must confirm the expected model, agent, review mode and zero tools before receiving any prompt. No live message was sent during this verification. A blocked primary can offer an eligible alternative for a separate approval.
+
+- `npm test` passed 206 unit tests. The installed CLI contracts, workflows, Ember, both benchmarks and `RELAY_TEST_CLI=1 npm run verify:foundation` passed with 24 focused cases and 26 desktop cases. The four private X11 cases passed via `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh`. The test Electron copy used the existing host Chromium sandbox helper. The new mounted startup check rejects extracted and unsandboxed launches.
+- Next, integrate all tested tips on main, repeat acceptance and packaging on a clean checkout and record the exact checksum and desktop launcher. Keep physical display checks separate from virtual display results. No stable tag.
+
 ## Isolated sign-in and packaged Ember checks · 21 December 2026
 
 Resume from main. Tested code `0ed6912` includes all earlier branch tips. This handoff changes documentation only. The [Phase 10 record](HOST-VERIFICATION.md) contains commands, exact SHA-256, performance results and remaining limits. The [roadmap](ROADMAP.md#10-optimization-testing-and-distribution) remains open.

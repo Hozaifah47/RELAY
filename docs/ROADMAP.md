@@ -183,7 +183,8 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 - [x] Keep [personal chat](RELAY-CORE.md#conversation) across project switches. Require explicit project chat for project history and automatic graph context. Check separate model access, repeat approvals, streaming, revocation, empty profiles and restart.
 - [x] Integrate all branches before final testing. Repeat the full offline suite and [alpha.5 package checks](ALPHA5-VERIFICATION.md) on a clean main checkout. Record sustained sandboxed private X11 results separately from native acceptance.
 - [x] Verify dedicated [Antigravity sign-in](ANTIGRAVITY.md#setup) across isolated processes and read model and quota metadata.
-- [ ] Verify a live Antigravity reply with fresh authorization. The one approved attempt stopped at a policy check. Keep native Codex and OpenCode turns blocked until isolation enforces the same policy.
+- [x] Keep [Antigravity 1.6.1](ANTIGRAVITY.md#verified-surface) preview-only and check the tool list before releasing prompt text. Verify a restricted primary can yield a new fallback preview without a send.
+- [ ] Verify a live Antigravity reply only with a compatible CLI and fresh authorization. The diagnostic identified enabled tools. Keep native Codex and OpenCode turns blocked until isolation enforces the same policy.
 - [ ] Finish Phase 10 host acceptance above before a stable tag. Use high effort for isolation and native checks.
 
 ## Optional work after M5
