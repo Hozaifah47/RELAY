@@ -11,9 +11,9 @@
 1. **Talk.** Open [RELAY Core](docs/RELAY-CORE.md). Enter saves a message locally. For replies, enable connections in **Models and instructions**, check a local or compatible model, then review the compiled prompt and destination.
 2. **Bring in context.** Attach a folder only for project work. Choose **Settings → Open project chat** to use that history and relevant [Yggdrasil](docs/OBJECTGRAPH.md) branches. Return to personal chat at any time after a reply.
 3. **Delegate.** Choose **Prepare agent task** for a reviewed text request, or **Create mission** to prepare a digest from approved notes. Review the diff before writing. Follow work in **Agents** while you chat. Minimize to let [Ember](docs/EMBER-REVIEW.md) signal when you’re needed.
-4. **Come back tomorrow.** Search the conversation, reopen a mission or review a reminder in **Tools → Routines**. Schedules run while RELAY is open with their workspace selected.
+4. **Come back tomorrow.** Search the conversation, check **Team → Recent tasks**, reopen a mission or review a reminder in **Tools → Routines**. Schedules run while RELAY is open with their workspace selected.
 
-**Alpha.6 limits** · Local and compatible streaming models can answer and handle text tasks. RELAY can start and stop isolated Codex and OpenCode sessions. They cannot yet run signed-in tasks. [Antigravity 1.6.1](docs/ANTIGRAVITY.md) allows catalog previews only. Check the [roadmap](docs/ROADMAP.md) and [tested build](docs/STATUS.md) before relying on an integration.
+**Alpha.7 limits** · Local and compatible streaming models can answer and handle text tasks. RELAY can start and stop isolated Codex and OpenCode sessions. They cannot yet run signed-in tasks. [Antigravity 1.6.1](docs/ANTIGRAVITY.md) allows catalog previews only. Check the [roadmap](docs/ROADMAP.md) and [tested build](docs/STATUS.md) before relying on an integration.
 
 ## Run
 
@@ -79,7 +79,7 @@ The first build downloads packaging tools. Relay checks the AppImage launcher, d
 npm run dist:linux
 root="$PWD"
 work=$(mktemp -d)
-(cd "$work" && "$root/release/Relay-0.1.0-alpha.6.AppImage" --appimage-extract)
+(cd "$work" && "$root/release/Relay-0.1.0-alpha.7.AppImage" --appimage-extract)
 RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts ember-display.spec.ts objectgraph.spec.ts
 ```
@@ -87,7 +87,7 @@ RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
 To test the mounted image on a compatible Linux desktop, run the following command as a regular user. The test checks the running executable's read-only FUSE mount, renderer sandbox flags, SQLite, FTS5, network activity and shutdown. It rejects the extracted app and the unsandboxed test option.
 
 ```sh
-RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.6.AppImage" \
+RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.7.AppImage" \
   RELAY_TEST_STANDALONE=1 RELAY_TEST_MOUNTED=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts companion.spec.ts
 ```

@@ -20,7 +20,8 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 - [x] Start new profiles empty. Keep simulations and sample data out of development and production.
 - [x] Run tests, benchmarks and Linux packaging from a [clean main checkout](STATUS.md). Verify mounted sandboxed startup, private X11, virtual monitor changes and the desktop launcher.
 - [x] Verify dedicated Antigravity login, model and quota discovery. Block versions that expose native tools during text requests.
-- [ ] Run a real local conversation and delegated text task through the packaged app. Verify continuity after switching models.
+- [x] Run a real local conversation and delegated text task through the packaged app. Verify continuity after switching models.
+- [x] Keep a scoped task history with interruption recovery and no automatic resubmission.
 - [ ] Enable signed-in Codex and OpenCode tasks only when each transport can enforce scoped permissions. Preserve native approvals and keep unrelated terminal sessions separate.
 - [ ] Verify a live [Antigravity](ANTIGRAVITY.md) turn with a compatible version, fresh authorization and no billable usage.
 - [ ] Measure sustained CPU and private memory on the 8 GB laptop under composited Ubuntu Xorg. Exercise physical monitors, scale changes and restore.

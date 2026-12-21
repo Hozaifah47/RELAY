@@ -50,6 +50,27 @@ export function ProviderTasks({
         Text tasks only. Each send needs review. Providers may use account
         quota. Native tools are disabled.
       </p>
+      {state.history.length > 0 && (
+        <details>
+          <summary>Recent tasks · {state.history.length}</summary>
+          {state.history.map((r) => (
+            <article className={s.receipt} key={r.id}>
+              <h3>
+                {r.provider} · {r.model} · {r.failure ?? r.outcome}
+              </h3>
+              <small>
+                {new Date(r.started).toLocaleString()} · {r.role} ·{" "}
+                {r.id.slice(0, 8)}
+                {r.tokens !== undefined && ` · ${r.tokens} tokens`}
+              </small>
+            </article>
+          ))}
+          <small>
+            This workspace keeps the last ten task records without prompts or
+            replies.
+          </small>
+        </details>
+      )}
       {local && (
         <p>
           Local only is on. Enable external requests in Model gateway to check
@@ -229,8 +250,8 @@ export function ProviderTasks({
               {t.model.id} · {t.status}
             </h3>
             <small>
-              {t.role} · {t.estimate} estimated input tokens · reported total{" "}
-              {t.tokens ?? "unavailable"}
+              {t.id.slice(0, 8)} · {t.role} · {t.estimate} estimated input
+              tokens · reported total {t.tokens ?? "unavailable"}
             </small>
             <p role="status">{t.log.join(" ")}</p>
             {t.retryGoal && (

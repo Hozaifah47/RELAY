@@ -67,6 +67,13 @@ export class Store {
         );
       }
       this.run("UPDATE tool_runs SET state='uncertain' WHERE state='intent'");
+      this.run(
+        `UPDATE model_receipts SET payload=json_set(payload,
+          '$.outcome','failed','$.failure','interrupted','$.finished',?)
+         WHERE json_extract(payload,'$.kind')='agent'
+           AND json_extract(payload,'$.outcome')='running'`,
+        Date.now(),
+      );
     });
   }
   get singleWorker() {

@@ -180,11 +180,23 @@ test("reviews a private CLI turn, displays the result and cancels a streaming ta
       ).toBeVisible();
       await click("Stop task");
       await expect(
-        main.getByText("gemini-4-hydrogen-low · cancelled"),
+        main.getByRole("heading", {
+          name: "gemini-4-hydrogen-low · cancelled",
+          exact: true,
+        }),
       ).toBeVisible();
       await expect(
         main.getByText("Fixture streaming", { exact: true }),
       ).toHaveCount(0);
+      await main.getByText("Recent tasks · 2").click();
+      await expect(
+        main.getByText("Antigravity · gemini-4-hydrogen-low · cancelled"),
+      ).toBeVisible();
+      const completed = main
+        .locator("article")
+        .filter({ hasText: "· completed" });
+      await expect(completed).toContainText("23 tokens");
+      await expect(completed).not.toContainText("Fixture complete");
       expect(errors).toEqual([]);
     } finally {
       await app.close();

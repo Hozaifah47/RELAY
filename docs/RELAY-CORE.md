@@ -16,6 +16,12 @@ Model choices, system instructions and personal preferences apply across chats. 
 
 Switching providers never sends an old request. It invalidates pending conversation previews. Running requests keep their original adapter. Team progress, current mission state, agent tasks and review status remain available during conversation. With the one-worker limit, a new model request waits for the user to retry after other work stops.
 
+## Following delegated work
+
+Choose **Team** from Core to preview a text task. The workspace connection is separate from personal chat. Enable it under **F2 → Model gateway** and check the intended provider. Select **Preferred model** to pin the request, then check the exact destination in the preview before sending. You can return to chat while it runs.
+
+**Recent tasks** appears after a task ends. It shows up to ten records for the current workspace across restarts. Match the short ID to the task, then check the model, start time, role, result and reported tokens. Prompts and answers stay out of this log. Keep a copy of any task output you need before closing. An interrupted record means RELAY could not confirm the outcome. Check what happened before sending again. Revoking a folder removes its records.
+
 ## Providers
 
 | Source | How it works | Limits |

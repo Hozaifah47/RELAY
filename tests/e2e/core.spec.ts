@@ -148,6 +148,11 @@ test("Core keeps a conversation through switching, streamed replies, background 
     await main.getByLabel("Search conversation").fill("Brainstorm");
     await button("Search").click();
     await expect(main.getByText("Answer 2", { exact: true })).toHaveCount(0);
+    if (!exercise) {
+      await button("Team").click();
+      await button("Stop task").click();
+      await expect(main.getByText("Recent tasks · 1")).toBeVisible();
+    }
     expect(desk.errors).toEqual([]);
     await app.close();
     desk = await launch();
@@ -161,6 +166,30 @@ test("Core keeps a conversation through switching, streamed replies, background 
     await expect(desk.page.getByLabel("Mission goal")).toHaveValue(
       "What about the second one?",
     );
+    if (!exercise) {
+      await desk.page
+        .getByRole("button", { name: "Team", exact: true })
+        .first()
+        .click();
+      const history = desk.page
+        .locator("details")
+        .filter({ has: desk.page.getByText("Recent tasks · 1") })
+        .last();
+      await history.locator("summary").click();
+      await expect(
+        history.getByText("Local · first · cancelled"),
+      ).toBeVisible();
+      await expect(history).not.toContainText("Background job");
+      await desk.app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].setContentSize(360, 720),
+      );
+      await expect.poll(() => desk.page.evaluate(() => innerWidth)).toBe(360);
+      await history.scrollIntoViewIfNeeded();
+      expect(
+        await history.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      ).toBe(true);
+      await desk.page.screenshot({ path: info.outputPath("task-history.png") });
+    }
     expect(calls).toHaveLength(2);
   } finally {
     await desk.app.close();

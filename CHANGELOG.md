@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 0.1.0-alpha.7 candidate
+
+- Keep the last ten delegated text task records per workspace. Check **Team → Recent tasks** after restart. Incomplete work is marked interrupted and never resubmitted automatically.
+- Consolidate setup, operating limits and verification history around RELAY as a personal assistant.
+
 ### 0.1.0-alpha.6 candidate
 
 - Limit Antigravity 1.6.1 to catalog previews after a live check reported enabled tools. For other versions, withhold the prompt until the CLI confirms the selected model, agent, review mode and empty tool list.

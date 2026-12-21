@@ -15,6 +15,7 @@ import {
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Relay } from "../../src/core/relay";
+import { Gateway } from "../../src/core/gateway";
 import { Delegation } from "../../src/core/delegation";
 import { ModelError } from "../../src/core/adapters/model";
 import { route, type AgentProvider } from "../../src/core/routing";
@@ -357,6 +358,10 @@ it("runs two isolated jobs, caps work and cancels them independently", async () 
   expect(b.status).toBe("running");
   agents.clear();
   expect(b.status).toBe("cancelled");
+  expect(agents.state.history.map((r) => r.failure)).toEqual([
+    "cancelled",
+    "cancelled",
+  ]);
 });
 it("times out and discards late output", async () => {
   hold = true;
@@ -365,6 +370,11 @@ it("times out and discards late output", async () => {
   await agents.dispatch(t.id, t.digest, signal);
   await vi.waitFor(() => expect(t.failure).toBe("timeout"));
   expect(t.output).toBe("");
+  expect(agents.state.history[0]).toMatchObject({
+    id: t.id,
+    outcome: "failed",
+    failure: "timeout",
+  });
 });
 async function graph() {
   const root = join(home, "notes");
@@ -452,4 +462,83 @@ it("rechecks capacity and proposes another registered provider without sharing t
     model: { provider: "Other" },
   });
   expect(received).toEqual([]);
+});
+
+it("records only approved task metadata and keeps gateway history independent", async () => {
+  const t = await agents.preview(draft, signal);
+  expect(agents.state.history).toEqual([]);
+  expect(core.rows("SELECT * FROM model_receipts")).toHaveLength(0);
+  answer = "Private task output";
+  await agents.dispatch(t.id, t.digest, signal);
+  await vi.waitFor(() => expect(t.status).toBe("completed"));
+  agents.cancel(t.id);
+  core.db.close();
+  core = new Relay(home, "migrations");
+  agents = new Delegation(core, []);
+  expect(agents.state.history).toMatchObject([
+    {
+      id: t.id,
+      model: t.model.id,
+      role: t.role,
+      outcome: "completed",
+      tokens: 25,
+    },
+  ]);
+  expect(new Gateway(core).state.history).toEqual([]);
+  const stored = JSON.stringify(core.rows("SELECT * FROM model_receipts"));
+  expect(stored).not.toContain(draft.goal);
+  expect(stored).not.toContain(answer);
+  expect(received).toHaveLength(1);
+});
+
+it("marks an interrupted task on startup without replaying it", async () => {
+  const t = await agents.preview(draft, signal);
+  hold = true;
+  await agents.dispatch(t.id, t.digest, signal);
+  const running = core.rows("SELECT payload FROM model_receipts")[0].payload;
+  agents.cancel(t.id);
+  core.run("UPDATE model_receipts SET payload=?", running);
+  core.db.close();
+  core = new Relay(home, "migrations");
+  agents = new Delegation(core, [provider]);
+  expect(agents.state.history).toMatchObject([
+    { id: t.id, outcome: "failed", failure: "interrupted" },
+  ]);
+  expect(agents.running).toBe(0);
+  expect(received).toHaveLength(1);
+});
+
+it("withholds prompts when the task record cannot be saved", async () => {
+  const t = await agents.preview(draft, signal);
+  core.run(
+    "CREATE TRIGGER deny_receipts BEFORE INSERT ON model_receipts BEGIN SELECT RAISE(ABORT,'full'); END",
+  );
+  await expect(agents.dispatch(t.id, t.digest, signal)).rejects.toThrow(
+    "Nothing was sent",
+  );
+  expect(t.status).toBe("preview");
+  expect(agents.running).toBe(0);
+  expect(received).toHaveLength(0);
+});
+
+it("bounds task history per workspace and removes it on revocation", async () => {
+  hold = true;
+  for (let i = 0; i < 12; i++) {
+    const t = await agents.preview(draft, signal);
+    await agents.dispatch(t.id, t.digest, signal);
+    agents.cancel(t.id);
+  }
+  expect(agents.state.history).toHaveLength(10);
+  expect(core.rows("SELECT * FROM model_receipts")).toHaveLength(10);
+  await graph();
+  expect(agents.state.history).toHaveLength(0);
+  const t = await agents.preview(draft, signal);
+  await agents.dispatch(t.id, t.digest, signal);
+  agents.cancel(t.id);
+  expect(agents.state.history).toHaveLength(1);
+  await core.handle({ op: "revoke", args: { project: draft.project! } });
+  expect(
+    core.rows("SELECT * FROM model_receipts WHERE project=?", draft.project),
+  ).toHaveLength(0);
+  expect(agents.state.history).toHaveLength(10);
 });

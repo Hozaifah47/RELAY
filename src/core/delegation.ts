@@ -6,6 +6,7 @@ import {
   catalogRestriction,
   suggestion,
   taskDraft,
+  taskReceipt,
   type Task,
   type TaskDraft,
   type Catalog,
@@ -50,7 +51,60 @@ export class Delegation {
     return {
       catalogs: [...this.catalogs.values()],
       tasks: [...this.jobs.values()].map((j) => j.task),
+      history: this.core
+        .rows(
+          `SELECT payload FROM model_receipts WHERE project=?
+         AND json_extract(payload,'$.kind')='agent'
+         AND json_extract(payload,'$.outcome')!='running'
+         ORDER BY stamp DESC,rowid DESC LIMIT 10`,
+          this.core.authority.project,
+        )
+        .map(({ payload }) => taskReceipt.parse(JSON.parse(String(payload)))),
     };
+  }
+  private record(job: Job) {
+    const t = job.task;
+    if (t.turn) return;
+    const receipt = taskReceipt.parse({
+      kind: "agent",
+      id: t.id,
+      provider: t.model.provider,
+      model: t.model.id,
+      role: t.role,
+      started: job.started,
+      finished: t.finished,
+      outcome: t.status,
+      failure: t.failure,
+      tokens: t.tokens,
+    });
+    if (containsSecret(receipt)) throw Error("Sensitive model metadata.");
+    if (t.status === "running") {
+      this.core.transaction(() => {
+        this.core.run(
+          "INSERT INTO model_receipts VALUES(?,?,?,?)",
+          t.id,
+          t.project,
+          receipt.started,
+          JSON.stringify(receipt),
+        );
+        this.core.run(
+          `DELETE FROM model_receipts WHERE turn IN (
+             SELECT turn FROM model_receipts WHERE project=?
+             AND json_extract(payload,'$.kind')='agent'
+             ORDER BY (json_extract(payload,'$.outcome')='running') DESC,stamp DESC,rowid DESC LIMIT -1 OFFSET 10
+           )`,
+          t.project,
+        );
+      });
+    } else {
+      this.core.run(
+        "UPDATE model_receipts SET payload=?,stamp=? WHERE turn=? AND project=?",
+        JSON.stringify(receipt),
+        receipt.finished ?? receipt.started,
+        t.id,
+        t.project,
+      );
+    }
   }
   get running() {
     return [...this.jobs.values()].filter((j) => j.agent).length;
@@ -341,6 +395,14 @@ export class Delegation {
     job.agent = provider.create(m);
     job.started = Date.now();
     t.status = "running";
+    try {
+      this.record(job);
+    } catch {
+      job.agent.close();
+      job.agent = undefined;
+      t.status = "preview";
+      throw Error("Could not save the task record. Nothing was sent.");
+    }
     t.wire = undefined;
     t.log.push("Approved. Starting agent.");
     this.core.activity?.("working");
@@ -435,6 +497,11 @@ export class Delegation {
       failure === "cancelled" ? "cancelled" : failure ? "failed" : "completed";
     if (failure) t.output = "";
     t.log.push(failure ?? "Completed.");
+    try {
+      this.record(job);
+    } catch {
+      t.log.push("Could not save the final task status.");
+    }
     if (
       failure &&
       ["unavailable", "rate limit", "quota", "credentials"].includes(failure)

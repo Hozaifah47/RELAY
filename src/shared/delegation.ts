@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { modelName } from "./connections";
-import { prompt } from "./gateway";
+import { failures, prompt } from "./gateway";
 import { graphCommands } from "./graph";
 
 export const roles = z.enum(["auto", "reasoning", "light"]);
@@ -91,9 +91,22 @@ export const task = z.strictObject({
   saved: z.boolean().optional(),
 });
 export type Task = z.infer<typeof task>;
+export const taskReceipt = z.strictObject({
+  kind: z.literal("agent"),
+  id: z.uuid(),
+  provider: modelName,
+  model: modelName,
+  role: roles,
+  started: z.number(),
+  finished: z.number().optional(),
+  outcome: z.enum(["running", "completed", "cancelled", "failed"]),
+  failure: failures.optional(),
+  tokens: z.number().int().nonnegative().optional(),
+});
 export const delegation = z.strictObject({
   catalogs: z.array(catalog),
   tasks: z.array(task).max(8),
+  history: z.array(taskReceipt).max(10),
 });
 export const delegationCommands = {
   agentCatalog: z.strictObject({

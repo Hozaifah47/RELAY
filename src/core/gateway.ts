@@ -98,7 +98,7 @@ export class Gateway {
   get state(): GatewayState {
     const history = this.db
       .rows(
-        "SELECT payload FROM model_receipts WHERE project=? AND (? OR json_extract(payload,'$.model.provider')!='fixture') ORDER BY stamp DESC,rowid DESC LIMIT 10",
+        "SELECT payload FROM model_receipts WHERE project=? AND json_extract(payload,'$.kind') IS NULL AND (? OR json_extract(payload,'$.model.provider')!='fixture') ORDER BY stamp DESC,rowid DESC LIMIT 10",
         this.db.authority.project,
         Number(exercises),
       )
