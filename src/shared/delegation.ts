@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { modelName } from "./connections";
+import { modelName, cliName } from "./connections";
 import { failures, prompt } from "./gateway";
 import { graphCommands } from "./graph";
 
@@ -18,6 +18,7 @@ export const candidate = z.strictObject({
 export type Candidate = z.infer<typeof candidate>;
 export const catalog = z.strictObject({
   provider: modelName,
+  cli: cliName.optional(),
   endpoint: z.string().max(300).optional(),
   version: z.string().max(40).optional(),
   checked: z.number().optional(),

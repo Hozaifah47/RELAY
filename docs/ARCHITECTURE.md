@@ -84,7 +84,11 @@ Opening an exercise process in Memory shows its current delivery status. A local
 
 ## Installed CLI sessions
 
-Codex App Server and OpenCode ACP negotiate new, empty sessions only. They have no host network, account or project mount. Existing terminal sessions stay independent. See the [provider guide](RELAY-CORE.md#providers) for eligible text routes and [Antigravity](ANTIGRAVITY.md) for its separate profile and preflight checks.
+Codex App Server and OpenCode ACP support independent empty sessions and [local text tasks](RELAY-CORE.md#local-cli-tasks). They have no host network, account or project mount. Existing terminal sessions stay independent. [Antigravity](ANTIGRAVITY.md) has separate profile and preflight checks.
+
+For each text task the [local adapter](../src/core/adapters/local-cli.ts) opens a fresh CLI in a new sandbox. The [Python helper](../src/core/adapters/cli-bridge.py) listens once on private loopback inside that sandbox and accepts one bounded request for the selected protocol. A pipe connects the helper to the [worker bridge](../src/core/adapters/cli-bridge.ts). The CLI receives no host model credentials. A model server is never started by RELAY.
+
+The worker checks the reviewed text against the CLI request. It builds the server request from the original approved text and model ID, discarding CLI headers, tool descriptions and extra instructions. The worker rechecks access before the CLI turn and again before contacting the configured loopback server. Codex must report an ephemeral read-only thread with network disabled. OpenCode must report the pinned mode and model. Tool actions and unsupported approvals terminate the task. Only text and usage can stream back. Completion requires a matching final answer from the CLI. This path depends on trusted installed binaries and a trusted local model server. It does not provide authenticated cloud access.
 
 [CLI sessions](../src/core/cli.ts) use one in-memory slot per installation. Main selects the executable and mediates launch consent. The utility checks the workspace, model preference and tool policy. [Bubblewrap arguments](../src/core/adapters/isolation.ts) provide fresh process, filesystem and network namespaces, temporary storage and only the executable and required libraries. Private loopback lets OpenCode start its own local server. Child groups are stopped on request, permission change or project switch. Parent death terminates the sandbox. Startup has a 15-second deadline. The existing Landlock and seccomp Codex metadata probe remains separate.
 

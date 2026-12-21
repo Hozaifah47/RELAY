@@ -251,3 +251,12 @@ it("rejects private markers before preview, persistence or export", () => {
   expect(session.versions()).toEqual([]);
   expect(db.rows("SELECT * FROM sessions")).toHaveLength(0);
 });
+
+it("uses a reviewed delegated action once and respects either principal's block", () => {
+  const a = db.authority;
+  a.reviewed(request);
+  expect(a.decision(request)).toBe("ask");
+  a.block("local", request.tool, "parser");
+  expect(() => a.reviewed(request)).toThrow("blocked");
+  expect(a.decision(request)).toBe("deny");
+});

@@ -1,3 +1,4 @@
+import { LocalCliProvider } from "./adapters/local-cli";
 import { modelAccessAllowed } from "../shared/delegation";
 import { exercises } from "../shared/build";
 import { watch, type FSWatcher } from "chokidar";
@@ -34,9 +35,32 @@ function start() {
     : defaultCompanion;
   core.activity = (activity) => port.postMessage({ activity });
   const gateway = new Gateway(core);
+  const runtime =
+    installation.nullish().parse(JSON.parse(process.argv[4] || "null")) ??
+    undefined;
+  const installed = {
+    codex: runtime,
+    opencode:
+      installation.nullish().parse(JSON.parse(process.argv[5] ?? "null")) ??
+      undefined,
+  };
+  const cli = new CliSessions(core.authority, installed, core.activity);
+  const models = configuredProviders();
+  const local = models.find((p) => p.initial.provider === "Local");
   const agents = new Delegation(core, [
     ...(process.argv[6] ? [new AntigravityProvider(process.argv[6])] : []),
-    ...configuredProviders(),
+    ...models,
+    ...(["codex", "opencode"] as const).flatMap((name) => {
+      const binary = installed[name];
+      return local && binary
+        ? [
+            new LocalCliProvider(
+              { name, installation: binary, backing: "Local" },
+              local,
+            ),
+          ]
+        : [];
+    }),
   ]);
   const personal = new PersonalTools(core);
   const team = exercises
@@ -52,19 +76,6 @@ function start() {
   const session = fixture
     ? new Session(core, process.argv[2], fixture)
     : undefined;
-  const runtime =
-    installation.nullish().parse(JSON.parse(process.argv[4] || "null")) ??
-    undefined;
-  const cli = new CliSessions(
-    core.authority,
-    {
-      codex: runtime,
-      opencode:
-        installation.nullish().parse(JSON.parse(process.argv[5] ?? "null")) ??
-        undefined,
-    },
-    core.activity,
-  );
   const connections = {
     installed: new Connections(core, runtime),
     fixture: fixture ? new Connections(core, undefined, fixture) : undefined,

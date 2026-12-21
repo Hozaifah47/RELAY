@@ -1,10 +1,16 @@
 import type { AgentAdapter } from "./adapters/agent";
 import type { Candidate, Catalog, TaskDraft } from "../shared/delegation";
 
+import type { CliName, Installation } from "../shared/connections";
 export interface AgentProvider {
+  readonly runtime?: {
+    name: CliName;
+    installation: Installation;
+    backing: string;
+  };
   readonly initial: Catalog;
   discover(signal: AbortSignal): Promise<Catalog>;
-  create(model: Candidate): AgentAdapter;
+  create(model: Candidate, recheck: () => void): AgentAdapter;
 }
 export function canHandle(
   m: Candidate,

@@ -82,7 +82,12 @@ export function ProviderTasks({
           <div className={s.providerHeader}>
             <b className={s.fill}>
               {c.provider} {c.version} · {status(c)}
-              {c.endpoint && <small>{c.endpoint}</small>}
+              {c.endpoint && (
+                <small>
+                  {c.cli ? "Local models · " : ""}
+                  {c.endpoint}
+                </small>
+              )}
             </b>
             <button
               disabled={!!checking || active || local || c.status === "absent"}
@@ -177,6 +182,11 @@ export function ProviderTasks({
                     key={m.provider + m.id}
                     value={JSON.stringify([m.provider, m.id])}
                   >
+                    {state.catalogs.some(
+                      (c) => c.provider === m.provider && c.cli,
+                    )
+                      ? m.provider + " · "
+                      : ""}
                     {m.label}
                   </option>
                 ))}
@@ -247,6 +257,11 @@ export function ProviderTasks({
         .map((t) => (
           <section key={t.id} className={s.review}>
             <h3>
+              {state.catalogs.some(
+                (c) => c.provider === t.model.provider && c.cli,
+              )
+                ? t.model.provider + " · "
+                : ""}
               {t.model.id} · {t.status}
             </h3>
             <small>

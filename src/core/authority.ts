@@ -270,7 +270,8 @@ export class Authority {
   reviewed(i: Intent, signal?: AbortSignal) {
     signal?.throwIfAborted();
     this.db.transaction(() => {
-      this.grant(i, "once");
+      for (const principal of this.principals(i))
+        this.grant(i, "once", principal);
       this.consume(i, signal);
     });
   }

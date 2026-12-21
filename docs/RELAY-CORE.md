@@ -29,7 +29,16 @@ Choose **Team** from Core to preview a text task. The workspace connection is se
 | [Antigravity](ANTIGRAVITY.md) | Preview Helium or Hydrogen variants from the current CLI listing. | Version 1.6.1 reported enabled tools. Sending is blocked even with a dedicated profile. Other versions must confirm zero tools before receiving text. |
 | Local | The default endpoint is `http://127.0.0.1:11434/v1`. Start a compatible server separately and select **Check Local**. | No model installation, scanning or background probing. Loopback also requires explicit connection and send approvals. |
 | Compatible API | Launch with `RELAY_COMPATIBLE_URL` set to a trusted HTTPS endpoint ending in `/v1`. An optional `RELAY_COMPATIBLE_KEY` is used only with the configured endpoint. | Only use a trusted, unbilled service. Relay cannot impose a billing cap or guarantee provider retention practices. No automatic retry or credential forwarding on redirects. |
-| Codex and OpenCode | **Installed CLI sessions** uses the existing isolated App Server and ACP paths. | Empty sessions only. No native actions or conversational prompts until an authenticated transport can enforce the same policy. Local team fixtures do not supply chat replies. |
+| Codex and OpenCode | Choose a local model for one reviewed turn through App Server or ACP. **Installed CLI sessions** separately starts and stops empty sessions. | No signed-in inference, terminal takeover, project mounts or native actions. Each text turn starts fresh. |
+
+### Local CLI tasks
+
+Use a trusted local server with a streaming chat model already installed. The default address is `http://127.0.0.1:11434/v1`. A loopback address identifies the server on this computer. The server controls any further processing, storage or forwarding. Choose a model that runs locally without charges. Install the CLI you want to use, Bubblewrap and the Ubuntu system Python 3 runtime before starting RELAY.
+
+1. Open **F2 → Model gateway** and choose **Enable external requests**. RELAY requires this even for a local model. Each catalog check and send still requires the applicable review.
+2. In Team, open the provider list and select **Check Codex models** or **Check OpenCode models**. Review the local address. This reads the server's catalog without sending a task.
+3. Under **Preferred model**, choose the entry prefixed with the CLI name. Enter the task and choose **Preview agent task**. In **Review send**, check the CLI, endpoint, model and complete prompt. The CLI and model receive the reviewed text.
+4. Use **Stop task** to interrupt the turn. Submitted text cannot be recalled. Check **Recent tasks** for outcomes. You can keep an unrelated terminal session running throughout.
 
 For a different local port, use the following command in a development checkout. The endpoint must have no credentials in the URL, query, fragment or trailing slash. Use a literal loopback address for HTTP. If a custom loopback address is configured, it replaces the default. A remote endpoint and the default loopback endpoint can coexist.
 

@@ -70,7 +70,11 @@ export function stopGroup(child?: ChildProcess) {
 
 // A private loopback lets the OpenCode ACP process talk to its own server.
 // No project, home, host sockets, network interfaces or CLI configuration mounted.
-export function cliSandbox(binary: string, name: "codex" | "opencode" | "agy") {
+export function cliSandbox(
+  binary: string,
+  name: "codex" | "opencode" | "agy",
+  withBridge = false,
+) {
   if (
     process.platform !== "linux" ||
     process.arch !== "x64" ||
@@ -105,7 +109,7 @@ export function cliSandbox(binary: string, name: "codex" | "opencode" | "agy") {
       "/tmp/work",
       "--chdir",
       "/tmp/work",
-      ...(name !== "codex"
+      ...(withBridge || name !== "codex"
         ? [
             ...libraries.flatMap((lib) => [
               "--ro-bind",

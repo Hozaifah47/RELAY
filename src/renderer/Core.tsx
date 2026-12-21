@@ -169,6 +169,7 @@ export function Core({
                 {c.status === "ready" && !canSend(c)
                   ? "Catalog only · " + catalogRestriction(c)
                   : c.status}{" "}
+                {c.cli && "Local models · "}
                 {c.endpoint}
               </small>
             </div>

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 0.1.0-alpha.8 candidate
+
+- Run reviewed text tasks through fresh Codex App Server and OpenCode ACP sessions using a local model. Keep existing terminal sessions, signed-in accounts and project directories separate.
+- Recheck the session, destination, permissions and exact input before forwarding a request. Reject changed runtime versions and tool actions. Stop cancels the CLI and local model request.
+
 ### 0.1.0-alpha.7 candidate
 
 - Keep the last ten delegated text task records per workspace. Check **Team → Recent tasks** after restart. Incomplete work is marked interrupted and never resubmitted automatically.

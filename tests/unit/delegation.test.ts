@@ -342,6 +342,16 @@ it("blocks stale approval, absent grant, revoked provider and changed availabili
   await expect(agents.preview(draft, signal)).rejects.toThrow();
   expect(received).toEqual([]);
 });
+it("rejects a changed runtime version between review and local dispatch", async () => {
+  info = { ...info, cli: "codex", version: "1.0.0" };
+  await agents.discover(info.provider, signal);
+  const task = await agents.preview(draft, signal);
+  info = { ...info, version: "2.0.0" };
+  await expect(agents.dispatch(task.id, task.digest, signal)).rejects.toThrow(
+    "Provider changed",
+  );
+  expect(received).toEqual([]);
+});
 it("runs two isolated jobs, caps work and cancels them independently", async () => {
   hold = true;
   const start = async () => {
@@ -424,8 +434,8 @@ it("discards proposals for other nodes and refuses context after revocation", as
 
 it("offers a separately reviewed alternative after an unavailable result without replay", async () => {
   const create = provider.create;
-  provider.create = (model) => ({
-    ...create(model),
+  provider.create = (model, recheck) => ({
+    ...create(model, recheck),
     async *runTurn(wire: string): AsyncGenerator<AgentEvent> {
       received.push(wire);
       yield { kind: "message", text: "partial" };

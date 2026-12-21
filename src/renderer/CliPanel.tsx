@@ -14,8 +14,9 @@ export function CliPanel({ data, run }: Controls) {
         home and no external network. Empty sessions close after 10 minutes.
       </p>
       <p>
-        Account access, prompts and native tools are blocked. Existing terminal
-        sessions stay separate.
+        These sessions stay separate from your terminals. For a text task, check
+        the CLI’s local models and choose one in Team. Each task opens a fresh
+        session without account access or native tools.
       </p>
       {data.cli.map((c) => {
         const codex = c.name === "codex",

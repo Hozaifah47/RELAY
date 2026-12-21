@@ -1,3 +1,4 @@
+import type { CliBridge } from "./cli-bridge";
 import { exercises } from "../../shared/build";
 import type { AgentAdapter, AgentEvent } from "./agent";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
@@ -52,6 +53,7 @@ export class Codex implements AgentAdapter {
     private launch:
       | { executable: string; fixture: string }
       | { binary: string; fixture?: never },
+    private local?: { bridge: CliBridge; version: string },
   ) {
     if (!exercises && !("binary" in launch))
       throw Error("Installation required.");
@@ -67,6 +69,7 @@ export class Codex implements AgentAdapter {
     };
   }
   private fail(reason: string) {
+    this.local?.bridge.close();
     this.failure = Error(reason);
     for (const p of this.pending.values()) p.reject(this.failure);
     this.pending.clear();
@@ -112,28 +115,33 @@ export class Codex implements AgentAdapter {
       onExit && "binary" in this.launch
         ? isolatedCli(this.launch.binary, "codex")
         : undefined;
-    const child = (this.child = spawn(
-      sandbox?.command ??
-        ("binary" in this.launch ? "/usr/bin/setpriv" : this.launch.executable),
-      sandbox?.args ??
-        ("binary" in this.launch
-          ? restrictedArgs(this.launch.binary, this.cwd)
-          : [this.launch.fixture]),
-      {
-        shell: false,
-        detached: true,
-        cwd: this.cwd,
-        env: sandbox?.env ?? {
-          PATH: "/usr/bin:/bin",
-          HOME: this.cwd,
-          CODEX_HOME: this.cwd,
-          TMPDIR: this.cwd,
-          LANG: "C.UTF-8",
-          ...(fixture ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
-        },
-        stdio: "pipe",
-      },
-    ));
+    const child = (this.child =
+      this.local && "binary" in this.launch
+        ? this.local.bridge.start(this.launch.binary)
+        : spawn(
+            sandbox?.command ??
+              ("binary" in this.launch
+                ? "/usr/bin/setpriv"
+                : this.launch.executable),
+            sandbox?.args ??
+              ("binary" in this.launch
+                ? restrictedArgs(this.launch.binary, this.cwd)
+                : [this.launch.fixture]),
+            {
+              shell: false,
+              detached: true,
+              cwd: this.cwd,
+              env: sandbox?.env ?? {
+                PATH: "/usr/bin:/bin",
+                HOME: this.cwd,
+                CODEX_HOME: this.cwd,
+                TMPDIR: this.cwd,
+                LANG: "C.UTF-8",
+                ...(fixture ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
+              },
+              stdio: "pipe",
+            },
+          ));
     if (onExit) child.once("close", onExit);
     let input = "";
     child.stderr.resume();
@@ -238,6 +246,40 @@ export class Codex implements AgentAdapter {
     throw Error("Model catalog is too large.");
   }
   async open(resume?: string, model?: string) {
+    if (
+      this.local &&
+      "binary" in this.launch &&
+      !resume &&
+      !model &&
+      this.local.bridge.name === "codex"
+    ) {
+      const hello = await this.initialize();
+      if (!hello.includes("/" + this.local.version + " "))
+        throw Error("Unexpected runtime version.");
+      const info = z
+        .object({
+          thread: z.object({ id: z.uuid(), ephemeral: z.literal(true) }),
+          modelProvider: z.literal("relay"),
+          model: z.literal("reviewed"),
+          sandbox: z.object({
+            type: z.literal("readOnly"),
+            networkAccess: z.literal(false),
+          }),
+          approvalPolicy: z.literal("on-request"),
+        })
+        .parse(
+          await this.call("thread/start", {
+            cwd: "/tmp/work",
+            modelProvider: "relay",
+            model: "reviewed",
+            ephemeral: true,
+            sandbox: "read-only",
+            approvalPolicy: "on-request",
+          }),
+        );
+      this.thread = info.thread.id;
+      return this.thread;
+    }
     if (!this.launch.fixture)
       throw Error("Installed runtimes support isolated discovery only.");
     await this.initialize();
@@ -259,7 +301,7 @@ export class Codex implements AgentAdapter {
   }
   async *runTurn(prompt: string): AsyncGenerator<AgentEvent> {
     if (
-      !this.launch.fixture ||
+      (!this.launch.fixture && !this.local) ||
       !this.thread ||
       this.turn ||
       sensitive.test(prompt)
@@ -290,6 +332,7 @@ export class Codex implements AgentAdapter {
       if (!r) continue;
       const { method, params, id } = r;
       if (id !== undefined) {
+        if (this.local) throw Error("Native CLI actions unavailable.");
         if (this.requests.has(id)) continue;
         this.requests.add(id);
         const parsed = proposal.safeParse(params);

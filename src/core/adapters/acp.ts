@@ -1,3 +1,4 @@
+import type { CliBridge } from "./cli-bridge";
 import { exercises } from "../../shared/build";
 import * as acp from "@agentclientprotocol/sdk";
 import { Readable, Writable } from "node:stream";
@@ -19,6 +20,7 @@ export class Acp implements AgentAdapter {
     public runtime: keyof typeof profiles,
     private cwd: string,
     private fixture: string | Installation,
+    private bridge?: CliBridge,
   ) {
     if (!exercises && typeof fixture === "string")
       throw Error("Installation required.");
@@ -38,26 +40,29 @@ export class Acp implements AgentAdapter {
     this.negotiated = false;
     this.session = "";
     const sandbox =
-      typeof this.fixture === "string"
+      typeof this.fixture === "string" || this.bridge
         ? undefined
         : isolatedCli(this.fixture.path, "opencode");
-    const processChild = (this.child = spawn(
-      sandbox?.command ?? process.execPath,
-      typeof this.fixture === "string"
-        ? [this.fixture, profiles[this.runtime]]
-        : sandbox!.args,
-      {
-        shell: false,
-        detached: true,
-        stdio: "pipe",
-        cwd: this.cwd,
-        env: sandbox?.env ?? {
-          ELECTRON_RUN_AS_NODE: "1",
-          HOME: this.cwd,
-          PATH: "/usr/bin:/bin",
-        },
-      },
-    ));
+    const processChild = (this.child =
+      this.bridge && typeof this.fixture !== "string"
+        ? this.bridge.start(this.fixture.path)
+        : spawn(
+            sandbox?.command ?? process.execPath,
+            typeof this.fixture === "string"
+              ? [this.fixture, profiles[this.runtime]]
+              : sandbox!.args,
+            {
+              shell: false,
+              detached: true,
+              stdio: "pipe",
+              cwd: this.cwd,
+              env: sandbox?.env ?? {
+                ELECTRON_RUN_AS_NODE: "1",
+                HOME: this.cwd,
+                PATH: "/usr/bin:/bin",
+              },
+            },
+          ));
     if (onExit) processChild.once("close", onExit);
     processChild.stderr.resume();
     processChild.on("error", () => this.connection?.close());
@@ -73,6 +78,12 @@ export class Acp implements AgentAdapter {
       }))
       .onNotification("session/update", ({ params }) => {
         const update = params.update;
+        if (
+          this.bridge &&
+          (update.sessionUpdate === "tool_call" ||
+            update.sessionUpdate === "tool_call_update")
+        )
+          this.close();
         if (
           params.sessionId === this.session &&
           update.sessionUpdate === "agent_message_chunk" &&
@@ -115,9 +126,21 @@ export class Acp implements AgentAdapter {
     const model = modelName.safeParse(
       response.configOptions?.find((c) => c.id === "model")?.currentValue,
     );
+    if (
+      this.bridge &&
+      (model.data !== "relay/reviewed" ||
+        response.configOptions?.find((c) => c.id === "mode")?.currentValue !==
+          "relay")
+    )
+      throw Error("Unexpected agent settings.");
     return { session, model: model.data };
   }
   async open(resume?: string) {
+    if (this.bridge && !resume && this.bridge.name === "opencode") {
+      const info = await this.openEmpty(() => this.bridge?.close());
+      this.session = info.session;
+      return this.session;
+    }
     if (typeof this.fixture !== "string")
       throw Error("Installed CLI turns blocked.");
     const { connection, init } = await this.connect();
@@ -138,7 +161,11 @@ export class Acp implements AgentAdapter {
     return this.session;
   }
   async *runTurn(prompt: string): AsyncGenerator<AgentEvent> {
-    if (typeof this.fixture !== "string" || !this.connection || !this.session)
+    if (
+      (!this.bridge && typeof this.fixture !== "string") ||
+      !this.connection ||
+      !this.session
+    )
       throw Error("No ACP session.");
     this.text = "";
     const result = await this.connection.agent
@@ -163,6 +190,7 @@ export class Acp implements AgentAdapter {
       });
   }
   close() {
+    this.bridge?.close();
     this.connection?.close();
     stopGroup(this.child);
     this.child = undefined;

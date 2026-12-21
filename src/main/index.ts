@@ -276,16 +276,19 @@ async function openWindow() {
             )
           )
             throw Error("Provider unavailable.");
-          const endpoint = state.delegation.catalogs.find(
+          const catalog = state.delegation.catalogs.find(
             (c) => c.provider === name,
-          )?.endpoint;
-          detail = endpoint
-            ? "Check the model catalog at " +
-              endpoint +
-              " with its configured credentials? No prompt will be sent."
-            : "Check " +
-              name +
-              " CLI sign-in, models and quota using its configured account. This contacts the provider. No project or task is sent.";
+          );
+          const endpoint = catalog?.endpoint;
+          detail = catalog?.cli
+            ? `Read the local model catalog at ${endpoint} for ${name} ${catalog.version}? No CLI account or task will be sent. Each task needs a separate review.`
+            : endpoint
+              ? "Check the model catalog at " +
+                endpoint +
+                " with its configured credentials? No prompt will be sent."
+              : "Check " +
+                name +
+                " CLI sign-in, models and quota using its configured account. This contacts the provider. No project or task is sent.";
         } else {
           const id = cmd.args.id;
           const t = state.delegation.tasks.find((t) => t.id === id);
@@ -309,20 +312,23 @@ async function openWindow() {
               )
             )
               throw Error("Review the task and isolated profile first.");
-            const endpoint = state.delegation.catalogs.find(
+            const catalog = state.delegation.catalogs.find(
               (c) => c.provider === t.model.provider,
-            )?.endpoint;
-            detail = endpoint
-              ? t.model.id +
-                " at " +
-                endpoint +
-                "\nSend this prompt once with the configured credentials? This endpoint can store data and charge for usage. Only use a trusted, unbilled service. No tools.\n\n" +
-                t.wire
-              : t.model.provider +
-                " · " +
-                t.model.id +
-                "\nRecheck quota and send this exact request once with the isolated account. RELAY will withhold the prompt until the CLI reports zero tools. The CLI has network access. The provider can retain the request and consume quota. Cost is unknown and Relay cannot enforce a billing cap. Only proceed with a quota-only account. Stop cannot recall submitted text.\n\n" +
-                t.wire;
+            );
+            const endpoint = catalog?.endpoint;
+            detail = catalog?.cli
+              ? `Start ${catalog.provider} ${catalog.version} for one task?\nLocal model · ${t.model.id} at ${endpoint}\n\nThe isolated CLI and the local endpoint receive the prompt below. No project mount, CLI account or native tools. Only use a trusted, unbilled endpoint. Stop cannot recall a sent prompt.\n\n${t.wire}`
+              : endpoint
+                ? t.model.id +
+                  " at " +
+                  endpoint +
+                  "\nSend this prompt once with the configured credentials? This endpoint can store data and charge for usage. Only use a trusted, unbilled service. No tools.\n\n" +
+                  t.wire
+                : t.model.provider +
+                  " · " +
+                  t.model.id +
+                  "\nRecheck quota and send this exact request once with the isolated account. RELAY will withhold the prompt until the CLI reports zero tools. The CLI has network access. The provider can retain the request and consume quota. Cost is unknown and Relay cannot enforce a billing cap. Only proceed with a quota-only account. Stop cannot recall submitted text.\n\n" +
+                  t.wire;
           }
         }
         checkCaller();

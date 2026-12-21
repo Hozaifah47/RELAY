@@ -116,7 +116,14 @@ export class Delegation {
     personal = false,
   ) {
     const policy = this.core.authority;
-    for (const worker of ["owner", provider]) {
+    const runtime = this.providers.get(provider)?.runtime;
+    for (const worker of [
+      "owner",
+      provider,
+      ...(runtime ? [runtime.name, runtime.backing] : []),
+    ]) {
+      if (runtime && action === "send")
+        policy.guard(runtime.name, "session", policy.project, worker, personal);
       policy.guard("model", action, policy.project, worker, personal);
       if (context)
         policy.guard("context", "send", policy.project, worker, personal);
@@ -330,6 +337,9 @@ export class Delegation {
     check();
     if (
       fresh.provider !== m.provider ||
+      fresh.endpoint !== current?.endpoint ||
+      fresh.cli !== current?.cli ||
+      (fresh.cli && fresh.version !== current?.version) ||
       fresh.models.some((x) => x.provider !== m.provider)
     )
       throw Error("Provider changed.");
@@ -392,7 +402,35 @@ export class Delegation {
         signal,
       );
     }
-    job.agent = provider.create(m);
+    if (provider.runtime) {
+      const { name, installation, backing } = provider.runtime;
+      this.core.authority.reviewed(
+        {
+          worker: "owner",
+          delegate: m.provider,
+          project: this.core.authority.project,
+          task: id,
+          tool: name,
+          action: "session",
+          executable: installation.path,
+          destination: backing,
+          revision: hash(
+            JSON.stringify([installation, m.id, digest, fresh.endpoint]),
+          ),
+        },
+        signal,
+      );
+    }
+    job.agent = provider.create(m, () => {
+      if (this.jobs.get(id) !== job || !job.agent)
+        throw new ModelError("cancelled");
+      if (Date.now() - t.created >= 120000) throw new ModelError("policy");
+      try {
+        this.guard(m.provider, "send", !!draft.graph || !!t.turn, !!t.turn);
+      } catch {
+        throw new ModelError("policy");
+      }
+    });
     job.started = Date.now();
     t.status = "running";
     try {

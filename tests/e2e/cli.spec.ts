@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import { once } from "node:events";
 import { test, expect } from "@playwright/test";
 import {
   copyFile,
@@ -17,7 +19,29 @@ test("manages two installed CLI sessions with no account access", async ({}, inf
     "Requires isolated CLI installations",
   );
   const home = await mkdtemp(resolve(".cache/relay-cli-ui-"));
+  const payloads: string[] = [];
+  const server = createServer(async (req, res) => {
+    if (req.url === "/v1/models" && req.method === "GET") {
+      res.end(JSON.stringify({ data: [{ id: "desktop-test" }] }));
+      return;
+    }
+    if (req.url !== "/v1/chat/completions" || req.method !== "POST") {
+      res.writeHead(404).end();
+      return;
+    }
+    let body = "";
+    for await (const b of req) body += b;
+    payloads.push(body);
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.end(
+      'data: {"choices":[{"delta":{"content":"Local response"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+    );
+  });
   try {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const addr = server.address();
+    if (!addr || typeof addr === "string") throw Error();
     // Only the executables and minimal package metadata enter the disposable profile.
     const local = join(home, ".local");
     await mkdir(join(local, "bin"), { recursive: true });
@@ -48,7 +72,12 @@ test("manages two installed CLI sessions with no account access", async ({}, inf
       );
       await symlink(entry, join(local, "bin", name));
     }
-    const { app, page, errors } = await launchDesktop(home, home, true);
+    const { app, page, errors } = await launchDesktop(
+      home,
+      home,
+      true,
+      addr.port,
+    );
     try {
       const main = page.locator("main");
       const click = (name: string) =>
@@ -103,11 +132,67 @@ test("manages two installed CLI sessions with no account access", async ({}, inf
       await expect(main.getByText(/^ready ·/)).toHaveCount(1);
       await click("Stop");
       await expect(main.getByText(/^stopped ·/)).toHaveCount(2);
+      await app.evaluate(({ BrowserWindow, dialog }) => {
+        BrowserWindow.getAllWindows()[0].setContentSize(1366, 768);
+        dialog.showMessageBox = async (
+          _win,
+          opts?: Electron.MessageBoxOptions,
+        ) => {
+          const detail = opts?.detail ?? "";
+          const valid =
+            detail.startsWith("Read the local model catalog") ||
+            (/^Start (Codex|OpenCode) /.test(detail) &&
+              detail.includes("desktop-test at http://127.0.0.1:") &&
+              detail.includes("No project mount"));
+          return { response: valid ? 1 : 0, checkboxChecked: false };
+        };
+      });
+      await main.getByText("Model gateway · Local only").click();
+      await click("Enable external requests");
+      await main.getByText("Model gateway · External requests enabled").click();
+      await main
+        .locator("summary")
+        .filter({ hasText: "Local · unchecked" })
+        .click();
+      for (const name of ["Codex", "OpenCode"]) {
+        await click("Check " + name + " models");
+        await main
+          .getByLabel("Preferred model")
+          .selectOption({ label: name + " · desktop-test" });
+        await main
+          .getByRole("textbox", { name: "Task", exact: true })
+          .fill("Review " + name);
+        await click("Preview agent task");
+        const task = main
+          .locator("section")
+          .filter({
+            has: page.getByRole("heading", {
+              name: new RegExp("^" + name + " · desktop-test"),
+            }),
+          })
+          .last();
+        const wire = await task.locator("pre").innerText();
+        const before = payloads.length;
+        await click("Review send");
+        await expect(task.locator("h3")).toContainText("completed", {
+          timeout: 15000,
+        });
+        await expect(task.locator("pre")).toHaveText("Local response");
+        expect(payloads).toHaveLength(before + 1);
+        expect(JSON.parse(payloads[before]).messages).toEqual([
+          { role: "user", content: wire },
+        ]);
+      }
+      await main.getByText("Recent tasks · 2").click();
+      await main.getByText("Recent tasks · 2").scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath("cli-turns.png") });
       expect(errors).toEqual([]);
     } finally {
       await app.close();
     }
   } finally {
+    server.close();
+    server.closeAllConnections();
     await rm(home, { recursive: true, force: true });
   }
 });
