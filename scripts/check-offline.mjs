@@ -5,12 +5,13 @@ import { once } from "node:events";
 import {
   mkdtempSync,
   readFileSync,
+  readlinkSync,
   readdirSync,
   rmSync,
   existsSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { DatabaseSync } from "node:sqlite";
 
@@ -18,10 +19,20 @@ const {
   RELAY_BINARY,
   RELAY_TEST_X11,
   RELAY_TEST_UNSANDBOXED,
+  RELAY_TEST_MOUNTED,
   DISPLAY,
   XAUTHORITY,
   XDG_RUNTIME_DIR,
 } = process.env;
+const mounted = RELAY_TEST_MOUNTED === "1";
+if (mounted) {
+  assert.notEqual(
+    RELAY_TEST_UNSANDBOXED,
+    "1",
+    "Mounted checks require the sandbox",
+  );
+  assert.notEqual(process.getuid(), 0, "Launch as a regular desktop user");
+}
 assert(
   RELAY_BINARY?.startsWith("/") &&
     RELAY_TEST_X11 === "1" &&
@@ -73,6 +84,46 @@ function owned() {
   }
   return pids;
 }
+function checkMount() {
+  const dir = dirname(readlinkSync("/proc/" + child.pid + "/exe"));
+  const mounts = readFileSync("/proc/self/mounts", "utf8").split("\n");
+  assert(
+    mounts.some((row) => {
+      const [, path, fs, flags] = row.split(" ");
+      return (
+        path === dir &&
+        fs.startsWith("fuse.") &&
+        flags.split(",").includes("ro")
+      );
+    }),
+    "Expected a read-only FUSE mount containing the running application",
+  );
+}
+
+function checkRenderers() {
+  let count = 0;
+  for (const pid of owned()) {
+    const base = "/proc/" + pid + "/";
+    let args, status;
+    try {
+      // Chromium rewrites some process titles as a single space-separated string.
+      args = readFileSync(base + "cmdline", "utf8")
+        .replaceAll("\0", " ")
+        .split(" ");
+      if (!args.includes("--type=renderer")) continue;
+      status = readFileSync(base + "status", "utf8");
+    } catch (error) {
+      if (error.code === "ENOENT") continue;
+      throw error;
+    }
+    assert(!args.includes("--no-sandbox"));
+    assert.match(status, /^NoNewPrivs:\s+1$/m);
+    assert.match(status, /^Seccomp:\s+2$/m);
+    count++;
+  }
+  assert(count > 0, "Expected a sandboxed renderer");
+}
+
 try {
   let win;
   const file = join(profile, "relay.sqlite");
@@ -91,6 +142,7 @@ try {
     if (win) break;
   }
   assert(win, "Expected a visible Relay window");
+  if (mounted) checkMount();
   for (let i = 0; i < 10; i++) {
     await delay(200);
     const pids = owned();
@@ -123,6 +175,7 @@ try {
       }
     }
   }
+  if (mounted) checkRenderers();
   const db = new DatabaseSync(file, { readOnly: true });
   try {
     assert.equal(
@@ -147,6 +200,8 @@ try {
     ),
     "Unexpected network request on a fresh desktop profile",
   );
+  if (mounted)
+    console.log("Read-only FUSE mount and renderer sandbox checks passed.");
   console.log(
     "Standalone 125% launch, SQLite, FTS5 and clean exit passed. No Chromium web requests or owned TCP or UDP sockets in ten samples.",
   );

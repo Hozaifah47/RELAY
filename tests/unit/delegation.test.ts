@@ -188,7 +188,7 @@ it.each([
   ["timeout", "timeout"],
   ["unknown model", "unavailable"],
 ])("classifies %s", (text, kind) => expect(classify(text).kind).toBe(kind));
-async function frames(events: unknown[]) {
+async function frames(events: unknown[], onReady?: () => void) {
   const bytes = Buffer.from(
     events.map((e) => JSON.stringify(e) + "\n").join(""),
   );
@@ -196,7 +196,8 @@ async function frames(events: unknown[]) {
     for (const byte of bytes) yield Buffer.from([byte]);
   }
   const out = [];
-  for await (const event of responses(chunks(), models[0].id)) out.push(event);
+  for await (const event of responses(chunks(), models[0].id, onReady))
+    out.push(event);
   return out;
 }
 const init = {
@@ -240,8 +241,13 @@ it.each([
 ] as const)(
   "reports only a fixed stream check for %s",
   async (check, patch) => {
-    const rejected = frames([{ ...init, init: { ...init.init, ...patch } }]);
+    const send = vi.fn();
+    const rejected = frames(
+      [{ ...init, init: { ...init.init, ...patch } }],
+      send,
+    );
     await expect(rejected).rejects.toMatchObject({ kind: "policy", check });
+    expect(send).not.toHaveBeenCalled();
     await expect(rejected).rejects.toSatisfy(
       (error) => !JSON.stringify(error).includes("private-value"),
     );
@@ -272,6 +278,48 @@ it("rejects sign-in errors and truncated output", async () => {
     ]),
   ).rejects.toMatchObject({ kind: "credentials" });
   await expect(frames([init])).rejects.toMatchObject({ kind: "interrupted" });
+});
+it("keeps a tool-enabled CLI preview-only even with a signed-in profile", async () => {
+  info = { ...info, version: "1.6.1" };
+  await agents.discover("Antigravity", signal);
+  const task = await agents.preview(draft, signal);
+  await expect(agents.dispatch(task.id, task.digest, signal)).rejects.toThrow(
+    "enabled tools",
+  );
+  expect(received).toEqual([]);
+});
+it("withholds the wire when a provider changes to a blocked version after preview", async () => {
+  const task = await agents.preview(draft, signal);
+  info = { ...info, version: "1.6.1" };
+  await agents.dispatch(task.id, task.digest, signal);
+  expect(task.status).toBe("failed");
+  expect(task.wire).toBeUndefined();
+  expect(received).toEqual([]);
+});
+it("offers a configured chat fallback for review when the primary becomes preview-only", async () => {
+  const local = { ...models[0], provider: "Local", id: "local-chat" };
+  const initial = { ...info, provider: "Local", models: [local] };
+  agents = new Delegation(core, [
+    provider,
+    { ...provider, initial, discover: async () => initial },
+  ]);
+  agents.chat.save({
+    ...agents.chat.state.settings,
+    primary: { provider: info.provider, id: models[0].id },
+    fallback: { provider: local.provider, id: local.id },
+  });
+  const turn = agents.chat.post("Review my plan");
+  const task = await agents.converse(turn, signal);
+  expect(task.model.provider).toBe("Antigravity");
+  info = { ...info, version: "1.6.1" };
+  await agents.dispatch(task.id, task.digest, signal);
+  expect(task.status).toBe("failed");
+  expect(agents.state.tasks.at(-1)).toMatchObject({
+    status: "preview",
+    turn,
+    model: local,
+  });
+  expect(received).toEqual([]);
 });
 it("blocks stale approval, absent grant, revoked provider and changed availability", async () => {
   const t = await agents.preview(draft, signal);

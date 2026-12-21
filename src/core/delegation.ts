@@ -2,6 +2,8 @@ import { ConversationService } from "./conversation";
 import { randomUUID } from "node:crypto";
 import {
   catalog,
+  canSend,
+  catalogRestriction,
   suggestion,
   taskDraft,
   type Task,
@@ -192,10 +194,10 @@ export class Delegation {
         }
       });
     // A metadata-only account can demonstrate routing, but cannot displace a runnable provider.
-    const enabled = available.filter(
-      (m) => this.catalogs.get(m.provider)?.profile,
+    const enabled = available.filter((m) =>
+      canSend(this.catalogs.get(m.provider)),
     );
-    let pool = enabled.length ? enabled : available;
+    let pool = enabled.length || turn ? enabled : available;
     if (turn) {
       const { primary, fallback } = this.chat.state.settings;
       const matches = (m: (typeof pool)[number], p: typeof primary) =>
@@ -263,8 +265,12 @@ export class Delegation {
       this.guard(m.provider, "send", !!draft.graph || !!t.turn, !!t.turn);
     };
     check();
-    if (!this.catalogs.get(m.provider)?.profile)
-      throw Error("Set up the isolated CLI profile first.");
+    const current = this.catalogs.get(m.provider);
+    if (!canSend(current))
+      throw Error(
+        (current && catalogRestriction(current)) ??
+          "Refresh the model catalog first.",
+      );
     this.guard(m.provider, "probe", false, !!t.turn);
     const fresh = catalog.parse(await provider.discover(signal));
     check();
@@ -277,19 +283,20 @@ export class Delegation {
     const selected = fresh.models.find(
       (item) => item.id === m.id && canHandle(item, t.estimate),
     );
-    if (
-      !fresh.profile ||
-      fresh.status !== "ready" ||
-      !selected ||
-      selected.cost !== m.cost
-    ) {
+    if (!canSend(fresh) || !selected || selected.cost !== m.cost) {
       t.status = "failed";
-      t.failure = fresh.status === "ready" ? "Model unavailable" : fresh.status;
+      t.failure =
+        fresh.status === "ready"
+          ? (catalogRestriction(fresh) ?? "Model unavailable")
+          : fresh.status;
       t.wire = undefined;
       t.finished = Date.now();
-      t.log.push(t.failure + ". Nothing sent.");
+      t.log.push(t.failure.replace(/\.$/, "") + ". Nothing sent.");
       if (!draft.graph) t.retryGoal = draft.goal;
-      if (!selected || fresh.status !== "ready") {
+      if (
+        (!selected || !canSend(fresh)) &&
+        [...this.catalogs.values()].some(canSend)
+      ) {
         try {
           await this.preview(
             { ...draft, preferred: { provider: m.provider, id: m.id } },

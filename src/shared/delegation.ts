@@ -42,6 +42,15 @@ export const catalog = z.strictObject({
   profile: z.boolean(),
 });
 export type Catalog = z.infer<typeof catalog>;
+export function catalogRestriction(c: Catalog) {
+  if (c.provider === "Antigravity" && c.version === "1.6.1")
+    return "Antigravity 1.6.1 enabled tools during verification. Choose another provider for text-only requests.";
+  if (!c.profile)
+    return "Sign in with a dedicated CLI profile to send requests.";
+}
+export function canSend(c?: Catalog) {
+  return c?.status === "ready" && !catalogRestriction(c);
+}
 export const preference = z.strictObject({
   provider: modelName,
   id: modelName,

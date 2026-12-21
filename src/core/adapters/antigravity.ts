@@ -242,6 +242,7 @@ class StreamPolicyError extends ModelError {
 export async function* responses(
   source: AsyncIterable<Buffer>,
   model: string,
+  onReady?: () => void,
 ): AsyncGenerator<AgentEvent> {
   let pending = "",
     bytes = 0,
@@ -270,6 +271,7 @@ export async function* responses(
         if (init.permission_mode !== "request-review")
           throw new StreamPolicyError("permission-mode");
         initialized = true;
+        onReady?.();
       } else if (data.event === "step_update") {
         const step = data.step_update;
         if (!initialized || !step) throw new StreamPolicyError("step-order");
@@ -353,15 +355,29 @@ export class AntigravityAdapter implements AgentAdapter {
       });
       child.stdin.on("error", () => {});
       const exit = once(child, "close").catch(() => [-1]);
-      child.stdin.end(
-        JSON.stringify({ event: "user", message: { content: prompt } }) + "\n",
-      );
+      // Some CLIs wait for input before identifying their tools. Never send a probe prompt.
+      let expired = false;
+      const timer = setTimeout(() => {
+        expired = true;
+        stopGroup(child);
+      }, 10000);
       try {
-        yield* responses(child.stdout, this.model);
+        yield* responses(child.stdout, this.model, () => {
+          clearTimeout(timer);
+          if (expired || this.child !== child || !child.stdin.writable)
+            throw new ModelError("interrupted");
+          child.stdin.end(
+            JSON.stringify({ event: "user", message: { content: prompt } }) +
+              "\n",
+          );
+        });
       } catch (e) {
+        if (expired) throw new StreamPolicyError("initialization");
         if (e instanceof ModelError && e.kind === "interrupted" && stderr)
           throw classify(stderr);
         throw e;
+      } finally {
+        clearTimeout(timer);
       }
       if ((await exit)[0] !== 0) throw classify(stderr);
       yield { kind: "end", status: "completed" };

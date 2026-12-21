@@ -49,6 +49,7 @@ esac
     await consent(1);
     await button("Check models and quota").click();
     await expect(main.getByText(/Weekly Limit Remaining 50%/)).toBeVisible();
+    await expect(main.getByText(/1\.6\.1 enabled tools/)).toBeVisible();
     await main
       .getByRole("textbox", { name: "Task", exact: true })
       .fill("Debug the timing logic");

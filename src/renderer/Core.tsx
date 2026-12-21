@@ -1,4 +1,5 @@
 import { CliPanel } from "./CliPanel";
+import { canSend, catalogRestriction } from "../shared/delegation";
 import { useState } from "react";
 import type { Controls } from "./Permissions";
 import type { CoreSettings } from "../shared/conversation";
@@ -23,9 +24,7 @@ export function Core({
   const { settings, turns, linked } = chat;
   const providers = data.delegation?.catalogs ?? [];
   const tasks = data.delegation?.tasks ?? [];
-  const options = providers.flatMap((c) =>
-    c.status === "ready" && c.profile ? c.models : [],
-  );
+  const options = providers.flatMap((c) => (canSend(c) ? c.models : []));
   const workspaceOffline = data.gateway?.localOnly !== false;
   const local = linked ? workspaceOffline : !chat.personalEnabled;
   const save = (next: Partial<CoreSettings>) =>
@@ -167,8 +166,8 @@ export function Core({
                 {checking === c.provider ? "Checking…" : "Check " + c.provider}
               </button>
               <small>
-                {c.status === "ready" && !c.profile
-                  ? "Catalog only · sign in with a dedicated CLI profile"
+                {c.status === "ready" && !canSend(c)
+                  ? "Catalog only · " + catalogRestriction(c)
                   : c.status}{" "}
                 {c.endpoint}
               </small>
@@ -389,11 +388,12 @@ export function Core({
             )}
             <div className={s.row}>
               {task?.wire &&
-                !providers.find((c) => c.provider === task.model.provider)
-                  ?.profile && (
+                !providers.some(
+                  (c) => c.provider === task.model.provider && canSend(c),
+                ) && (
                   <p>
-                    Catalog only. Sign in with the dedicated CLI profile or
-                    connect another model.
+                    Sending is unavailable. Check model connections or choose
+                    another provider.
                   </p>
                 )}
               {task?.wire && (
@@ -401,10 +401,7 @@ export function Core({
                   className={s.primary}
                   disabled={
                     !providers.some(
-                      (c) =>
-                        c.provider === task.model.provider &&
-                        c.profile &&
-                        c.status === "ready",
+                      (c) => c.provider === task.model.provider && canSend(c),
                     )
                   }
                   onClick={() =>

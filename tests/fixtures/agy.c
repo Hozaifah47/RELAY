@@ -3,12 +3,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <poll.h>
 
 int main(int argc, char **argv) {
     if (argc < 2 || !getenv("HOME") || strcmp(getenv("HOME"), "/tmp/profile") ||
         access("/bin/sh", F_OK) == 0 || access("/tmp/profile/.gemini/config/marker", F_OK) == 0)
         return 1;
-    if (!strcmp(argv[1], "--version")) return puts("1.6.1") < 0;
+    if (!strcmp(argv[1], "--version")) return puts("0.0.0") < 0;
     if (!strcmp(argv[1], "login")) return argc != 3 || strcmp(argv[2], "--status");
     if (!strcmp(argv[1], "models"))
         return puts("gemini-helium-high\tGemini Helium (High)\ngemini-4-hydrogen-low\tGemini Hydrogen (Low)") < 0;
@@ -21,10 +22,13 @@ int main(int argc, char **argv) {
         access(".agents/agents/relay.md", R_OK)) return 2;
     for (int i = 1; i < argc; ++i)
         if (args[i-1] && strcmp(args[i-1], argv[i])) return 3;
+    struct pollfd input = {STDIN_FILENO, POLLIN, 0};
+    if (poll(&input, 1, 100) != 0) return 5;
+    printf("{\"event\":\"init\",\"init\":{\"tools\":[],\"model\":\"%s\",\"agent\":\"relay\",\"permission_mode\":\"request-review\"}}\n", argv[7]);
+    fflush(stdout);
     char line[8192];
     if (!fgets(line, sizeof line, stdin) || !strstr(line, "\"event\":\"user\"") ||
         !strstr(line, "fixture request") || getchar() != EOF) return 4;
-    printf("{\"event\":\"init\",\"init\":{\"tools\":[],\"model\":\"%s\",\"agent\":\"relay\",\"permission_mode\":\"request-review\"}}\n", argv[7]);
     puts("{\"event\":\"step_update\",\"step_update\":{\"step_type\":\"agent_response\",\"text_delta\":\"Fixture streaming\"}}");
     fflush(stdout);
     if (strstr(line, "wait")) sleep(30);

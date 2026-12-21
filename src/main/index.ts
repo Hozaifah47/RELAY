@@ -1,4 +1,4 @@
-import { modelAccessAllowed } from "../shared/delegation";
+import { canSend, modelAccessAllowed } from "../shared/delegation";
 import { exercises } from "../shared/build";
 import {
   app,
@@ -302,9 +302,11 @@ async function openWindow() {
               t.status !== "preview" ||
               !t.wire ||
               cmd.args.digest !== t.digest ||
-              !state.delegation.catalogs.find(
-                (c) => c.provider === t.model.provider,
-              )?.profile
+              !canSend(
+                state.delegation.catalogs.find(
+                  (c) => c.provider === t.model.provider,
+                ),
+              )
             )
               throw Error("Review the task and isolated profile first.");
             const endpoint = state.delegation.catalogs.find(
@@ -319,7 +321,7 @@ async function openWindow() {
               : t.model.provider +
                 " · " +
                 t.model.id +
-                "\nRecheck quota and send this exact request once with the isolated account. The CLI has network access. Tools are disabled. The provider can retain the request and consume quota. Cost is unknown and Relay cannot enforce a billing cap. Only proceed with a quota-only account. Stop cannot recall submitted text.\n\n" +
+                "\nRecheck quota and send this exact request once with the isolated account. RELAY will withhold the prompt until the CLI reports zero tools. The CLI has network access. The provider can retain the request and consume quota. Cost is unknown and Relay cannot enforce a billing cap. Only proceed with a quota-only account. Stop cannot recall submitted text.\n\n" +
                 t.wire;
           }
         }

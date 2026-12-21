@@ -1,10 +1,16 @@
 import { useState } from "react";
-import { roles, type Catalog, type TaskDraft } from "../shared/delegation";
+import {
+  roles,
+  canSend,
+  catalogRestriction,
+  type Catalog,
+  type TaskDraft,
+} from "../shared/delegation";
 import type { Controls } from "./Permissions";
 import s from "./style.module.css";
 
 const status = (c: Catalog) =>
-  c.status === "ready" && !c.profile ? "catalog only" : c.status;
+  c.status === "ready" && !canSend(c) ? "catalog only" : c.status;
 export function ProviderTasks({
   data,
   run,
@@ -89,11 +95,8 @@ export function ProviderTasks({
                 : "Quota unavailable"}
             </small>
           )}
-          {c.status === "ready" && !c.profile && (
-            <p>
-              Catalog only. Sign in with a separate CLI profile to send tasks.
-              See the setup guide in README.
-            </p>
+          {c.status === "ready" && !canSend(c) && (
+            <p>{catalogRestriction(c)}</p>
           )}
           {c.status === "signed out" && (
             <p>Sign in through the CLI, then check again.</p>
@@ -245,12 +248,12 @@ export function ProviderTasks({
                   disabled={
                     local ||
                     !!checking ||
-                    !state.catalogs.find(
+                    !state.catalogs.some(
                       (c) =>
                         c.provider === t.model.provider &&
-                        c.status === "ready" &&
+                        canSend(c) &&
                         c.models.some((m) => m.id === t.model.id),
-                    )?.profile
+                    )
                   }
                   onClick={() =>
                     run(
