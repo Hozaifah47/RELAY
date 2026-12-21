@@ -1,4 +1,56 @@
-# RELAY · alpha.9
+# RELAY · alpha.10
+
+## 21 December 2026 · Desktop CLI discovery
+
+Phase 10 remains open. Tested main `e15b7afa00f396a61e268c92ff6fb60c8c03ccad` includes every local and remote branch tip at integration. With no pull request client available, a fast-forward and fresh fetch confirmed the same commit on origin.
+
+GNOME's launch environment omitted the Node installation that contained both CLI agents. [Discovery](../src/main/discovery.ts) now prefers supported PATH entries and checks the newest installed version matching a numeric nvm default if needed. It never runs shell startup scripts or changes PATH. Named aliases such as `lts/*` still require PATH. See the [discovery tests](../tests/unit/desktop-discovery.test.ts), [desktop checks](../tests/e2e/cli.spec.ts) and [local task instructions](RELAY-CORE.md#local-cli-tasks).
+
+### Clean main checks
+
+A fresh clone used Node 24.24.0, npm 10.9.9 and Electron 45.8.1 with `npm ci --prefer-offline --no-audit --no-fund` and `npm run browser:install`. The suites below overlap.
+
+| Commands | Results |
+| --- | --- |
+| `npm test`, `test:workflows`, `test:tools`, `test:team`, `test:gateway`, `test:og` | 219 unit, 14 workflow, 13 tool, 25 team, 22 gateway and 38 ObjectGraph cases passed. |
+| `test:cli-local`, `test:antigravity-local`, `test:ember` | Five installed CLI contracts, three isolated Antigravity cases and ten supplied plus three integration Ember tests passed. |
+| `bench:team`, `bench:og` | Two test workers took 196 ms and 173 ms across the two runs. At 1,204 nodes, selective retrieval used 300 tokens versus 54,696 whole. Recall was 3/3 with 10/11 cache hits, a 6.03 ms warm median and 7.80 ms dispatch. |
+| `RELAY_TEST_CLI=1 npm run verify:foundation` | Runtime, types, lint, formatting, 24 focused cases, builds and 27 desktop cases passed. Five conditional cases ran separately below. |
+| `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` | Four Xvfb cases passed, including 125% resizing, minimize, restore and click-through. |
+
+The resource test measured 1,007 ms to open and 686 ms to reopen. Indexing took 39 ms and search took 24 ms. Process-tree RSS was 892,244 KiB idle and reached 1,108,048 KiB across six two-worker samples. RSS may count shared memory multiple times. Yggdrasil opened 1,000 nodes in 194 ms with a 16.7 ms median and p95 focus frame interval.
+
+### Linux package and launcher
+
+`npm run dist:linux` produced an unpublished `Relay-0.1.0-alpha.10.AppImage` of 130,791,035 bytes with SHA-256 `e6ce56e6639083bf5b581627a19acccb8f140add835a7ad7a4cfce5cf9f964bb`. The package passed the demo content scan. Seven Ember resources matched the supplied runtime byte for byte.
+
+With `RELAY_BINARY` set to the extracted AppRun and the existing [system sandbox helper](EMBER-REVIEW.md#ubuntu-xwayland-shortcut), the clean checkout passed all 14 applicable cases on private Ubuntu Xorg. The Xvfb case ran separately. The checkout stayed clean.
+
+```sh
+RELAY_TEST_CLI=1 RELAY_TEST_STANDALONE=1 npm run test:ember:xorg -- \
+  clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts \
+  ember-display.spec.ts objectgraph.spec.ts cli.spec.ts personal.spec.ts
+```
+
+An offline KVM guest on Linux 7.0.0-48-generic verified the same image mounted read-only with FUSE and the Chromium sandbox active. Six mounted desktop cases passed. Ember moved from the disconnected secondary output to the primary and disappeared on restore. Both standalone runs verified 125% startup, SQLite, FTS5 and clean exit. Neither saw a Chromium web request or an app-owned TCP or UDP socket in ten samples. The test compositor logged transient X11 window and region errors during window changes.
+
+The side-by-side launcher `release/desktop-alpha.10/relay-ember` passed eight cases with disposable profiles using `RELAY_TEST_CLI=1 bash scripts/test-ember-x11.sh clean.spec.ts core.spec.ts companion.spec.ts cli.spec.ts` and `RELAY_BINARY` pointing to the launcher. The trusted desktop shortcut now targets that launcher. Existing profiles and older builds stayed in place. Release output and temporary test files remain outside Git.
+
+### Local CLI exercise
+
+A separate disposable test resolved installed Codex 0.179.0 and OpenCode 2.2.7 with PATH limited to `/usr/bin:/bin`. It copied only executables and minimal package metadata to a temporary nvm installation, opened Team in the packaged launcher and submitted two synthetic questions to local `qwen2.5-coder:3b`. No external model or signed-in account received a task.
+
+Both tasks completed. The first run showed 48 hours for two days and an incorrect 240 minutes for two hours. A repeat through a temporary loopback listener verified one exact reviewed message per CLI. The raw replies were 48 and 120 and matched the display. Recent tasks showed both completions without saving the answers. The first incorrect answer was not captured at the server, so its cause is unconfirmed. Check answer accuracy separately from completion.
+
+### Remaining Phase 10 work
+
+- The installed Codex 0.179.0 App Server schema and OpenCode 2.2.7 ACP options did not establish a way to enforce one reviewed prompt and destination under native account authority. Keep native account tasks, project mounts and CLI tools blocked. The [opt-in API routes](RELAY-CORE.md#api-tasks-through-an-installed-cli) use separate credentials.
+- [Antigravity 1.6.1](ANTIGRAVITY.md) remains limited to catalog previews because it announces enabled tools. Test a compatible version in isolation before requesting fresh authorization for a live, unbilled turn.
+- The laptop had one connected panel under Wayland. Verify two physical displays in a composited Xorg desktop, then repeat acceptance and packaging on final main after any code change. No stable tag.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md. Continue Phase 10 only from main. Preserve the desktop launcher, existing profiles and reviewed CLI routes. Keep external submissions and host changes behind fresh approval.” Use low GPT-6.3 Astra effort for routine review and high for the remaining isolation and physical display checks.
+
+## Previous checkpoint · alpha.9
 
 ## 21 December 2026 · Composited Xorg on the laptop
 
