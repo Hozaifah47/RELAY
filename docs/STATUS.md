@@ -1,5 +1,15 @@
 # Relay development
 
+## Personal chat and model access · 21 December 2026
+
+Tested main `8b22857` includes `401ce8e` from `fix/global-core` and all earlier local and fetched branches. The [alpha.5 record](ALPHA5-VERIFICATION.md) contains commands, limits, benchmarks and the exact checksum. The handoff is documentation only.
+
+- [Core](RELAY-CORE.md) keeps personal history and drafts separate from project chat. Use **Settings → Open project chat** for project history and automatic Yggdrasil context. Personal and workspace connections and repeat account approvals are independent. Existing profiles were left untouched.
+- The clean checkout passed 192 unit tests, installed CLI contracts, workflows, Ember, both benchmarks, foundation with 26 desktop cases, three sustained private X11 checks, standalone startup, 11 sandboxed packaged checks and five wrapper cases. Blank profiles stayed empty on reopen. The production archive passed its demo-content scan.
+- The local launcher is `release/desktop-alpha.5/relay-ember`. The existing desktop shortcut remains on alpha.4. The mounted image still failed Chromium sandbox startup. This host has one Wayland display. Native multi-monitor Xorg, physical scaling, sandboxed private-memory readings and a signed-in reply with a dedicated Antigravity profile remain open. No stable tag. Use low GPT-6.3 Astra effort for routine review and high for remaining [Phase 10](ROADMAP.md#10-optimization-testing-and-distribution) checks.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ALPHA5-VERIFICATION.md. Continue only the remaining Phase 10 checks from main. Preserve existing profiles and use disposable profiles for acceptance.”
+
 ## Clean main and desktop launcher · 21 December 2026
 
 All branch histories through [RELAY Core](RELAY-CORE.md) are included in `f351c17c0f5f9ece3d8bfcf2bc0fbd220b204137` on main. This documentation-only update records the [exact artifact and verification procedure](CORE-VERIFICATION.md). A clean clone passed 189 unit tests, installed CLI checks, workflows, Ember, both benchmarks, foundation with 25 desktop cases, three private X11 cases, packaging, standalone startup and ten sandboxed packaged cases. The new launcher passed four more checks. The trusted shortcut points to alpha.4 and retains the user profile.
