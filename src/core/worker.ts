@@ -1,3 +1,4 @@
+import { modelAccessAllowed } from "../shared/delegation";
 import { exercises } from "../shared/build";
 import { watch, type FSWatcher } from "chokidar";
 import { companionSettings, defaultCompanion } from "../shared/companion";
@@ -132,7 +133,7 @@ function start() {
             const before = versions();
             await core.sync(project, new AbortController().signal);
             if (before !== versions()) {
-              agents.clear();
+              agents.clearProject();
               port.postMessage({ invalidated: project.id });
             }
           })
@@ -165,16 +166,23 @@ function start() {
     const cmd = validate(r.op, r.args);
     const toolOperation = Object.hasOwn(toolCommands, cmd.op);
     if (cmd.op === "clearTool") for (const job of toolJobs) job.abort();
-    const halt =
-      r.op.startsWith("policy") ||
-      ["stop", "revoke", "pick", "select", "localWorkspace"].includes(r.op);
+    const switching = ["revoke", "pick", "select", "localWorkspace"].includes(
+      r.op,
+    );
+    const halt = r.op.startsWith("policy") || r.op === "stop" || switching;
     const resetModel =
       (cmd.op === "modelClear" || cmd.op === "modelPrivacy") &&
       cmd.args.project === (core.active?.id ?? null);
-    if (halt || resetModel) gateway.clear();
     if (
       halt ||
-      cmd.op === "modelPrivacy" ||
+      (resetModel && !(cmd.op === "modelPrivacy" && cmd.args.personal))
+    )
+      gateway.clear();
+    if (switching) agents.clearProject(true);
+    else if (halt) agents.clear();
+    else if (resetModel && cmd.op === "modelPrivacy" && cmd.args.localOnly)
+      agents.disconnect(!!cmd.args.personal, gateway.state.localOnly);
+    else if (
       [
         "forgetNode",
         "revokeReview",
@@ -184,7 +192,7 @@ function start() {
         "restoreNode",
       ].includes(cmd.op)
     )
-      agents.clear();
+      agents.clearProject();
     if (
       cmd.op === "agentDismiss" &&
       cmd.args.project === (core.active?.id ?? null)
@@ -264,15 +272,20 @@ function start() {
             return;
           }
           const previous = policy.project;
+          if (cmd.op === "chatProject") {
+            if (cmd.args.project !== core.active?.id)
+              throw Error("Workspace changed.");
+            agents.changeChat(cmd.args.linked ? cmd.args.project : null);
+          }
           if (
             cmd.op === "chatPost" ||
             cmd.op === "chatRetry" ||
             cmd.op === "chatSearch" ||
             cmd.op === "chatSettings"
           ) {
-            if (cmd.args.project !== (core.active?.id ?? null))
-              throw Error("Workspace changed.");
             const chat = agents.chat;
+            if (cmd.args.project !== chat.linked)
+              throw Error("Chat changed. Review the current conversation.");
             if (cmd.op === "chatSettings") {
               chat.save(cmd.args.settings);
               agents.dismissChatPreviews();
@@ -293,7 +306,7 @@ function start() {
                 );
               const id =
                 cmd.op === "chatPost" ? chat.post(cmd.args.text) : cmd.args.id;
-              if (gateway.state.localOnly)
+              if (chat.linked ? gateway.state.localOnly : !chat.personalEnabled)
                 chat.notice =
                   "Saved locally. Connect a model to receive a reply.";
               else
@@ -317,14 +330,26 @@ function start() {
             cmd.op === "agentDispatch" ||
             cmd.op === "agentRemember"
           ) {
-            if (gateway.state.localOnly) throw Error("Local only is enabled.");
+            if (
+              !modelAccessAllowed(
+                cmd,
+                agents.chat,
+                agents.state.tasks,
+                !gateway.state.localOnly,
+              )
+            )
+              throw Error("Local only is enabled.");
             if (cmd.args.project !== (core.active?.id ?? null))
               throw Error("Workspace changed.");
             if (cmd.op === "agentPreview")
               await agents.preview(cmd.args, controller.signal);
             else if (r.grant === "once") {
               if (cmd.op === "agentCatalog")
-                await agents.discover(cmd.args.provider, controller.signal);
+                await agents.discover(
+                  cmd.args.provider,
+                  controller.signal,
+                  cmd.args.personal,
+                );
               if (cmd.op === "agentRemember")
                 await agents.remember(cmd.args.id, controller.signal);
               if (cmd.op === "agentDispatch") {
@@ -411,7 +436,11 @@ function start() {
           ) {
             if (cmd.args.project !== (core.active?.id ?? null))
               throw Error("Workspace changed. Review the request again.");
-            if (cmd.op === "modelPrivacy") gateway.privacy(cmd.args.localOnly);
+            if (cmd.op === "modelPrivacy") {
+              if (cmd.args.personal)
+                agents.chat.personalEnabled = !cmd.args.localOnly;
+              else gateway.privacy(cmd.args.localOnly);
+            }
             if (cmd.op === "modelClear") gateway.clear();
             if (cmd.op === "modelDiscover" && r.grant === "once")
               await gateway.discover(cmd.args.provider, controller.signal);

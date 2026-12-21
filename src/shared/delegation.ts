@@ -87,7 +87,11 @@ export const delegation = z.strictObject({
   tasks: z.array(task).max(8),
 });
 export const delegationCommands = {
-  agentCatalog: z.strictObject({ ...scope, provider: modelName }),
+  agentCatalog: z.strictObject({
+    ...scope,
+    provider: modelName,
+    personal: z.literal(true).optional(),
+  }),
   agentPreview: taskDraft,
   agentDispatch: z.strictObject({
     ...scope,
@@ -97,3 +101,21 @@ export const delegationCommands = {
   agentDismiss: z.strictObject({ ...scope, id: z.uuid() }),
   agentRemember: z.strictObject({ ...scope, id: z.uuid() }),
 };
+
+export function modelAccessAllowed(
+  command: {
+    op: string;
+    args: { personal?: boolean; id?: string; project: string | null };
+  },
+  chat: { personalEnabled: boolean; linked: string | null } | undefined,
+  tasks: Task[] | undefined,
+  workspaceEnabled: boolean,
+) {
+  const personal =
+    (command.op === "agentCatalog" && command.args.personal) ||
+    (command.op === "agentDispatch" &&
+      tasks?.some(
+        (t) => t.id === command.args.id && t.turn && t.project === "local",
+      ));
+  return personal ? !!chat?.personalEnabled && !chat.linked : workspaceEnabled;
+}

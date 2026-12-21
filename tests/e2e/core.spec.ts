@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launchDesktop } from "./harness";
@@ -118,6 +118,11 @@ test("Core keeps a conversation through switching, streamed replies, background 
       await button("Review team plan").click();
       await button("Run remaining tasks").click();
     } else {
+      await page.keyboard.press("F2");
+      await main.getByText("Model gateway · Local only").click();
+      await button("Enable external requests").click();
+      await main.getByText("Model gateway · External requests enabled").click();
+      await button("Team").click();
       await main
         .getByRole("textbox", { name: "Task", exact: true })
         .fill("Background job");
@@ -157,6 +162,151 @@ test("Core keeps a conversation through switching, streamed replies, background 
       "What about the second one?",
     );
     expect(calls).toHaveLength(2);
+  } finally {
+    await desk.app.close();
+    server.close();
+    server.closeAllConnections();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("personal chat streams across a project switch and keeps project history separate", async () => {
+  const home = await mkdtemp(join(tmpdir(), "relay-personal-"));
+  const notes = join(home, "notes");
+  await mkdir(notes);
+  const requests: string[] = [];
+  let finish: (() => void) | undefined;
+  const server = createServer(async (req, res) => {
+    if (req.url === "/v1/models") {
+      res.end(JSON.stringify({ data: [{ id: "local-chat" }] }));
+      return;
+    }
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    requests.push(body);
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.write('data: {"choices":[{"delta":{"content":"In progress"}}]}\n\n');
+    finish = () =>
+      res.end(
+        'data: {"choices":[{"delta":{"content":" and done"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+      );
+    if (requests.length > 1) finish();
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw Error();
+  const launch = () => launchDesktop(home, notes, false, address.port);
+  let desk = await launch();
+  const main = () => desk.page.locator("main");
+  const button = (name: string) =>
+    desk.page.getByRole("button", { name, exact: true }).first();
+  const input = () => desk.page.getByLabel("Mission goal");
+  const post = async (text: string) => {
+    await input().fill(text);
+    await input().press("Enter");
+  };
+  try {
+    await desk.app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = async () => ({
+        response: 1,
+        checkboxChecked: false,
+      });
+    });
+    await expect(button("Choose folder")).toHaveCount(0);
+    await expect(button("Attach folder")).toHaveCount(0);
+    await main()
+      .locator("summary")
+      .filter({ hasText: "Models and instructions" })
+      .click();
+    await button("Enable model connections").click();
+    await button("Check Local").click();
+    await main()
+      .getByLabel("Primary model")
+      .selectOption({ label: "Local · local-chat" });
+    await post("Discuss my weekend");
+    await button("Review reply request").click();
+    await expect(
+      main().getByText("In progress", { exact: true }),
+    ).toBeVisible();
+    await input().fill("Unsent personal text");
+    await button("New mission").click();
+    await expect(input()).toHaveValue("");
+    await button("Choose folder").click();
+    await expect(button("notes")).toBeVisible();
+    await button("Relay home").click();
+    await expect(button("notes")).toHaveCount(0);
+    await expect(button("Attach folder")).toHaveCount(0);
+    await expect(input()).toHaveValue("Unsent personal text");
+    await expect(button("Interrupt reply")).toBeVisible();
+    finish!();
+    await expect(
+      main().getByText("In progress and done", { exact: true }),
+    ).toBeVisible();
+    await button("Settings").click();
+    await button("Open project chat").click();
+    await expect(main()).not.toContainText("Discuss my weekend");
+    await expect(input()).toHaveValue("");
+    await post("Private project line");
+    await expect(main()).toContainText("Saved locally");
+    await button("Return to personal chat").click();
+    await expect(main()).not.toContainText("Private project line");
+    await expect(input()).toHaveValue("Unsent personal text");
+    await post("Continue our discussion");
+    await button("Review reply request").click();
+    await expect(
+      main().getByText("In progress and done", { exact: true }),
+    ).toHaveCount(2);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]).toContain("Discuss my weekend");
+    expect(requests[1]).not.toContain("Private project line");
+    expect(
+      (await desk.page.evaluate(() => window.relay.snapshot({}))).gateway
+        ?.localOnly,
+    ).toBe(true);
+    expect(desk.errors).toEqual([]);
+    await desk.app.close();
+    desk = await launch();
+    await expect(main().locator("h1")).toHaveText("RELAY Core");
+    await expect(main()).toContainText("Continue our discussion");
+    await expect(main()).not.toContainText("Private project line");
+    await expect(button("notes")).toHaveCount(0);
+    await button("Settings").click();
+    await button("Open project chat").click();
+    await expect(main()).toContainText("Private project line");
+    await expect(main()).not.toContainText("Discuss my weekend");
+    await main().getByText("Models and instructions").click();
+    await button("Enable model connections").click();
+    await expect(button("Check Local")).toBeVisible();
+    await button("Return to personal chat").click();
+    await expect(main()).toContainText("Continue our discussion");
+    await post("Keep this offline");
+    await expect(main()).toContainText("Saved locally");
+    const snapshot = () => desk.page.evaluate(() => window.relay.snapshot({}));
+    expect(await snapshot()).toMatchObject({
+      conversation: { personalEnabled: false, linked: null },
+      gateway: { localOnly: false },
+    });
+    await main().getByText("Models and instructions").click();
+    await button("Enable model connections").click();
+    await button("Return to local only").click();
+    await expect(button("Enable model connections")).toBeVisible();
+    expect((await snapshot()).gateway?.localOnly).toBe(false);
+    await button("Settings").click();
+    await button("Open project chat").click();
+    await main().getByText("Models and instructions").click();
+    await button("Return to local only").click();
+    await button("Return to personal chat").click();
+    await expect(main()).toContainText("Keep this offline");
+    await main().getByText("Models and instructions").click();
+    await button("Enable model connections").click();
+    await expect(button("Check Local")).toBeVisible();
+    expect(await snapshot()).toMatchObject({
+      conversation: { personalEnabled: true, linked: null },
+      gateway: { localOnly: true },
+    });
+    expect(requests).toHaveLength(2);
+    expect(desk.errors).toEqual([]);
   } finally {
     await desk.app.close();
     server.close();

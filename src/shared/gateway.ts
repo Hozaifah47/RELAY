@@ -79,7 +79,11 @@ export const gateway = z.strictObject({
 export type GatewayState = z.infer<typeof gateway>;
 const workspace = { project: z.uuid().nullable() };
 export const gatewayCommands = {
-  modelPrivacy: z.strictObject({ ...workspace, localOnly: z.boolean() }),
+  modelPrivacy: z.strictObject({
+    ...workspace,
+    localOnly: z.boolean(),
+    personal: z.literal(true).optional(),
+  }),
   modelDiscover: z.strictObject({
     ...workspace,
     provider: provider.exclude(["fixture"]),

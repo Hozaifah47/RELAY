@@ -7,6 +7,7 @@ import { intent } from "../../src/core/conversation";
 import { Delegation } from "../../src/core/delegation";
 import { CompatibleProvider } from "../../src/core/adapters/compatible";
 import { settings } from "../../src/shared/conversation";
+import { modelAccessAllowed } from "../../src/shared/delegation";
 
 const signal = new AbortController().signal;
 const local = { provider: "Local", id: "small" };
@@ -59,6 +60,32 @@ it("separates conversation, planning, research and execution without launching w
   expect(core.view().history).toHaveLength(0);
   expect(sent).toHaveLength(0);
   expect(() => agents.chat.post("password=private")).toThrow();
+});
+it("checks personal and project access independently for discovery and dispatch", async () => {
+  const chat = agents.chat;
+  const task = await agents.converse(chat.post("Hello"), signal);
+  const args = { project: null, id: task.id };
+  const allowed = (op: string, workspace: boolean, personal = false) =>
+    modelAccessAllowed(
+      { op, args: { ...args, personal } },
+      chat,
+      agents.state.tasks,
+      workspace,
+    );
+  expect(allowed("agentDispatch", true)).toBe(false);
+  expect(allowed("agentCatalog", true, true)).toBe(false);
+  chat.personalEnabled = true;
+  expect(allowed("agentDispatch", false)).toBe(true);
+  expect(allowed("agentCatalog", false, true)).toBe(true);
+  expect(allowed("agentCatalog", false)).toBe(false);
+  expect(allowed("agentPreview", false)).toBe(false);
+  expect(allowed("agentRemember", false)).toBe(false);
+  agents.disconnect(false, false);
+  expect(agents.state.tasks).toContain(task);
+  agents.disconnect(true, true);
+  expect(agents.state.tasks).toHaveLength(0);
+  await expect(agents.dispatch(task.id, task.digest, signal)).rejects.toThrow();
+  expect(sent).toHaveLength(0);
 });
 it("maintains history, preferences and permissions across provider changes", async () => {
   const chat = agents.chat;
@@ -117,6 +144,14 @@ it("retrieves the relevant worker closure and protects workspace boundaries", as
   agents.chat.post("personal question");
   const project = (await core.handle({ op: "pick", args: {} }, folder))
     .project!;
+  const global = await agents.converse(
+    agents.chat.post("What is backward seek behavior?"),
+    signal,
+  );
+  expect(global.wire).toContain("personal question");
+  expect(global.wire).not.toContain("timing-contract");
+  agents.changeChat(project);
+  expect(agents.state.tasks).toHaveLength(0);
   const id = agents.chat.post("Explain backward seek behavior");
   const a = await agents.converse(id, signal);
   expect(a.wire).toContain("seek-behavior");
@@ -125,8 +160,10 @@ it("retrieves the relevant worker closure and protects workspace boundaries", as
   agents.chat.save(settings.parse({ memory: false }));
   const next = await agents.converse(id, signal);
   expect(next.wire).not.toContain("timing-contract");
+  agents.changeChat(null);
   core.forget(project);
   expect(agents.chat.state.turns.map((t) => t.question)).toEqual([
+    "What is backward seek behavior?",
     "personal question",
   ]);
   expect(
@@ -151,4 +188,58 @@ it("rejects insecure destinations, untrusted model identifiers and tool frames",
   expect(() => provider.create({ ...model, id: "not a model" })).toThrow();
   const run = provider.create(model).runTurn("Example");
   await expect(run[Symbol.asyncIterator]().next()).rejects.toThrow();
+});
+
+it("uses one personal history and profile across projects without merging previous chats", async () => {
+  const { chat } = agents;
+  chat.save(settings.parse({ context: "Short replies", primary: local }));
+  const pick = async (name: string) => {
+    const path = join(home, name);
+    mkdirSync(path);
+    agents.clearProject(true);
+    return (await core.handle({ op: "pick", args: {} }, path)).project!;
+  };
+  const first = await pick("first");
+  chat.post("First personal message");
+  core.run(
+    "INSERT INTO settings VALUES(?,?)",
+    "conversation:" + first,
+    JSON.stringify(settings.parse({ context: "Old private preference" })),
+  );
+  agents.changeChat(first);
+  expect(chat.state.previousSettings?.context).toBe("Old private preference");
+  expect(chat.state.settings.context).toBe("Short replies");
+  for (let i = 0; i < 9; i++) chat.post("Private project " + i);
+  expect(chat.state.summary).toContain("Private project");
+  const second = await pick("second");
+  expect(chat.state.linked).toBeNull();
+  expect(chat.state.previousSettings).toBeUndefined();
+  expect(chat.state.settings.primary).toEqual(local);
+  const prompt = chat.compile(chat.post("Follow up"));
+  expect(JSON.stringify(prompt)).toContain("First personal message");
+  expect(JSON.stringify(prompt)).not.toMatch(
+    /Private project|Old private preference/,
+  );
+  expect(() => chat.link(first)).toThrow();
+  agents.changeChat(second);
+  expect(chat.state.turns).toHaveLength(0);
+  agents.clearProject(true);
+  core.select(first);
+  agents.changeChat(first);
+  expect(chat.state.turns).toHaveLength(9);
+  agents.changeChat(null);
+  await core.handle({ op: "revoke", args: { project: first } });
+  expect(chat.state.turns).toHaveLength(2);
+  expect(chat.state.settings.context).toBe("Short replies");
+});
+it("does not lift personal or workspace blocks on a project switch", async () => {
+  core.authority.block("local", "context", "Local");
+  const path = join(home, "project");
+  mkdirSync(path);
+  const id = (await core.handle({ op: "pick", args: {} }, path)).project!;
+  core.authority.block(id, "model", "Compatible");
+  await expect(
+    agents.converse(agents.chat.post("Hello"), signal),
+  ).rejects.toThrow(/eligible/);
+  expect(sent).toEqual([]);
 });

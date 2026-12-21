@@ -29,24 +29,37 @@ export class ConversationService {
   search = "";
   offset = 0;
   notice?: string;
+  personalEnabled = false;
+  private attachment: string | null = null;
   constructor(private core: Relay) {}
+  get linked() {
+    return this.core.active?.id === this.attachment ? this.attachment : null;
+  }
+  link(project: string | null) {
+    if (project && project !== this.core.active?.id)
+      throw Error("Select that project first.");
+    this.attachment = project;
+    this.search = "";
+    this.offset = 0;
+    this.notice = undefined;
+  }
   get project() {
-    return this.core.authority.project;
+    return this.linked ?? "local";
   }
-  private get key() {
-    return "conversation:" + this.project;
-  }
-  private get profile() {
+  private preferences(project: string) {
     const raw = this.core.rows(
       "SELECT value FROM settings WHERE key=?",
-      this.key,
+      "conversation:" + project,
     )[0]?.value;
-    return settings.parse(raw ? JSON.parse(String(raw)) : {});
+    return raw ? settings.parse(JSON.parse(String(raw))) : undefined;
+  }
+  private get profile() {
+    return this.preferences("local") ?? settings.parse({});
   }
   save(value: CoreSettings) {
     this.core.run(
       "INSERT OR REPLACE INTO settings VALUES(?,?)",
-      this.key,
+      "conversation:local",
       JSON.stringify(settings.parse(value)),
     );
   }
@@ -66,6 +79,9 @@ export class ConversationService {
       offset: this.offset,
       more: results.length > 30,
       settings: this.profile,
+      linked: this.linked,
+      personalEnabled: this.personalEnabled,
+      previousSettings: this.linked ? this.preferences(this.linked) : undefined,
       search: this.search,
       turns: results.slice(0, 30),
       summary:
@@ -159,7 +175,7 @@ export class ConversationService {
       throw Error("Review the latest question first.");
     const goal = String(latest.question),
       profile = this.profile,
-      p = this.core.active;
+      p = this.linked ? this.core.active : null;
     const draft: TaskDraft = {
       goal,
       project: p?.id ?? null,

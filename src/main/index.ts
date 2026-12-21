@@ -1,3 +1,4 @@
+import { modelAccessAllowed } from "../shared/delegation";
 import { exercises } from "../shared/build";
 import {
   app,
@@ -238,6 +239,7 @@ async function openWindow() {
           "stop",
           "agentDismiss",
           "modelPrivacy",
+          "chatProject",
           "revokeReview",
           "forgetNode",
           "clearTool",
@@ -254,7 +256,14 @@ async function openWindow() {
         cmd.op === "agentRemember"
       ) {
         const state = await supervisor.invoke({ op: "agentStatus", args: {} });
-        if (state.gateway?.localOnly !== false)
+        if (
+          !modelAccessAllowed(
+            cmd,
+            state.conversation,
+            state.delegation?.tasks,
+            state.gateway?.localOnly === false,
+          )
+        )
           throw Error("Local only is enabled.");
         if (!state.delegation || state.project !== cmd.args.project)
           throw Error("Workspace changed.");
@@ -321,6 +330,7 @@ async function openWindow() {
                 generation,
                 reviewGeneration,
                 state.project,
+                !!cmd.args.personal,
                 cmd.args.provider,
               ])
             : undefined;
@@ -340,7 +350,9 @@ async function openWindow() {
             type: "question",
             message:
               cmd.op === "agentCatalog"
-                ? "Check agent account?"
+                ? cmd.args.personal
+                  ? "Check account for personal chat?"
+                  : "Check account for workspace tasks?"
                 : cmd.op === "agentRemember"
                   ? "Save this memory note?"
                   : "Send this agent task?",

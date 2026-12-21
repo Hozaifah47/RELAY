@@ -142,12 +142,20 @@ export class Authority {
       return true;
     if (this.mode === "Observe" && !["read", "probe"].includes(i.action))
       return true;
+    return this.denied(i.project, i.tool, i.worker, i.delegate);
+  }
+  private denied(
+    project: string,
+    tool: Tool,
+    worker: string,
+    delegate = worker,
+  ) {
     return !!this.db.rows(
       "SELECT 1 FROM permissions WHERE project=? AND tool=? AND kind='deny' AND principal IN ('*',?,?)",
-      i.project,
-      i.tool,
-      i.worker,
-      i.delegate ?? i.worker,
+      project,
+      tool,
+      worker,
+      delegate,
     ).length;
   }
   private principals(i: Intent) {
@@ -266,10 +274,17 @@ export class Authority {
       this.consume(i, signal);
     });
   }
-  guard(tool: Tool, action: string, project = this.project, worker = "owner") {
+  guard(
+    tool: Tool,
+    action: string,
+    project = this.project,
+    worker = "owner",
+    personal = false,
+  ) {
     this.assertScope(project);
     if (
       !actions[tool].includes(action) ||
+      (personal && project !== "local" && this.denied("local", tool, worker)) ||
       this.blocked({
         tool,
         action,

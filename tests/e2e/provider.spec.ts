@@ -85,6 +85,13 @@ esac
     await expect(page.getByLabel("Current execution mode")).toHaveText(
       "Autopilot",
     );
+    await page.evaluate(() =>
+      window.relay.modelPrivacy({
+        project: null,
+        personal: true,
+        localOnly: false,
+      }),
+    );
     await page.keyboard.press("F2");
     await main.locator("summary").filter({ hasText: "Antigravity" }).click();
     await app.evaluate(({ dialog }) => {
@@ -102,6 +109,18 @@ esac
     await expect
       .poll(async () => (await stat(join(home, "calls"))).size)
       .toBeGreaterThan(size);
+    await expect(button("Check models and quota")).toBeEnabled();
+    const afterRepeat = (await stat(join(home, "calls"))).size;
+    await expect(
+      page.evaluate(() =>
+        window.relay.agentCatalog({
+          project: null,
+          personal: true,
+          provider: "Antigravity",
+        }),
+      ),
+    ).rejects.toThrow(/Permission denied/);
+    expect((await stat(join(home, "calls"))).size).toBe(afterRepeat);
     expect(errors).toEqual([]);
   } finally {
     await app.close();

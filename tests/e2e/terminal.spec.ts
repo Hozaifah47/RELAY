@@ -30,6 +30,8 @@ test("terminal navigation, keyboard review, dock, persisted preferences and resp
     await key("ArrowDown");
     await key("Enter");
     await title("Agents");
+    await expect(input).toHaveValue("");
+    await click("Relay home");
     await expect(input).toHaveValue("Keep this goal");
     await input.clear();
     await click("Commands");
@@ -62,8 +64,9 @@ test("terminal navigation, keyboard review, dock, persisted preferences and resp
     await expect(page.getByRole("alert")).toContainText("Unknown command");
     await click("Dismiss");
     await send("/attach");
-    await click("Relay home");
     await expect(page.getByText("3 indexed notes")).toBeVisible();
+    await click("Relay home");
+    await expect(page.getByText("3 indexed notes")).toHaveCount(0);
     await input.fill("Find playback decisions");
     await key("F5");
     await expect(page.getByText("Context · 2 excerpts")).toBeVisible();
@@ -216,6 +219,14 @@ test("terminal navigation, keyboard review, dock, persisted preferences and resp
       .getByRole("dialog")
       .getByRole("button", { name: "Revoke access" })
       .click();
+    await title("RELAY Core");
+    expect(await page.evaluate(() => window.relay.snapshot({}))).toMatchObject({
+      project: null,
+      sources: [],
+      conversation: { linked: null },
+    });
+    await expect(button("Attach folder")).toHaveCount(0);
+    await click("New mission");
     await expect(button("Choose folder")).toBeVisible();
     await key("F3");
     await expect(page.locator("main")).toContainText("Choose a folder");

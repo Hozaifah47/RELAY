@@ -616,7 +616,8 @@ export function App() {
   const [reader, readTurn] = useState<{ documentId: string; turn: string }>();
   const [readerSelection, selectReader] = useState(0);
   const [prefs, update] = useState(defaults),
-    [goal, type] = useState(""),
+    [workGoal, setWorkGoal] = useState(""),
+    [personalDraft, setPersonalDraft] = useState(""),
     [detail, show] = useState(false),
     [palette, open] = useState(false),
     [cursor, highlight] = useState(0),
@@ -630,6 +631,9 @@ export function App() {
     drag = useRef(0);
   const page = prefs.view,
     budget = prefs.budget;
+  const personal = page === "Core" && !data?.conversation?.linked;
+  const goal = personal ? personalDraft : workGoal;
+  const type = personal ? setPersonalDraft : setWorkGoal;
   const patch = (change: Partial<Layout>) =>
     update((old) => ({ ...old, ...change }));
   const go = (view: View) => {
@@ -655,9 +659,11 @@ export function App() {
         focusAgent("");
         readTurn(undefined);
         usePrompt.getState().reset();
-        type("");
+        setWorkGoal("");
         reveal(false);
       }
+      if (value.conversation?.linked !== data?.conversation?.linked)
+        setWorkGoal("");
       set(value);
       if (destination) go(destination);
       return true;
@@ -814,7 +820,7 @@ export function App() {
   const pick = () => run(api.pick({}), "New mission");
   function navigate(view: View) {
     if (view === "New mission") {
-      type("");
+      setWorkGoal("");
       focus();
     }
     if (view === "Tools") {
@@ -879,7 +885,12 @@ export function App() {
       if (
         !busy &&
         data &&
-        (await run(api.chatPost({ project: data.project, text: intent.text })))
+        (await run(
+          api.chatPost({
+            project: data.conversation?.linked ?? null,
+            text: intent.text,
+          }),
+        ))
       )
         type("");
       return;
@@ -887,8 +898,7 @@ export function App() {
     if (intent.kind === "plan") {
       if (busy) return;
       if (!project) {
-        await pick();
-        type(raw);
+        if (await pick()) setWorkGoal(raw);
         focus();
         return;
       }
@@ -1152,7 +1162,7 @@ export function App() {
         >
           {!mapped && (
             <div className={s.row}>
-              {page !== "Settings" && folder}
+              {page !== "Settings" && page !== "Core" && folder}
               <span className={s.fill} />
               <span
                 className={s.mode}
@@ -1182,13 +1192,15 @@ export function App() {
           )}
           {page === "Core" && (
             <Core
-              key={project}
+              key={data.conversation?.linked ?? "personal"}
               data={data}
               run={run}
               navigate={navigate}
               compose={(text, mission) => {
-                if (mission) navigate("New mission");
-                type(text);
+                if (mission) {
+                  navigate("New mission");
+                  setWorkGoal(text);
+                } else type(text);
                 focus();
               }}
             />
@@ -1531,6 +1543,17 @@ export function App() {
                     Current folder ·{" "}
                     {data.sources.length + (data.graphs?.length ?? 0)} sources
                   </h3>
+                  <p>
+                    Project chat uses this project’s history and Yggdrasil
+                    context. Personal chat stays separate.
+                  </p>
+                  <button
+                    onClick={() =>
+                      run(api.chatProject({ project, linked: true }), "Core")
+                    }
+                  >
+                    Open project chat
+                  </button>
                   <div className={s.row}>
                     <button
                       onClick={() => run(api.rebuild({ project }), "Memory")}
@@ -1539,7 +1562,7 @@ export function App() {
                     </button>
                     <Confirm
                       title="Revoke access"
-                      detail="Remove indexed content, routines, inbox and related mission data for this folder. Saved files remain."
+                      detail="Remove project chat, indexed content, routines, inbox and related mission data for this folder. Personal chat and saved files remain."
                       action={() => run(api.revoke({ project }))}
                     />
                   </div>
@@ -1567,7 +1590,9 @@ export function App() {
         {!mapped && (
           <aside data-open={inspector}>
             <div className={s.row}>
-              <h2 className={s.caption}>Workspace</h2>
+              <h2 className={s.caption}>
+                {page === "Core" ? "RELAY" : "Workspace"}
+              </h2>
               <button
                 className={s.drawer}
                 ref={closePanel}
@@ -1593,38 +1618,52 @@ export function App() {
                 {v === "Approvals" ? reviews : <ChevronRight />}
               </button>
             ))}
-            <h3>Local memory</h3>
-            <button onClick={() => navigate("Memory")}>
-              <Database />
-              {data.sources.length} indexed{" "}
-              {data.sources.length === 1 ? "note" : "notes"}
-              {!!data.graphs?.length &&
-                " · " + data.graphs.length + " ObjectGraph"}
-            </button>
-            <small>{(data.bytes / 1048576).toFixed(2)} MiB · SQLite</small>
-            <h3>Context budget</h3>
-            <button onClick={() => show(!detail)} aria-expanded={detail}>
-              {budget.toLocaleString()} tokens <SlidersHorizontal />
-            </button>
-            {detail && (
-              <label>
-                Retrieved memory budget
-                <input
-                  type="range"
-                  min="100"
-                  max="8000"
-                  step="100"
-                  value={budget}
-                  onChange={(e) => patch({ budget: Number(e.target.value) })}
-                />
-              </label>
+            {personal ? (
+              <>
+                <h3>Personal chat</h3>
+                <button onClick={() => navigate("Memory")}>
+                  <Database />
+                  Yggdrasil
+                </button>
+              </>
+            ) : (
+              <>
+                <h3>Local memory</h3>
+                <button onClick={() => navigate("Memory")}>
+                  <Database />
+                  {data.sources.length} indexed{" "}
+                  {data.sources.length === 1 ? "note" : "notes"}
+                  {!!data.graphs?.length &&
+                    " · " + data.graphs.length + " ObjectGraph"}
+                </button>
+                <small>{(data.bytes / 1048576).toFixed(2)} MiB · SQLite</small>
+                <h3>Context budget</h3>
+                <button onClick={() => show(!detail)} aria-expanded={detail}>
+                  {budget.toLocaleString()} tokens <SlidersHorizontal />
+                </button>
+                {detail && (
+                  <label>
+                    Retrieved memory budget
+                    <input
+                      type="range"
+                      min="100"
+                      max="8000"
+                      step="100"
+                      value={budget}
+                      onChange={(e) =>
+                        patch({ budget: Number(e.target.value) })
+                      }
+                    />
+                  </label>
+                )}
+                {p && (
+                  <button onClick={() => go("Why")}>
+                    Why included? · ~{p.used} tokens
+                  </button>
+                )}
+              </>
             )}
-            {p && (
-              <button onClick={() => go("Why")}>
-                Why included? · ~{p.used} tokens
-              </button>
-            )}
-            <h3>Workspace text</h3>
+            <h3>Text size</h3>
             <div className={s.row}>
               <button
                 aria-label="Zoom out"
@@ -1775,13 +1814,15 @@ export function App() {
               }
             }}
           />
-          <button
-            aria-label="Attach folder"
-            title="Attach folder"
-            onClick={pick}
-          >
-            <FolderPlus />
-          </button>
+          {page !== "Core" && (
+            <button
+              aria-label="Attach folder"
+              title="Attach folder"
+              onClick={pick}
+            >
+              <FolderPlus />
+            </button>
+          )}
           <button
             aria-label={page === "Core" ? "Prepare reply" : "Preview mission"}
             title={page === "Core" ? "Prepare reply" : "Preview mission"}

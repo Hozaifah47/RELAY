@@ -20,15 +20,18 @@ export function Core({
   const [query, search] = useState(chat?.search ?? "");
   const [checking, check] = useState("");
   if (!chat) return null;
-  const { settings, turns } = chat;
+  const { settings, turns, linked } = chat;
   const providers = data.delegation?.catalogs ?? [];
   const tasks = data.delegation?.tasks ?? [];
   const options = providers.flatMap((c) =>
     c.status === "ready" && c.profile ? c.models : [],
   );
-  const local = data.gateway?.localOnly !== false;
+  const workspaceOffline = data.gateway?.localOnly !== false;
+  const local = linked ? workspaceOffline : !chat.personalEnabled;
   const save = (next: Partial<CoreSettings>) =>
-    run(api.chatSettings({ project, settings: { ...settings, ...next } }));
+    run(
+      api.chatSettings({ project: linked, settings: { ...settings, ...next } }),
+    );
   function selector(field: "primary" | "fallback") {
     const chosen = settings[field];
     const value = options.findIndex(
@@ -75,6 +78,18 @@ export function Core({
               (options.length ? "Automatic routing" : "No model connected"))}
         </small>
       </div>
+      {linked && (
+        <div className={s.row}>
+          <strong>Project chat · {data.root.split("/").at(-1)}</strong>
+          <button
+            onClick={() =>
+              run(api.chatProject({ project: linked, linked: false }))
+            }
+          >
+            Return to personal chat
+          </button>
+        </div>
+      )}
       {data.team && (
         <button className={s.line} onClick={() => navigate("Team")}>
           Team · {data.team.status} ·{" "}
@@ -106,11 +121,22 @@ export function Core({
       <details>
         <summary>Models and instructions</summary>
         <p>
-          Messages stay in this workspace. A model receives only the prompt you
-          approve. Changes apply to future replies.
+          Your instructions and model choices apply across chats. A model
+          receives only the prompt you approve.
+          {linked
+            ? " This connection also controls model access for project tasks."
+            : " Personal chat can stay connected across projects. Task connections are separate."}
         </p>
         <button
-          onClick={() => run(api.modelPrivacy({ project, localOnly: !local }))}
+          onClick={() =>
+            run(
+              api.modelPrivacy({
+                project,
+                localOnly: !local,
+                personal: linked ? undefined : true,
+              }),
+            )
+          }
         >
           {local ? "Enable model connections" : "Return to local only"}
         </button>
@@ -127,7 +153,11 @@ export function Core({
                   check(c.provider);
                   try {
                     await run(
-                      api.agentCatalog({ project, provider: c.provider }),
+                      api.agentCatalog({
+                        project,
+                        provider: c.provider,
+                        personal: linked ? undefined : true,
+                      }),
                     );
                   } finally {
                     check("");
@@ -149,6 +179,12 @@ export function Core({
           {settings.primary && selector("fallback")}
         </div>
         <CliPanel data={data} run={run} />
+        {chat.previousSettings && (
+          <details>
+            <summary>Previous project settings · reference only</summary>
+            <pre>{JSON.stringify(chat.previousSettings, null, 2)}</pre>
+          </details>
+        )}
         <form
           key={JSON.stringify([
             settings.context,
@@ -176,7 +212,7 @@ export function Core({
             />
           </label>
           <label>
-            Preferences and project decisions
+            Personal preferences
             <textarea
               rows={2}
               name="context"
@@ -190,7 +226,7 @@ export function Core({
               name="memory"
               defaultChecked={settings.memory}
             />{" "}
-            Retrieve relevant Yggdrasil context
+            Retrieve Yggdrasil context in project chats
           </label>
           <button type="submit">Save instructions</button>
         </form>
@@ -215,7 +251,7 @@ export function Core({
           className={s.row}
           onSubmit={(e) => {
             e.preventDefault();
-            void run(api.chatSearch({ project, query }));
+            void run(api.chatSearch({ project: linked, query }));
           }}
         >
           <input
@@ -232,7 +268,7 @@ export function Core({
               type="button"
               onClick={() => {
                 search("");
-                void run(api.chatSearch({ project, query: "" }));
+                void run(api.chatSearch({ project: linked, query: "" }));
               }}
             >
               Clear search
@@ -247,7 +283,7 @@ export function Core({
               onClick={() =>
                 run(
                   api.chatSearch({
-                    project,
+                    project: linked,
                     query: chat.search,
                     offset: chat.offset - 30,
                   }),
@@ -262,7 +298,7 @@ export function Core({
               onClick={() =>
                 run(
                   api.chatSearch({
-                    project,
+                    project: linked,
                     query: chat.search,
                     offset: chat.offset + 30,
                   }),
@@ -310,7 +346,7 @@ export function Core({
                     const form = new FormData(e.currentTarget);
                     void run(
                       api.chatRetry({
-                        project,
+                        project: linked,
                         id: t.id,
                         edit: {
                           question: String(form.get("question")),
@@ -400,7 +436,9 @@ export function Core({
                 i === 0 && (
                   <button
                     disabled={local}
-                    onClick={() => run(api.chatRetry({ project, id: t.id }))}
+                    onClick={() =>
+                      run(api.chatRetry({ project: linked, id: t.id }))
+                    }
                   >
                     Rebuild prompt
                   </button>
@@ -415,7 +453,7 @@ export function Core({
               </button>
               {t.intent === "execution" && (
                 <button
-                  disabled={local || !options.length}
+                  disabled={workspaceOffline || !options.length}
                   onClick={async () => {
                     if (
                       await run(

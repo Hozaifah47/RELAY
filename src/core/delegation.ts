@@ -53,17 +53,23 @@ export class Delegation {
   get running() {
     return [...this.jobs.values()].filter((j) => j.agent).length;
   }
-  private guard(provider: string, action: "probe" | "send", context = false) {
+  private guard(
+    provider: string,
+    action: "probe" | "send",
+    context = false,
+    personal = false,
+  ) {
     const policy = this.core.authority;
     for (const worker of ["owner", provider]) {
-      policy.guard("model", action, policy.project, worker);
-      if (context) policy.guard("context", "send", policy.project, worker);
+      policy.guard("model", action, policy.project, worker, personal);
+      if (context)
+        policy.guard("context", "send", policy.project, worker, personal);
     }
   }
-  async discover(name: string, signal: AbortSignal) {
+  async discover(name: string, signal: AbortSignal, personal = false) {
     const p = this.providers.get(name);
     if (!p || this.running) throw Error("Provider unavailable or active.");
-    this.guard(name, "probe");
+    this.guard(name, "probe", false, personal);
     this.core.authority.reviewed(
       {
         project: this.core.authority.project,
@@ -179,7 +185,7 @@ export class Delegation {
       .flatMap((c) => c.models)
       .filter((m) => {
         try {
-          this.guard(m.provider, "send", !!draft.graph || !!turn);
+          this.guard(m.provider, "send", !!draft.graph || !!turn, !!turn);
           return true;
         } catch {
           return false;
@@ -212,7 +218,7 @@ export class Delegation {
     const task: Task = {
       turn,
       id: randomUUID(),
-      project: this.core.authority.project,
+      project: turn ? this.chat.project : this.core.authority.project,
       model,
       role,
       wire,
@@ -247,18 +253,19 @@ export class Delegation {
       if (
         this.jobs.get(id) !== job ||
         t.status !== "preview" ||
-        t.project !== this.core.authority.project ||
+        t.project !==
+          (t.turn ? this.chat.project : this.core.authority.project) ||
         Date.now() - t.created >= 120000
       )
         throw Error("Review expired. Prepare a new task.");
       if (this.running >= (this.core.singleWorker ? 1 : 2))
         throw Error("Worker limit reached.");
-      this.guard(m.provider, "send", !!draft.graph || !!t.turn);
+      this.guard(m.provider, "send", !!draft.graph || !!t.turn, !!t.turn);
     };
     check();
     if (!this.catalogs.get(m.provider)?.profile)
       throw Error("Set up the isolated CLI profile first.");
-    this.guard(m.provider, "probe");
+    this.guard(m.provider, "probe", false, !!t.turn);
     const fresh = catalog.parse(await provider.discover(signal));
     check();
     if (
@@ -314,7 +321,7 @@ export class Delegation {
       this.core.authority.reviewed(
         {
           worker: m.provider,
-          project: t.project,
+          project: this.core.authority.project,
           tool,
           action: "send",
           destination: m.provider,
@@ -341,7 +348,12 @@ export class Delegation {
       t.log.push("Dispatch started. Delivery unconfirmed.");
       for await (const event of agent.runTurn(wire)) {
         if (!job.agent) return;
-        this.guard(t.model.provider, "send", !!job.draft.graph || !!t.turn);
+        this.guard(
+          t.model.provider,
+          "send",
+          !!job.draft.graph || !!t.turn,
+          !!t.turn,
+        );
         if (event.kind === "approval") throw new ModelError("policy");
         if (event.kind === "usage") t.tokens = event.tokens;
         if (event.kind === "message") {
@@ -452,7 +464,7 @@ export class Delegation {
     const { wire } = await this.packet(job.draft, signal, job.dialogue);
     if (hash(wire) !== job.task.digest || this.jobs.get(id) !== job)
       throw Error("Memory changed. Preview again.");
-    this.guard(job.task.model.provider, "send", true);
+    this.guard(job.task.model.provider, "send", true, !!job.task.turn);
     if (
       !this.core.run(
         "INSERT OR IGNORE INTO agent_notes VALUES(?,?,?,?)",
@@ -470,6 +482,42 @@ export class Delegation {
     if (!job) return;
     if (job.agent) this.finish(job, "cancelled");
     else this.jobs.delete(id);
+  }
+  changeChat(project: string | null) {
+    if (this.state.tasks.some((t) => t.turn && t.status === "running"))
+      throw Error("Interrupt the current reply first.");
+    for (const [id, j] of this.jobs) if (j.task.turn) this.jobs.delete(id);
+    this.chat.link(project);
+  }
+  clearProject(switching = false) {
+    for (const [id, j] of this.jobs) {
+      if (
+        j.task.turn &&
+        j.task.project === "local" &&
+        (!switching || j.task.status !== "preview")
+      )
+        continue;
+      this.finish(j, "cancelled");
+      this.jobs.delete(id);
+    }
+    if (!switching) return;
+    if (this.chat.linked) this.chat.link(null);
+    if (!this.chat.personalEnabled)
+      for (const [name, p] of this.providers)
+        this.catalogs.set(name, p.initial);
+  }
+  disconnect(personal: boolean, workspaceOffline: boolean) {
+    if (!personal) this.clearProject();
+    else {
+      for (const [id, job] of this.jobs) {
+        if (!job.task.turn || job.task.project !== "local") continue;
+        this.finish(job, "cancelled");
+        this.jobs.delete(id);
+      }
+    }
+    if (personal ? workspaceOffline : !this.chat.personalEnabled)
+      for (const [name, p] of this.providers)
+        this.catalogs.set(name, p.initial);
   }
   clear() {
     this.chat.notice = undefined;
