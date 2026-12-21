@@ -22,6 +22,7 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 - [x] Verify dedicated Antigravity login, model and quota discovery. Block versions that expose native tools during text requests.
 - [x] Run a real local conversation and delegated text task through the packaged app. Verify continuity after switching models.
 - [x] Keep a scoped task history with interruption recovery and no automatic resubmission.
+- [x] Run installed Codex App Server and OpenCode ACP with a [reviewed loopback model](RELAY-CORE.md#local-cli-tasks). Verify exact forwarding, stream completion, cancellation, independent sessions and access revocation before sending. Keep signed-in accounts and project folders outside the CLI.
 - [ ] Enable signed-in Codex and OpenCode tasks only when each transport can enforce scoped permissions. Preserve native approvals and keep unrelated terminal sessions separate.
 - [ ] Verify a live [Antigravity](ANTIGRAVITY.md) turn with a compatible version, fresh authorization and no billable usage.
 - [ ] Measure sustained CPU and private memory on the 8 GB laptop under composited Ubuntu Xorg. Exercise physical monitors, scale changes and restore.
