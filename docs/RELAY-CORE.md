@@ -33,6 +33,63 @@ RELAY_COMPATIBLE_URL=http://127.0.0.1:8080/v1 npm run dev
 
 Configure secrets through the launching process. Never commit them. The app does not load a project .env file. The compatible adapter expects a GET to `/models` with a data array of IDs and a streaming POST to `/chat/completions`. Optional context lengths constrain routing. When capabilities are listed, chat and streaming must both be present. Without that metadata, listed IDs are candidates and compatibility is unverified until an actual response. The adapter accepts text deltas, a stop finish reason, optional total usage and an SSE completion marker. Unsupported tools, malformed or incomplete streams fail. No provider output becomes a command.
 
+## Controls
+
+Linux shows **Minimize**, **Maximize / Restore Down** and **Close** together in the [title bar](screenshots/title-bar.png). Drag an empty part of the bar to move Relay. At narrow widths the buttons sit above the navigation row. Minimize keeps Relay running. Close quits. Ember requires a composited X11 session and stays off on Wayland.
+
+| Input | Action |
+| --- | --- |
+| Ctrl+K, arrows, Enter, Escape | Open commands, move, select or dismiss. |
+| F1 through F5 | Help, Agents, Memory, Diff and Run. Run previews a goal before any write. |
+| `/attach` or folder button | Open a native picker to authorize local indexing. |
+| `/file` | Pick a single document or PNG for local review without indexing its folder. |
+| `/read https://example.org/` | Review the exact destination before a single page read. |
+| `/calculator` or `Open calculator` | Review a GNOME Calculator launch or use an existing grant. |
+| `/routines` | Schedule reminders, check memory or open the review inbox. |
+| `/memory`, `/why`, `/diff`, `/reviews` | Inspect sources, local retrieval reasons, proposed files or pending decisions. |
+| `/core` or RELAY mark | Return to the conversation while tasks continue. |
+| `/team` | Review separate agent tasks and follow their progress. |
+| `/stop` or Stop | Cancel managed work and close managed CLI sessions. Completed writes remain. |
+| Drag the dock divider or focus it and press Up or Down | Resize the activity area. Below 1000 pixels, use dock tabs and the inspector button. |
+
+**Tools** also offers reviewed counts for text files and an in-process MCP comparison of two indexed notes. **Settings** manages approved folders, execution mode and workspace permissions. Memory shows authorized notes and ObjectGraph files.
+
+## Routines
+
+Open **Tools → Routines → New routine**. Choose a name, action, local date and time, time zone and repeat rule. For a quick test, choose **Reminder**, select **Start on save**, then **Review schedule**. Allow the schedule in the native dialog. Open **Inbox** and mark the reminder read. **History** keeps the latest 50 outcomes visible. **Reuse** copies a template into a new draft for separate approval.
+
+**Keep Relay running with the workspace selected.** Minimized works. Quit stops the scheduler. Each workspace has its own routines. Use **Settings → Switch to local workspace** to return to personal reminders after opening a folder. A run late by a minute or more follows your choice of skipping it or catching up once. Pause keeps the original next date. Resume applies the same missed-run rule.
+
+**Memory check** counts cached note metadata and digests needing inspection. No routine starts provider sessions or applies files.
+
+**Cancel routine** stops future runs. Use **Settings → Execution permissions** to revoke an individual grant or block Routines. Desktop alerts are opt-in and omit private text. Check unconfirmed alerts against your notification history before acknowledging them.
+
+## Personal tools
+
+Choose **Tools → Choose file** to inspect UTF-8 Markdown, text or CSV up to 1 MiB, or a still PNG screenshot up to 2 MiB. Text previews show up to 8,000 characters. **Review script** shows the fixed counting program before it reads the full selected text. Observe mode blocks scripts and app launches.
+
+**Review page** requests one GET from a public HTTPS URL or a trusted local test server. A citation shows the URL, timestamp, content hash and extraction method. **Take over** pauses browser work for private review of the static snapshot. Returning control discards the local draft. Uploads and submissions stay blocked. **Clear result** removes the current preview.
+
+## Installed agents and model requests
+
+Press **F2 → Installed CLI sessions**. Launch Codex or OpenCode, review the native dialog and watch for **ready**. Both can stay open together. Each shows its version, model and session ID. Use **Stop Codex** or **Stop OpenCode** to close just one. The top Stop control closes both. A new launch starts fresh. Your terminal sessions stay separate.
+
+For Linux x64, start Relay with the supported npm installations on PATH. Each CLI needs Bubblewrap at `/usr/bin/bwrap` and permission to create private namespaces. OpenCode also needs the standard Ubuntu x64 runtime libraries. Missing support blocks launch. No home profile, project files or external network enter these sessions. Signed-in tasks, native tools and restoring existing terminal sessions are unavailable.
+
+**F2 → Model gateway** starts in local-only mode. Anonymous model checks and submissions require separate reviews. The [Core provider guide](RELAY-CORE.md#providers) describes supported text turns and endpoint configuration.
+
+## Ember desktop companion
+
+Open **Settings → Desktop companion**. On Ubuntu with a composited Xorg desktop, minimize Relay to see Ember perched in the bottom right. Choose **Roam** to fly along the lower edge or **Off** to disable it. Restore Relay to remove Ember. Clicks pass through. Choose a starting corner, mute status bubbles, turn off the fire trail or enable reduced motion for a still sprite. The system reduced-motion setting also applies.
+
+Ember shows short updates from Relay tasks and sessions. Restore Relay to review a permission request. The companion cannot approve anything or see prompts and files. Native Wayland launches keep Ember disabled. On Ubuntu GNOME with XWayland, the [optional desktop shortcut](EMBER-REVIEW.md#ubuntu-xwayland-shortcut) runs Relay through X11. Quit any existing instance first. Preferences are saved on this device. The original logo stays in Relay.
+
+## Storage and workers
+
+Open `/settings` to see the database, write-ahead journal and cached searches. **Clear read caches** drops derived results, resets graph previews and asks SQLite to trim its journal. Reopen a preview before delivery. This preserves source files, indexed notes, pending digests, history and schedules.
+
+**Limit teams to one active worker** limits simultaneous agent requests. Use it on a busy laptop. An empty isolated Codex or OpenCode session stops after ten minutes. Existing terminal sessions stay separate.
+
 ## Architecture and storage
 
 The [renderer](../src/renderer/Core.tsx) uses the [named bridge](../src/shared/protocol.ts). The [worker](../src/core/worker.ts) owns the [conversation service](../src/core/conversation.ts), [delegation](../src/core/delegation.ts), existing authority, missions and graphs. The [provider contract](../src/core/routing.ts) discovers candidates and creates an [agent adapter](../src/core/adapters/agent.ts). Register new providers in the worker. Keep endpoint configuration, subprocess arguments, credentials and protocol decoding inside adapters. See the [compatible adapter](../src/core/adapters/compatible.ts).
@@ -43,16 +100,4 @@ The [renderer](../src/renderer/Core.tsx) uses the [named bridge](../src/shared/p
 - The transcript can itself contain private or quoted project information. It persists locally even if a source changes. Revoking the whole project deletes its conversation and preferences. Review history and the compiled request before sharing with another provider. Model and context permissions apply at preview, dispatch and while receiving output.
 - The router uses the first eligible registered provider in automatic mode. A configured primary restricts routing to that model and its selected alternate. If a primary model becomes unavailable or restricted after preview, RELAY can prepare a new preview with an eligible alternative. The new request needs fresh approval. A catalog check expires after five minutes, a preview after two, and a running turn after 90 seconds. The application can stay usable offline without a model.
 
-## Changed areas
-
-- Desktop navigation, terminal shortcuts, the Core transcript, Agents, Team, permissions, routines and gateway controls share the existing renderer and visual styles.
-- Main, preload and the shared protocol restrict the desktop bridge. The worker, store and migration own history, deletion and task state. Codex, ACP and Antigravity import the shared agent contract. Routing and delegation handle model selection and approval checks.
-- The build configuration and package manifests separate acceptance from production. The [package check](../scripts/check-package.mjs) rejects test resources and known demo text. The [blank-profile test](../tests/e2e/clean.spec.ts) checks two starts, disabled operations and empty views. Example documents moved under tests and existing test paths and schema checks were updated.
-
-## Verification
-
-The alpha.5 review used [personal home](screenshots/personal-home.png), [360-pixel home](screenshots/personal-core-360.png) and [a test reply alongside a task](screenshots/personal-conversation.png). Fresh profiles opened without a folder prompt or seeded work. The terminal test revoked folder access, checked the cleared source list and returned to the picker through New mission. The provider test checked that a five-minute workspace approval cannot authorize a personal catalog check. No test sent a live model prompt.
-
-The anti-slop review kept the existing terminal palette, native controls, headings and keyboard navigation. The composer remained visible on the narrow screen and the transcript scrolled within the main panel. The inspector identified personal chat. The project name and return action appeared only after an explicit switch. The new captures use synthetic inputs. Earlier captures below show alpha.4.
-
-Run `npm test` and `npm run verify:foundation`. The [conversation tests](../tests/unit/conversation.test.ts) cover intent, history, scoped retrieval, permission revocation, unavailable providers and replacement previews. The [desktop check](../tests/e2e/core.spec.ts) uses a disposable loopback SSE server for model switching, prompt editing, continuity, search, team progress and restart. It exercises the production HTTP adapter without a live account. [Home](screenshots/core-home.png), [narrow screen](screenshots/core-360.png) and [conversation](screenshots/core-conversation.png) show a disposable workspace. Responses and tasks pictured in the latter are test fixtures.
+See the [narrow view](screenshots/personal-core-360.png) and [a reply during a background task](screenshots/personal-conversation.png). The second capture uses disposable test messages. New profiles start empty.

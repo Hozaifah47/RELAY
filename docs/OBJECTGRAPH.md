@@ -30,7 +30,7 @@ Migration 006 stores project-scoped documents with internal SHA-256 hashes, opaq
 
 The desktop validates requests at the preload, main and utility boundaries. The active project, approved document, current revision, role, local destination, evidence-check task and runtime come from the host. Only the trusted desktop can request the native grant. No agent has access to the desktop bridge. Document scope cannot protect a file from someone who already has access to the disk.
 
-[Yggdrasil](YGGDRASIL-REVIEW.md) receives a separate projection of up to 5,000 authorized IDs with titles, types, line ranges, visible parents and active relationships. This projection excludes body text. The ranked keyword rows retain their 128-row cap. The canvas and List use the same turn and membership checks. A focus ring or a line connecting two nodes gives no evidence of delivery.
+[Yggdrasil](ARCHITECTURE.md#memory) receives a separate projection of up to 5,000 authorized IDs with titles, types, line ranges, visible parents and active relationships. This projection excludes body text. The ranked keyword rows retain their 128-row cap. The canvas and List use the same turn and membership checks. A focus ring or a line connecting two nodes gives no evidence of delivery.
 
 - `search_index({ documentId, query? })` returns authorized IDs, types, routing keywords and a revision. The normal order is file order. Over 128 visible rows, the first 32 distinct query terms score substring matches in the ID (6), title or keywords (3), and permitted body (1). File order breaks ties and orders the final 128. An empty query returns the first 128. Workspace FTS5 scores are separate.
 - `resolve_context({ documentId, revision, ids, query?, depth?, level?, dependencyLevel? })` accepts 1–256 IDs, a query up to 500 characters and depth 0–64, default 3. The default is full text with dependencies at the same level. Multi-source breadth-first search establishes distances. Stable depth-first postorder emits each member once. A cycle is flagged. Hidden and unknown IDs both contribute only to a missing count.
@@ -46,20 +46,3 @@ Relay counts the serialized frame with the bundled `o200k_base` tokenizer. The s
 The desktop index stays local. Selective delivery sends routing rows only for direct selections. A whole representation is eligible when the closure covers every visible node at full disclosure and is no larger than selective delivery. A conflict preserves the preview and requires a revised selection or budget. Nothing silently removes required evidence.
 
 Run `npm run test:og` and `npm run bench:og` offline after installing dependencies. Run `npm run test:e2e` for the built desktop. [The benchmark](../tests/bench/objectgraph.test.ts) creates temporary databases and generated fixtures, opens the index, previews 11 times, dispatches the last turn and checks the actual received bytes. The whole comparator uses all authorized nodes and the same header. Raw source counts are included separately.
-
-### Recorded run on 19 December 2026
-
-| Measurement | Tiny, 1 node | Large, 1,204 nodes |
-| --- | ---: | ---: |
-| Source tokens | 14 | 37,803 |
-| Authorized whole frame, exact / estimated | 103 / 101 | 54,694 / 63,957 |
-| Delivered frame | Whole | Selective |
-| Delivered tokens, exact / estimated | 103 / 101 | 298 / 308 |
-| Instructions / index / framing / evidence | 67 / 0 / 2 / 34 | 67 / 24 / 5 / 202 |
-| Required facts found | 1 of 1 | 3 of 3 |
-| Assembly cache hits | 10 of 11 | 10 of 11 |
-| Import / search, ms | 12.04 / 4.55 | 34.64 / 16.36 |
-| First preview / median of ten repeats, ms | 10.81 / 2.24 | 15.54 / 4.91 |
-| Dispatch through acknowledgment and recheck, ms | 4.93 | 5.15 |
-
-The tiny selective alternative required 121 tokens. Even the smaller whole frame had 89 more tokens than the raw tiny source. The large fixture is synthetic and favorable to narrow retrieval. Recall measures three literal facts and ordering, without a model quality evaluation. Timings are single-host observations on Ubuntu 26.04.1, Node 24.24.0, with the tokenizer loaded before timing. Fresh turn UUIDs can change token counts slightly. Reconciliation still reads the eligible folder, including on cached requests.
