@@ -100,7 +100,9 @@ Choose **Tools → Choose file** to inspect UTF-8 Markdown, text or CSV up to 1 
 
 Press **F2 → Installed CLI sessions**. Launch Codex or OpenCode, review the native dialog and watch for **ready**. Both can stay open together. Each shows its version, model and session ID. Use **Stop Codex** or **Stop OpenCode** to close just one. The top Stop control closes both. A new launch starts fresh. Your terminal sessions stay separate.
 
-For Linux x64, start Relay with the supported npm installations on PATH. Each CLI needs Bubblewrap at `/usr/bin/bwrap` and permission to create private namespaces. OpenCode also needs the standard Ubuntu x64 runtime libraries. Missing support blocks launch. No home profile, project files or external network enter these sessions. Native account sessions, CLI tools and restoring existing terminal sessions are unavailable.
+On Linux x64, RELAY checks supported npm installations on PATH first. If a desktop launch misses a CLI, RELAY reads a numeric default from `~/.nvm/alias/default`. For example, `22` selects the newest installed Node 22 version. Both the CLI and the package metadata must be in that installation. RELAY skips named aliases such as `lts/*`, redirected alias files and unrelated versions. It never sources shell startup files. If you use a named alias, start RELAY with the intended Node bin directory on PATH. Restart after installing or moving a CLI.
+
+Each CLI needs Bubblewrap at `/usr/bin/bwrap` and permission to create private namespaces. OpenCode also needs the standard Ubuntu x64 runtime libraries. Missing support blocks launch. No home profile, project files or external network enter these sessions. Native account sessions, CLI tools and restoring existing terminal sessions are unavailable.
 
 **F2 → Model gateway** starts in local-only mode. Anonymous model checks and submissions require separate reviews. The [Core provider guide](RELAY-CORE.md#providers) describes supported text turns and endpoint configuration.
 

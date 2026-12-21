@@ -24,6 +24,7 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 - [x] Keep a scoped task history with interruption recovery and no automatic resubmission.
 - [x] Run installed Codex App Server and OpenCode ACP with a [reviewed loopback model](RELAY-CORE.md#local-cli-tasks). Verify exact forwarding, stream completion, cancellation, independent sessions and access revocation before sending. Keep signed-in accounts and project folders outside the CLI.
 - [x] Add [API tasks in Team](RELAY-CORE.md#api-tasks-through-an-installed-cli) using separate service credentials. Verify explicit routing, fresh consent, credential handling and exact text through both installed CLIs with simulated responses and a local HTTPS test server.
+- [x] Discover Codex and OpenCode under the numeric nvm default even when the desktop omits their directory from PATH. Verify both sessions and reviewed local tasks with a minimal desktop environment.
 - [ ] Enable native signed-in Codex and OpenCode tasks only when each transport can enforce scoped permissions. Preserve native approvals and keep unrelated terminal sessions separate. The optional API routes do not use these logins.
 - [ ] Verify a live [Antigravity](ANTIGRAVITY.md) turn with a compatible version, fresh authorization and no billable usage.
 - [x] Measure Ember renderer CPU and Chromium private footprint on the 8 GB laptop under [private composited Ubuntu Xorg](EMBER-REVIEW.md#private-xorg-on-the-laptop). Exercise two virtual outputs, monitor removal, live 100% to 200% scaling and restore.

@@ -13,9 +13,13 @@ import { dirname, join, resolve } from "node:path";
 import { discover } from "../../src/main/discovery";
 import { launchDesktop } from "./harness";
 
-async function installClis(home: string) {
+async function installClis(home: string, desktop = false) {
   // Only the executables and minimal package metadata enter the disposable profile.
-  const local = join(home, ".local");
+  const local = join(home, desktop ? ".nvm/versions/node/v22.10.0" : ".local");
+  if (desktop) {
+    await mkdir(join(home, ".nvm/alias"), { recursive: true });
+    await writeFile(join(home, ".nvm/alias/default"), "22\n");
+  }
   await mkdir(join(local, "bin"), { recursive: true });
   for (const name of ["codex", "opencode"] as const) {
     const runtime = discover(undefined, undefined, name);
@@ -75,11 +79,11 @@ test("manages two installed CLI sessions with no account access", async ({}, inf
     await once(server, "listening");
     const addr = server.address();
     if (!addr || typeof addr === "string") throw Error();
-    await installClis(home);
+    await installClis(home, true);
     const { app, page, errors } = await launchDesktop(
       home,
       home,
-      true,
+      false,
       addr.port,
     );
     try {

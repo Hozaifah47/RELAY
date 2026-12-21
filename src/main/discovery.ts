@@ -1,7 +1,40 @@
 import { join } from "node:path";
 import { homedir } from "node:os";
-import { readFileSync, realpathSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { installation } from "../shared/connections";
+
+// Desktop launchers may not inherit nvm's shell initialization. Read only a
+// numeric default and consider the newest matching installation, never a script.
+function* binFolders(path: string, home: string) {
+  const folders = path.split(":");
+  yield* folders;
+  try {
+    const alias = join(home, ".nvm/alias/default");
+    if (realpathSync(alias) !== alias) return;
+    const stat = statSync(alias);
+    if (!stat.isFile() || stat.size > 64 || stat.mode & 0o002) return;
+    const value = readFileSync(alias, "utf8").trim();
+    if (!/^v?\d+(?:\.\d+){0,2}$/.test(value)) return;
+    const prefix = "v" + value.replace(/^v/, "") + ".";
+    const root = join(home, ".nvm/versions/node");
+    if (realpathSync(root) !== root) return;
+    const versions = readdirSync(root, { withFileTypes: true })
+      .filter(
+        (entry) =>
+          entry.isDirectory() &&
+          /^v\d+\.\d+\.\d+$/.test(entry.name) &&
+          (entry.name + ".").startsWith(prefix),
+      )
+      .map((entry) => entry.name)
+      .sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
+    if (versions.length) {
+      const bin = join(root, versions[0], "bin");
+      if (!folders.includes(bin) && realpathSync(bin) === bin) yield bin;
+    }
+  } catch {
+    // Missing or unreadable default. No additional search locations.
+  }
+}
 
 export function discover(
   path = process.env.PATH ?? "",
@@ -9,7 +42,7 @@ export function discover(
   cli: "codex" | "opencode" = "codex",
 ) {
   const nvm = join(home, ".nvm/versions/node") + "/";
-  for (const folder of path.split(":")) {
+  for (const folder of binFolders(path, home)) {
     if (
       !["/usr/local/bin", "/usr/bin", join(home, ".local/bin")].includes(
         folder,

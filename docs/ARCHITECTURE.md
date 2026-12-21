@@ -84,6 +84,8 @@ Opening an exercise process in Memory shows its current delivery status. A local
 
 ## Installed CLI sessions
 
+[Discovery](../src/main/discovery.ts) checks supported PATH locations before a numeric nvm default. The desktop fallback reads only the default alias, version directory names and candidate package metadata. Installation validation is shared with the PATH lookup. Discovery cannot start a session, alter PATH or grant model access. [Tests](../tests/unit/desktop-discovery.test.ts) cover version ordering, rejected aliases and unsafe executables.
+
 Codex App Server and OpenCode ACP support independent empty sessions, [local text tasks](RELAY-CORE.md#local-cli-tasks) and [opt-in API tasks](RELAY-CORE.md#api-tasks-through-an-installed-cli). They have no host network, account or project mount. Existing terminal sessions stay independent. [Antigravity](ANTIGRAVITY.md) has separate profile and preflight checks.
 
 For each text task the [CLI adapter](../src/core/adapters/cli-provider.ts) opens a fresh CLI in a new sandbox. The [Python helper](../src/core/adapters/cli-bridge.py) listens once on private loopback inside that sandbox and accepts one bounded request for the selected protocol. A pipe connects the helper to the [worker bridge](../src/core/adapters/cli-bridge.ts). The CLI receives no host model credentials. A model server is never started by RELAY.

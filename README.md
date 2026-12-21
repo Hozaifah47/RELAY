@@ -13,7 +13,7 @@
 3. **Delegate.** Choose **Prepare agent task** for a reviewed text request, or **Create mission** to prepare a digest from approved notes. Review the diff before writing. Follow work in **Agents** while you chat. Minimize to let [Ember](docs/EMBER-REVIEW.md) signal when you’re needed.
 4. **Come back tomorrow.** Search the conversation, check **Team → Recent tasks**, reopen a mission or review a reminder in **Tools → Routines**. Schedules run while RELAY is open with their workspace selected.
 
-**Alpha.9 limits** · Installed Codex and OpenCode can run [local text tasks](docs/RELAY-CORE.md#local-cli-tasks). Team also offers [optional API tasks](docs/RELAY-CORE.md#api-tasks-through-an-installed-cli) with a separately configured service key. Each turn starts in isolation. Native account sign-in, project mounts and CLI tool actions remain blocked. [Antigravity 1.6.1](docs/ANTIGRAVITY.md) allows catalog previews only. Check the [roadmap](docs/ROADMAP.md) and [tested build](docs/STATUS.md) before relying on an integration.
+**Alpha.10 limits** · Installed Codex and OpenCode can run [local text tasks](docs/RELAY-CORE.md#local-cli-tasks). Team also offers [optional API tasks](docs/RELAY-CORE.md#api-tasks-through-an-installed-cli) with a separately configured service key. Each turn starts in isolation. Native account sign-in, project mounts and CLI tool actions remain blocked. [Antigravity 1.6.1](docs/ANTIGRAVITY.md) allows catalog previews only. Check the [roadmap](docs/ROADMAP.md) and [tested build](docs/STATUS.md) before relying on an integration.
 
 ## Run
 
@@ -29,6 +29,8 @@ npm run dev
 ```
 
 If nvm supplies another npm version, `npm install --global npm@10.9.9` selects the tested version inside that nvm installation. The first install and runtime check need access to npm and Electron downloads. The runtime check upgrades and reopens a temporary database under Node and Electron. Offline mode requires no account, API key or `.env` file. If Ubuntu blocks startup with a sandbox helper error, use a host with permitted unprivileged user namespaces or an administrator-provisioned compatible Chromium sandbox. Relay does not change host policy.
+
+If your desktop launcher cannot see the CLIs you installed with npm, check **F2 → Installed CLI sessions**. RELAY also looks in the [numeric nvm default](docs/RELAY-CORE.md#installed-agents-and-model-requests) when the desktop omits that folder from PATH.
 
 ## Controls
 
@@ -81,7 +83,7 @@ The first build downloads packaging tools. Relay checks the AppImage launcher, d
 npm run dist:linux
 root="$PWD"
 work=$(mktemp -d)
-(cd "$work" && "$root/release/Relay-0.1.0-alpha.9.AppImage" --appimage-extract)
+(cd "$work" && "$root/release/Relay-0.1.0-alpha.10.AppImage" --appimage-extract)
 RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts ember-display.spec.ts objectgraph.spec.ts
 ```
@@ -89,7 +91,7 @@ RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
 To test the mounted image on a compatible Linux desktop, run the following command as a regular user. The test checks the running executable's read-only FUSE mount, renderer sandbox flags, SQLite, FTS5, network activity and shutdown. It rejects the extracted app and the unsandboxed test option.
 
 ```sh
-RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.9.AppImage" \
+RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.10.AppImage" \
   RELAY_TEST_STANDALONE=1 RELAY_TEST_MOUNTED=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts companion.spec.ts
 ```

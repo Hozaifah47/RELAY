@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 0.1.0-alpha.10 candidate
+
+- Find Codex and OpenCode under a numeric nvm default when launching from the desktop without a terminal. Keep existing PATH choices first.
+
 - Add a private Ubuntu Xorg test for Ember placement, monitor removal, live scaling and restore. Run sustained renderer measurements on the same server with `RELAY_TEST_SUSTAINED=1`.
 
 ### 0.1.0-alpha.9 candidate
