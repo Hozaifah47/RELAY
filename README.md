@@ -1,6 +1,6 @@
 # Relay
 
-Relay is a local-first desktop assistant for Ubuntu. It can find relevant passages in an approved folder, preview a digest and save a new Markdown file after review. It can also launch isolated Codex and OpenCode sessions. Agent turns and team exercises use local fixtures. See the [ten-phase roadmap](docs/ROADMAP.md) and [verification record](docs/STATUS.md).
+Relay is a local-first desktop assistant for Ubuntu. It can find relevant passages in an approved folder, preview a digest and save a new Markdown file after review. It can also launch isolated Codex and OpenCode sessions. Antigravity supports reviewed text tasks. Team exercises use local fixtures. See the [ten-phase roadmap](docs/ROADMAP.md) and [verification record](docs/STATUS.md).
 
 ## Run
 
@@ -127,7 +127,7 @@ The optional installation test queries an empty profile under Linux filesystem a
 
 **Settings → Execution mode** defaults to Supervised. Observe permits approved reads and probes. Autopilot can reuse exact fixture grants when you start a matching run. A grant covers one filename and identical content in a new fixture directory. The brief, model and workspace must match. You can block a tool or revoke a grant in Settings. Changing permissions stops active runs. Digest writes and context delivery always need fresh review. See [permission and recovery checks](docs/CODEX-REVIEW.md).
 
-Run `npm run test:antigravity-local` with `~/.local/bin/agy` and Bubblewrap to verify the installed ACP handshake and expected authentication refusal in an empty profile. Antigravity task execution remains unavailable.
+Run `npm run test:antigravity-local` with `~/.local/bin/agy` and Bubblewrap to verify the installed ACP handshake and expected authentication refusal in an empty profile. For reviewed Antigravity turns, follow the [dedicated account setup](docs/ANTIGRAVITY.md). The optional desktop CLI checks also require a C compiler at `cc`.
 
 ## Storage and workers
 
@@ -145,7 +145,7 @@ The first build downloads packaging tools. Relay checks the AppImage launcher, d
 npm run dist:linux
 root="$PWD"
 work=$(mktemp -d)
-(cd "$work" && "$root/release/Relay-0.1.0-alpha.2.AppImage" --appimage-extract)
+(cd "$work" && "$root/release/Relay-0.1.0-alpha.3.AppImage" --appimage-extract)
 RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
   bash scripts/test-ember-x11.sh desktop.spec.ts foundation.spec.ts resources.spec.ts companion.spec.ts
 ```

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 0.1.0-alpha.3 candidate
+
+- Added reviewed Antigravity text tasks, dynamic model and quota checks, bounded streaming and fallback previews. Migration 012 stores reviewed graph annotations.
+
 ### 0.1.0-alpha.2 candidate
 
 - Documented an optional Ubuntu XWayland shortcut for Ember and verified sandboxed companion behavior.

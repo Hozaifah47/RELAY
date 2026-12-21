@@ -118,6 +118,11 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 
 **Exit check** — Exercise missing credentials, zero quota, rate limiting, cancellation, provider switch and prohibited fallback with deterministic transports. Run live checks only with authorization and record exact limits.
 
+### Agent provider extension
+
+- [x] Verify [Antigravity metadata](ANTIGRAVITY.md), isolated refusal, routing, reviewed context, annotations, fallback and streaming via test transports.
+- [ ] Confirm dedicated sign-in and separately authorized quota-only live requests. Keep native tools blocked.
+
 ## 7. Interactive Yggdrasil
 
 - [x] Build the reference's responsive 72/28 canvas and inspector split, project breadcrumb, search, zoom, fit, synchronized terminal tree, token meter and low-memory List mode.

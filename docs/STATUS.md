@@ -1,5 +1,9 @@
 # Relay development
 
+## Antigravity adapter · 21 December 2026
+
+Tested code `8a81981` on `feature/antigravity-agents`. See [setup, files and verification boundaries](ANTIGRAVITY.md). `npm test` passed 183 cases. Both CLI contracts, account metadata, workflows, Ember, both benchmarks and `RELAY_TEST_CLI=1 RELAY_TEST_UNSANDBOXED=1 npm run verify:foundation` passed with 24 desktop cases and two X11-only cases deferred to packaging. The installed CLI listed eight eligible IDs and two quota windows. The successful turn and cancellation used a compiled fixture in Bubblewrap. The dedicated profile and live generations remain unverified. Next, reuse this boundary for RELAY Core.
+
 ## Phase 10 · Ember desktop shortcut
 
 20 December 2026 · The local alpha.2 shortcut now selects X11 on the available Ubuntu XWayland display. See the [launcher, checks and limitations](EMBER-REVIEW.md#ubuntu-xwayland-shortcut). The tested package at `ebe17e2` remains unchanged. `npm run test:ember` passed 13 cases. With `RELAY_BINARY` set to the launcher, `bash scripts/test-ember-x11.sh companion.spec.ts` passed three sandboxed cases. Perch, Roam and restoration also passed on the host display using a temporary profile. Physical Xorg checks remain open.

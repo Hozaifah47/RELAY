@@ -32,3 +32,6 @@ relay-*.md
 .codex/
 .opencode/
 .huggingface/
+
+.gemini/
+relay-agy/
