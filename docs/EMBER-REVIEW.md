@@ -1,5 +1,15 @@
 # Ember V3 desktop checks
 
+## Sandboxed measurements
+
+Use the [private X11 instructions](../README.md#verify) with a working Chromium sandbox. The [lifecycle test](../tests/e2e/companion.spec.ts) starts with a disposable profile. With the ordinary package, it indexes one temporary note, requests a digest, checks the review signal, restores and minimizes again, pauses and denies the request, then checks the directory for unexpected writes. The separate acceptance target uses its agent exercise for working, review, pause, completion and blocked events. Both paths check mouse pass-through, focus, mute, motion, restore and teardown.
+
+Use `RELAY_TEST_SUSTAINED=1` to sample each motion setting for 30 seconds. The [memory reader](../tests/e2e/renderer-memory.ts) starts a short, memory-only Chromium trace before and after each interval, reads the overlay renderer's process totals and closes the trace. It keeps no trace file. The readings exclude other processes and reject missing, malformed or zero values. A changed renderer PID fails the interval. CPU sampling starts after the first trace and ends before the second.
+
+The `initialFootprintKiB` and `finalFootprintKiB` fields use Chromium's private footprint in bytes converted to KiB. RSS includes shared pages. The separate Linux private clean and dirty totals can be unavailable when sandboxing protects `smaps_rollup`. Never treat a missing value as zero or compare the two metrics as if they were interchangeable.
+
+The [display test](../tests/e2e/ember-display.spec.ts) starts Electron at 125% scale. It changes the private display from 1600 × 950 to 1280 × 800 and back. The test checks that the visible overlay spans the correct work area, stays at its lower edge, leaves focus alone and disappears on restore. Electron reports one display here. Physical monitor placement and a live scale change still need a multi-monitor Xorg session.
+
 ## Ubuntu XWayland shortcut
 
 On 20 December 2026 the local desktop shortcut for the extracted alpha.2 build at `ebe17e2` was configured to use X11 through GNOME's XWayland server. The original AppImage and supplied runtime are unchanged. Native Wayland launches still disable Ember. Only the shortcut selects X11 and sets the X11 environment for the child. Other applications keep their original desktop settings.

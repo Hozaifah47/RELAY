@@ -111,7 +111,9 @@ npm run test:ember
 
 The test harness accepts `RELAY_TEST_UNSANDBOXED=1` solely for disposable runs with trusted fixtures on restricted hosts. This reduces test isolation. Keep the default for normal use and never use the exception with private data.
 
-For the companion desktop test, build with `npm run build` then run `bash scripts/test-ember-x11.sh companion.spec.ts --grep-invert 'X11 desktop passes'`. The script needs Xvfb, Fluxbox, xcompmgr, xauth, mcookie, xdpyinfo, wmctrl, xdotool and ImageMagick's import. It starts its own private display. To check a package after `npm run dist:linux`, run `RELAY_BINARY="$PWD/release/linux-unpacked/relay" bash scripts/test-ember-x11.sh companion.spec.ts --grep-invert 'X11 desktop passes'`.
+For the companion desktop checks, build with `npm run build` and run `bash scripts/test-ember-x11.sh`. The script starts a private display with Xvfb, Fluxbox and xcompmgr. It needs xauth, mcookie, xdpyinfo, wmctrl, xdotool and ImageMagick's import. The resize test also uses xrandr. It checks that the server belongs to the private test display before changing its resolution.
+
+Use `RELAY_TEST_SUSTAINED=1` for 30 seconds per motion setting and two Chromium private-footprint samples per setting. The normal build exercises a real local digest review. After `npm run verify:foundation`, `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` exercises simulated agent transitions in the separate acceptance build. See [Ember measurement details](docs/EMBER-REVIEW.md#sandboxed-measurements).
 
 Optional checks require additional resources. Run `npm run test:cli-local` with both supported CLIs present. Set `RELAY_TEST_CLI=1` for the corresponding desktop scenario during foundation verification. It copies the executables into a disposable profile under `.cache`. Run `npm run test:catalog` only for an authorized public metadata check. It performs anonymous GETs with no message or generation.
 
@@ -141,7 +143,7 @@ root="$PWD"
 work=$(mktemp -d)
 (cd "$work" && "$root/release/Relay-0.1.0-alpha.5.AppImage" --appimage-extract)
 RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
-  bash scripts/test-ember-x11.sh clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts objectgraph.spec.ts --grep-invert 'X11 desktop passes'
+  bash scripts/test-ember-x11.sh clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts ember-display.spec.ts objectgraph.spec.ts
 ```
 
 Builds stay in `release/`. The package script disables publishing. The extraction in `$work` can be discarded after testing. See [architecture and limits](docs/ARCHITECTURE.md) and the [Phase 10 review](docs/RELEASE-REVIEW.md).

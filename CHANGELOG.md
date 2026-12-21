@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check Ember click-through, digest review, pause, denial, restore and teardown in the packaged app. Measure sandboxed renderer memory with Chromium and verify private X11 resizing at 125% scale. Application code and the alpha.5 version are unchanged.
+
 ### 0.1.0-alpha.5 candidate
 
 - Keep personal history, drafts and in-progress replies available across folder changes. Open project chat explicitly from Settings for project history and Yggdrasil retrieval.
