@@ -1,3 +1,5 @@
+import { exercises } from "../../shared/build";
+import type { AgentAdapter, AgentEvent } from "./agent";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { z } from "zod";
 import { sensitive } from "../files";
@@ -30,19 +32,6 @@ const proposal = scope.extend({
     text: z.string().min(1).max(4096),
   }),
 });
-export type AgentEvent =
-  | { kind: "message"; text: string; replace?: boolean }
-  | { kind: "usage"; tokens: number }
-  | { kind: "approval"; request: string | number; name: string; text: string }
-  | { kind: "end"; status: string };
-export interface AgentAdapter {
-  probe(): { runtime: string; authentication: string; capabilities: string[] };
-  open(resume?: string): Promise<string>;
-  runTurn(prompt: string): AsyncIterable<AgentEvent>;
-  respondToApproval(request: string | number, success: boolean): void;
-  interrupt(): Promise<void>;
-  close(): void;
-}
 export class Codex implements AgentAdapter {
   private child?: ChildProcessWithoutNullStreams;
   private closed = false;
@@ -63,10 +52,14 @@ export class Codex implements AgentAdapter {
     private launch:
       | { executable: string; fixture: string }
       | { binary: string; fixture?: never },
-  ) {}
+  ) {
+    if (!exercises && !("binary" in launch))
+      throw Error("Installation required.");
+  }
   probe() {
     return {
-      runtime: this.launch.fixture ? "Codex protocol fixture" : "Codex",
+      runtime:
+        exercises && this.launch.fixture ? "Codex protocol fixture" : "Codex",
       authentication: "unknown",
       capabilities: this.launch.fixture
         ? ["stream", "interrupt", "resume", "usage"]

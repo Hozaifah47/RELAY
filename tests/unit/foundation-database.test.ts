@@ -181,7 +181,7 @@ describe("local database foundation", () => {
   it("rolls back a transition when the corresponding event cannot be recorded", async () => {
     const r = new Relay(home, "migrations");
     try {
-      const project = (await r.handle({ op: "pick", args: {} }, "sample"))
+      const project = (await r.handle({ op: "pick", args: {} }, "tests/notes"))
         .project!;
       const m = (
         await r.handle({
@@ -200,7 +200,7 @@ describe("local database foundation", () => {
   });
   it("recovers once from an interrupted intent and an orphaned folder preference", async () => {
     const r = new Relay(home, "migrations");
-    const project = (await r.handle({ op: "pick", args: {} }, "sample"))
+    const project = (await r.handle({ op: "pick", args: {} }, "tests/notes"))
       .project!;
     const m = (
       await r.handle({

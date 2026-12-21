@@ -1,3 +1,4 @@
+import { exercises } from "../shared/build";
 import {
   app,
   BrowserWindow,
@@ -19,7 +20,7 @@ import {
   serveRenderer,
   startURL,
 } from "./renderer-policy";
-import { commands, validate } from "../shared/protocol";
+import { operations, validate } from "../shared/protocol";
 import { reviewedTools, scripts, type ToolReview } from "../shared/tools";
 import { application } from "../core/apps";
 import { spaces } from "../shared/gateway";
@@ -44,15 +45,15 @@ app.on("second-instance", () => {
   window?.restore();
   window?.focus();
 });
+function appRoot() {
+  return exercises ? join(__dirname, "../../..") : app.getAppPath();
+}
 function launch() {
   return utilityProcess.fork(
     join(__dirname, "worker.js"),
     [
       app.getPath("userData"),
-      join(
-        app.isPackaged ? process.resourcesPath : app.getAppPath(),
-        "migrations",
-      ),
+      join(app.isPackaged ? process.resourcesPath : appRoot(), "migrations"),
       JSON.stringify(discover() ?? null),
       JSON.stringify(discover(undefined, undefined, "opencode") ?? null),
       homedir(),
@@ -63,13 +64,20 @@ function launch() {
         LANG: "C.UTF-8",
         PATH: "/usr/bin:/bin",
         ...Object.fromEntries(
-          ["DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"]
+          [
+            "RELAY_COMPATIBLE_URL",
+            "RELAY_COMPATIBLE_KEY",
+            "DISPLAY",
+            "XAUTHORITY",
+            "WAYLAND_DISPLAY",
+            "XDG_RUNTIME_DIR",
+          ]
             .filter((k) => process.env[k])
             .map((k) => [k, process.env[k]!]),
         ),
         PLAYWRIGHT_BROWSERS_PATH: app.isPackaged
           ? join(homedir(), ".cache/ms-playwright")
-          : join(app.getAppPath(), ".cache/browsers"),
+          : join(appRoot(), ".cache/browsers"),
       },
     },
   );
@@ -117,13 +125,13 @@ async function openWindow() {
   window.removeMenu();
   const location = app.isPackaged
     ? process.resourcesPath
-    : join(app.getAppPath(), "Ember-Terminal-v3");
+    : join(appRoot(), "Ember-Terminal-v3");
   let ember: ReturnType<typeof attachPhoenix> | undefined,
     configured = false,
     unavailable = false;
   try {
     const runtime: { attachPhoenix: typeof attachPhoenix } = createRequire(
-      join(app.getAppPath(), "package.json"),
+      join(appRoot(), "package.json"),
     )(join(location, "ember-companion", "index.cjs"));
     ember = runtime.attachPhoenix(window, {
       available: supportedDesktop(process.platform, process.env),
@@ -175,8 +183,7 @@ async function openWindow() {
     supervisor.onWorkflows = undefined;
     supervisor.onActivity = undefined;
     ember?.dispose();
-    for (const op of Object.keys(commands))
-      ipcMain.removeHandler("relay:" + op);
+    for (const op of operations) ipcMain.removeHandler("relay:" + op);
   });
   async function ask(options: Electron.MessageBoxOptions) {
     supervisor.onActivity?.("review");
@@ -199,7 +206,7 @@ async function openWindow() {
   contents.on("render-process-gone", () => supervisor.reset());
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event) => event.preventDefault());
-  for (const op of Object.keys(commands))
+  for (const op of operations)
     ipcMain.handle("relay:" + op, async (event, args) => {
       const generation = navigation,
         frame = event.senderFrame;
@@ -260,10 +267,16 @@ async function openWindow() {
             )
           )
             throw Error("Provider unavailable.");
-          detail =
-            "Check " +
-            name +
-            " CLI sign-in, models and quota using its configured account. This contacts the provider. No project or task is sent.";
+          const endpoint = state.delegation.catalogs.find(
+            (c) => c.provider === name,
+          )?.endpoint;
+          detail = endpoint
+            ? "Check the model catalog at " +
+              endpoint +
+              " with its configured credentials? No prompt will be sent."
+            : "Check " +
+              name +
+              " CLI sign-in, models and quota using its configured account. This contacts the provider. No project or task is sent.";
         } else {
           const id = cmd.args.id;
           const t = state.delegation.tasks.find((t) => t.id === id);
@@ -285,12 +298,20 @@ async function openWindow() {
               )?.profile
             )
               throw Error("Review the task and isolated profile first.");
-            detail =
-              t.model.provider +
-              " · " +
-              t.model.id +
-              "\nRecheck quota and send this exact request once with the isolated account. The CLI has network access. Tools are disabled. The provider can retain the request and consume quota. Cost is unknown and Relay cannot enforce a billing cap. Only proceed with a quota-only account. Stop cannot recall submitted text.\n\n" +
-              t.wire;
+            const endpoint = state.delegation.catalogs.find(
+              (c) => c.provider === t.model.provider,
+            )?.endpoint;
+            detail = endpoint
+              ? t.model.id +
+                " at " +
+                endpoint +
+                "\nSend this prompt once with the configured credentials? This endpoint can store data and charge for usage. Only use a trusted, unbilled service. No tools.\n\n" +
+                t.wire
+              : t.model.provider +
+                " · " +
+                t.model.id +
+                "\nRecheck quota and send this exact request once with the isolated account. The CLI has network access. Tools are disabled. The provider can retain the request and consume quota. Cost is unknown and Relay cannot enforce a billing cap. Only proceed with a quota-only account. Stop cannot recall submitted text.\n\n" +
+                t.wire;
           }
         }
         checkCaller();
@@ -352,7 +373,8 @@ async function openWindow() {
             t.title,
             t.action.kind === "team"
               ? "Queue a local team for review each time. No automatic launch.\n" +
-                (t.action.setup.plan?.goal ?? "OrpheTune lyrics") +
+                (t.action.setup.plan?.goal ??
+                  (exercises ? "OrpheTune lyrics" : "Team")) +
                 " · " +
                 t.action.setup.route +
                 " · " +

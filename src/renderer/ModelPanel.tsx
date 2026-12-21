@@ -1,3 +1,4 @@
+import { exercises } from "../shared/build";
 import { useState } from "react";
 import {
   prompt,
@@ -35,7 +36,9 @@ export function ModelPanel({ data, run }: Controls) {
   const state = data.gateway,
     project = data.project,
     r = state?.current;
-  const [selected, select] = useState<Provider>(r?.model.provider ?? "fixture");
+  const [selected, select] = useState<Provider>(
+    r?.model.provider ?? (exercises ? "fixture" : "chat"),
+  );
   const [text, write] = useState("");
   const [expanded, expand] = useState(!!r);
   if (!state) return null;
@@ -67,7 +70,7 @@ export function ModelPanel({ data, run }: Controls) {
                 api.modelPrivacy({ project, localOnly: !state.localOnly }),
               )
             )
-              select("fixture");
+              select(exercises ? "fixture" : "chat");
           }}
         >
           {state.localOnly
@@ -103,7 +106,7 @@ export function ModelPanel({ data, run }: Controls) {
             if (!r || (await clear())) select(next);
           }}
         >
-          <option value="fixture">Local echo fixture</option>
+          {exercises && <option value="fixture">Local echo fixture</option>}
           <option value="chat">Hugging Face Projects · Llama 2 chat</option>
           <option value="translate">abidlabs · English to French</option>
         </select>

@@ -1,3 +1,4 @@
+import { exercises } from "../shared/build";
 import { create } from "zustand";
 import { useState } from "react";
 import { edits, template, type SessionState } from "../shared/agent";
@@ -9,7 +10,7 @@ import { ModelPanel } from "./ModelPanel";
 import { ProviderTasks } from "./ProviderTasks";
 import type { Snapshot } from "../shared/protocol";
 import s from "./style.module.css";
-const sample = "Test supervised note creation.";
+const sample = exercises ? "Test supervised note creation." : "";
 type Fields = { instructions?: string; checks?: string; budget?: number };
 export const usePrompt = create<{
   original: string;
@@ -102,7 +103,7 @@ function Editor({ data, run, active }: { active?: SessionState } & Controls) {
   const [revision, choose] = useState("");
   const previous = data.versions?.find((v) => v.revision === revision);
   const model =
-    data.connections?.fixture.selected === "fixture-compact"
+    data.connections?.fixture?.selected === "fixture-compact"
       ? "fixture-compact"
       : "fixture";
   const defaults = template(original, goal);
@@ -326,99 +327,109 @@ export function Agents({
       <ModelPanel key={data.project} data={data} run={run} />
       <ProviderTasks key={"provider-" + data.project} data={data} run={run} />
       <Connections data={data} run={run} />
-      <h2>Local protocol exercise</h2>
-      <p>
-        This fixture proposes two sample files inside a new Relay test
-        directory. It sends no data outside this computer and runs no model.
-      </p>
-      {session && (
-        <section>
-          <h3 aria-live="polite">
-            Fixture · {session.status} · {session.model} ·{" "}
-            {session.revision?.slice(0, 8)}
-          </h3>
-          <code>{session.directory}</code>
-          <details>
-            <summary>Submitted prompt</summary>
-            <pre>{JSON.stringify(session.brief, null, 2)}</pre>
-          </details>
-          <pre>{session.log.join("\n")}</pre>
-          <small>Fixture usage · {session.usage ?? "Unavailable"} tokens</small>
-          {pending && (
-            <FileReview key={pending.hash} session={session} run={run} />
+      {exercises && (
+        <>
+          <h2>Local protocol exercise</h2>
+          <p>
+            This fixture proposes two sample files inside a new Relay test
+            directory. It sends no data outside this computer and runs no model.
+          </p>
+          {session && (
+            <section>
+              <h3 aria-live="polite">
+                Fixture · {session.status} · {session.model} ·{" "}
+                {session.revision?.slice(0, 8)}
+              </h3>
+              <code>{session.directory}</code>
+              <details>
+                <summary>Submitted prompt</summary>
+                <pre>{JSON.stringify(session.brief, null, 2)}</pre>
+              </details>
+              <pre>{session.log.join("\n")}</pre>
+              <small>
+                Fixture usage · {session.usage ?? "Unavailable"} tokens
+              </small>
+              {pending && (
+                <FileReview key={pending.hash} session={session} run={run} />
+              )}
+              {session.status === "uncertain" && (
+                <>
+                  <p>
+                    Check the file in the directory above. Closing this run
+                    leaves the file untouched and records an unverified outcome.
+                  </p>
+                  <button
+                    onClick={() =>
+                      run(window.relay.agentReconcile({ id: session.id }))
+                    }
+                  >
+                    Verify existing file
+                  </button>
+                  <button
+                    className={s.danger}
+                    onClick={() =>
+                      run(
+                        window.relay.agentReconcile({
+                          id: session.id,
+                          closeUnverified: true,
+                        }),
+                      )
+                    }
+                  >
+                    Close as unverified
+                  </button>
+                </>
+              )}
+              {active && correcting !== session.id && (
+                <button
+                  onClick={() => {
+                    const b = session.brief;
+                    reset(b.original);
+                    edit(b.goal);
+                    revise({
+                      instructions: b.instructions,
+                      checks: b.checks.join("\n"),
+                      budget: b.budget,
+                    });
+                    correct(session.id);
+                  }}
+                >
+                  Correct brief
+                </button>
+              )}
+              {active && (
+                <button
+                  disabled={session.status === "interrupting"}
+                  className={s.danger}
+                  onClick={() =>
+                    run(window.relay.agentInterrupt({ id: session.id }))
+                  }
+                >
+                  Interrupt turn
+                </button>
+              )}
+              {session.status === "interrupted" &&
+                session.thread &&
+                session.identity && (
+                  <button
+                    className={s.primary}
+                    onClick={() =>
+                      run(window.relay.agentResume({ id: session.id }))
+                    }
+                  >
+                    Restore checkpoint
+                  </button>
+                )}
+            </section>
           )}
-          {session.status === "uncertain" && (
-            <>
-              <p>
-                Check the file in the directory above. Closing this run leaves
-                the file untouched and records an unverified outcome.
-              </p>
-              <button
-                onClick={() =>
-                  run(window.relay.agentReconcile({ id: session.id }))
-                }
-              >
-                Verify existing file
-              </button>
-              <button
-                className={s.danger}
-                onClick={() =>
-                  run(
-                    window.relay.agentReconcile({
-                      id: session.id,
-                      closeUnverified: true,
-                    }),
-                  )
-                }
-              >
-                Close as unverified
-              </button>
-            </>
+          {(!active || correcting === session?.id) && (
+            <Editor
+              data={data}
+              run={run}
+              active={active ? session : undefined}
+            />
           )}
-          {active && correcting !== session.id && (
-            <button
-              onClick={() => {
-                const b = session.brief;
-                reset(b.original);
-                edit(b.goal);
-                revise({
-                  instructions: b.instructions,
-                  checks: b.checks.join("\n"),
-                  budget: b.budget,
-                });
-                correct(session.id);
-              }}
-            >
-              Correct brief
-            </button>
-          )}
-          {active && (
-            <button
-              disabled={session.status === "interrupting"}
-              className={s.danger}
-              onClick={() =>
-                run(window.relay.agentInterrupt({ id: session.id }))
-              }
-            >
-              Interrupt turn
-            </button>
-          )}
-          {session.status === "interrupted" &&
-            session.thread &&
-            session.identity && (
-              <button
-                className={s.primary}
-                onClick={() =>
-                  run(window.relay.agentResume({ id: session.id }))
-                }
-              >
-                Restore checkpoint
-              </button>
-            )}
-        </section>
-      )}
-      {(!active || correcting === session?.id) && (
-        <Editor data={data} run={run} active={active ? session : undefined} />
+        </>
       )}
     </div>
   );

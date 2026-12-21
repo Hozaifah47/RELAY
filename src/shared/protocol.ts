@@ -1,3 +1,5 @@
+import { exercises } from "../shared/build";
+import { conversation, conversationCommands } from "./conversation";
 import { z } from "zod";
 import { workflowCommands, workflows, workflowUpdate } from "./workflows";
 import { companionSettings } from "./companion";
@@ -74,6 +76,7 @@ export const mission = z.object({
 export type Mission = z.infer<typeof mission>;
 export const layout = z.strictObject({
   view: z.enum([
+    "Core",
     "Missions",
     "New mission",
     "Thread",
@@ -110,6 +113,7 @@ export const snapshot = z.object({
     .optional(),
   workflows: workflows.optional(),
   gateway: gateway.optional(),
+  conversation: conversation.optional(),
   delegation: delegation.optional(),
   cli: z.array(cliState).optional(),
   graphs: z.array(graphDocument).optional(),
@@ -130,7 +134,7 @@ export const snapshot = z.object({
   permissions: permissions.optional(),
   runtime: z.string().optional(),
   connections: z
-    .object({ installed: connection, fixture: connection })
+    .object({ installed: connection, fixture: connection.optional() })
     .optional(),
   project: id.nullable(),
   root: z.string(),
@@ -168,6 +172,7 @@ export const commands = {
   toolStatus: z.strictObject({}),
   saveCompanion: companionSettings,
   ...gatewayCommands,
+  ...conversationCommands,
   ...delegationCommands,
   agentCliStart: z.strictObject({
     project: id.nullable(),
@@ -260,12 +265,37 @@ export const commands = {
 export type Operation = keyof typeof commands;
 export type Args<K extends Operation> = z.infer<(typeof commands)[K]>;
 export type Command = { [K in Operation]: { op: K; args: Args<K> } }[Operation];
+export const operations = Object.keys(commands).filter(
+  (op) =>
+    exercises ||
+    (!op.startsWith("team") &&
+      ![
+        "agentStart",
+        "agentSave",
+        "agentCorrect",
+        "agentReconcile",
+        "agentDecide",
+        "agentInterrupt",
+        "agentResume",
+      ].includes(op)),
+);
 export function validate(op: string, args: unknown): Command {
-  if (!Object.hasOwn(commands, op)) throw Error("Unknown operation");
-  return {
+  if (!operations.includes(op)) throw Error("Unknown operation");
+  const command = {
     op,
     args: commands[op as Operation].strict().parse(args),
   } as Command;
+  if (
+    !exercises &&
+    (((command.op === "agentProbe" || command.op === "agentModel") &&
+      command.args.target !== "installed") ||
+      (command.op === "modelPreview" && command.args.provider === "fixture") ||
+      (command.op === "routineCreate" &&
+        command.args.template.action.kind === "team") ||
+      (command.op === "routineReview" && command.args.action === "prepare"))
+  )
+    throw Error("Unsupported provider operation.");
+  return command;
 }
 export const request = z
   .strictObject({

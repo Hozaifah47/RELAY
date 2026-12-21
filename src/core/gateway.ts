@@ -1,3 +1,4 @@
+import { exercises } from "../shared/build";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
@@ -73,7 +74,7 @@ export class Gateway {
   constructor(
     private db: Store,
     adapters: ModelAdapter[] = [
-      fixture,
+      ...(exercises ? [fixture] : []),
       spaceAdapter("chat"),
       spaceAdapter("translate"),
     ],
@@ -97,8 +98,9 @@ export class Gateway {
   get state(): GatewayState {
     const history = this.db
       .rows(
-        "SELECT payload FROM model_receipts WHERE project=? ORDER BY stamp DESC,rowid DESC LIMIT 10",
+        "SELECT payload FROM model_receipts WHERE project=? AND (? OR json_extract(payload,'$.model.provider')!='fixture') ORDER BY stamp DESC,rowid DESC LIMIT 10",
         this.db.authority.project,
+        Number(exercises),
       )
       .map((row) => modelReceipt.parse(JSON.parse(String(row.payload))));
     return {

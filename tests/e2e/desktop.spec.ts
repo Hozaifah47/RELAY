@@ -6,7 +6,7 @@ import { launchDesktop } from "./harness";
 test("offline desktop, authority, verified digest and restart", async ({}, info) => {
   const home = await mkdtemp(join(tmpdir(), "relay-desktop-")),
     notes = join(home, "notes");
-  await cp("sample", notes, { recursive: true });
+  await cp("tests/notes", notes, { recursive: true });
   let app: ElectronApplication | undefined;
   async function start() {
     const running = await launchDesktop(home, notes);

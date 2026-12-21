@@ -6,17 +6,29 @@ export async function launchDesktop(
   home: string,
   notes: string,
   localCli = false,
+  modelPort?: number,
 ) {
   const begin = Date.now();
   const app = await electron.launch({
     executablePath: process.env.RELAY_BINARY,
     args: [
-      ...(process.env.RELAY_BINARY ? [] : [resolve(".")]),
+      ...(process.env.RELAY_BINARY
+        ? []
+        : [
+            resolve(
+              process.env.RELAY_TEST_ACCEPTANCE === "1"
+                ? ".cache/acceptance/main/index.js"
+                : ".",
+            ),
+          ]),
       "--user-data-dir=" + join(home, "profile"),
       "--disable-gpu",
     ],
     env: {
       HOME: home,
+      ...(modelPort
+        ? { RELAY_COMPATIBLE_URL: "http://127.0.0.1:" + modelPort + "/v1" }
+        : {}),
       DISPLAY: process.env.DISPLAY!,
       XDG_SESSION_TYPE: process.env.RELAY_TEST_X11 === "1" ? "x11" : "wayland",
       XAUTHORITY:

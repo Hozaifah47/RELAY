@@ -1,3 +1,5 @@
+import { exercises } from "../shared/build";
+import { Core } from "./Core";
 import { createRoot } from "react-dom/client";
 import {
   useEffect,
@@ -44,9 +46,13 @@ import { Agents, usePrompt } from "./Agents";
 import { Permissions } from "./Permissions";
 import { containsSecret } from "../shared/privacy";
 import { Cable } from "lucide-react";
-const TeamPanel = lazy(async () => ({
-  default: (await import("./TeamPanel")).TeamPanel,
-}));
+import { ProviderTasks } from "./ProviderTasks";
+declare const __RELAY_ACCEPTANCE__: boolean;
+const TeamPanel = __RELAY_ACCEPTANCE__
+  ? lazy(async () => ({
+      default: (await import("./TeamPanel")).TeamPanel,
+    }))
+  : undefined;
 import { GraphMemory } from "./GraphMemory";
 import { Yggdrasil } from "./Yggdrasil";
 import { CompanionPreferences } from "./CompanionSettings";
@@ -512,9 +518,7 @@ function Processes({
         ))
       ) : (
         <small>
-          {compact
-            ? "No active sessions."
-            : "Start a local exercise in Agents or Team."}
+          {compact ? "No active sessions." : "Open Agents to prepare a task."}
         </small>
       )}
     </div>
@@ -592,7 +596,7 @@ function Diff({ data }: { data: Snapshot }) {
           <p>
             {selected[0] === digest?.target
               ? "Local digest · " + data.current?.state
-              : "Fixture · new file"}
+              : "New file"}
           </p>
           <pre>
             {selected[1]
@@ -679,14 +683,21 @@ export function App() {
     [],
   );
   useEffect(() => {
-    if (!project || (page !== "Memory" && page !== "Agents" && !data?.graph))
+    if (
+      !project ||
+      (page !== "Memory" &&
+        page !== "Core" &&
+        page !== "Agents" &&
+        !data?.graph)
+    )
       return;
     return api.onGraphInvalidation((id) => {
       if (id !== project || scope.current !== id) return;
       set((old) =>
         old?.project === id ? { ...old, graph: undefined, graphs: [] } : old,
       );
-      if (page === "Memory" || page === "Agents") void run(api.snapshot({}));
+      if (page === "Memory" || page === "Core" || page === "Agents")
+        void run(api.snapshot({}));
     });
   }, [project, page, data?.graph?.revision]);
   useEffect(() => {
@@ -817,7 +828,7 @@ export function App() {
   const options = commands.filter(
     (c) => !goal.startsWith("/") || c.startsWith(goal.trim().toLowerCase()),
   );
-  async function submit(raw = goal) {
+  async function submit(raw = goal, mission = false) {
     const mention = /^@([A-Z][a-zA-Z0-9-]{0,23})\s+([\s\S]+)/.exec(raw.trim());
     if (
       mention &&
@@ -864,6 +875,15 @@ export function App() {
       fail(intent.text);
       return;
     }
+    if (intent.kind === "plan" && page === "Core" && !mission) {
+      if (
+        !busy &&
+        data &&
+        (await run(api.chatPost({ project: data.project, text: intent.text })))
+      )
+        type("");
+      return;
+    }
     if (intent.kind === "plan") {
       if (busy) return;
       if (!project) {
@@ -878,7 +898,7 @@ export function App() {
     }
     if (intent.kind === "draft") {
       if (proc?.solo) {
-        fail("Interrupt the current fixture before drafting another prompt.");
+        fail("Interrupt the current task before drafting another prompt.");
         return;
       }
       usePrompt.getState().reset(intent.text);
@@ -901,7 +921,7 @@ export function App() {
   }
   function shortcut(k: string) {
     if (k === "F5") {
-      if (goal.trim()) void submit();
+      if (goal.trim()) void submit(goal, true);
       else focus();
     } else
       navigate(
@@ -1040,7 +1060,8 @@ export function App() {
       <header>
         <button
           className={s.brand}
-          onClick={() => navigate("Missions")}
+          onClick={() => navigate("Core")}
+          aria-current={page === "Core" ? "page" : undefined}
           aria-label="Relay home"
         >
           <Mark />
@@ -1071,7 +1092,7 @@ export function App() {
           ))}
         </nav>
         <span className={s.fill} />
-        <span className={s.count} title="Active fixture processes">
+        <span className={s.count} title="Active processes">
           <i />
           {proc.count}
           <span> active</span>
@@ -1159,6 +1180,19 @@ export function App() {
               </button>
             </div>
           )}
+          {page === "Core" && (
+            <Core
+              key={project}
+              data={data}
+              run={run}
+              navigate={navigate}
+              compose={(text, mission) => {
+                if (mission) navigate("New mission");
+                type(text);
+                focus();
+              }}
+            />
+          )}
           {home && (
             <>
               <h1>Missions</h1>
@@ -1189,15 +1223,17 @@ export function App() {
                       ? "Enter a goal below to preview matching excerpts."
                       : "Choose a folder with Markdown, text or ObjectGraph files. Relay reads it locally and asks before saving a digest."}
                   </p>
-                  <button
-                    onClick={() => {
-                      type(example);
-                      focus();
-                    }}
-                  >
-                    <ChevronRight />
-                    {example}
-                  </button>
+                  {exercises && (
+                    <button
+                      onClick={() => {
+                        type(example);
+                        focus();
+                      }}
+                    >
+                      <ChevronRight />
+                      {example}
+                    </button>
+                  )}
                 </section>
               )}
               <h2 className={s.caption}>Processes</h2>
@@ -1214,7 +1250,7 @@ export function App() {
               )}
               {data.agent?.pending && (
                 <button onClick={() => go("Agents")}>
-                  Review Codex fixture · {data.agent.pending.name}
+                  Review Codex · {data.agent.pending.name}
                 </button>
               )}
               {pending.length ? (
@@ -1234,11 +1270,11 @@ export function App() {
             <>
               <h1>Commands</h1>
               <p>
-                Enter a goal to preview a local digest. Attach a folder with
-                /attach. @codex opens a local fixture draft for review. Use
-                /file for a document or screenshot, /read followed by a page
-                address, or /calculator for a reviewed launch. Use /routines for
-                reminders, schedules and the local inbox.
+                Use /core to chat with Relay. Press F5 to preview a local
+                digest. Attach a folder with /attach. Open Agents to prepare a
+                task. Use /file for a document or screenshot, /read followed by
+                a page address, or /calculator for a reviewed launch. Use
+                /routines for reminders, schedules and the local inbox.
               </p>
               <p>
                 Ctrl K opens commands. Use ↑ ↓ and Enter to select. Escape
@@ -1400,7 +1436,18 @@ export function App() {
           {page === "Agents" && <Agents data={data} run={run} />}
           {page === "Team" && (
             <Suspense fallback={<p role="status">Opening team…</p>}>
-              <TeamPanel key={project} data={data} run={run} />
+              {TeamPanel ? (
+                <TeamPanel key={project} data={data} run={run} />
+              ) : (
+                <>
+                  <h1>Team</h1>
+                  <p>
+                    Prepare independent tasks for connected agents. Each send
+                    needs separate approval.
+                  </p>
+                  <ProviderTasks open key={project} data={data} run={run} />
+                </>
+              )}
             </Suspense>
           )}
           {page === "Settings" && (
@@ -1530,6 +1577,9 @@ export function App() {
                 <X />
               </button>
             </div>
+            <button className={s.drawer} onClick={() => navigate("Core")}>
+              RELAY Core
+            </button>
             {panels.map(([v, Icon]) => (
               <button
                 className={s.line}
@@ -1681,7 +1731,11 @@ export function App() {
           <input
             id="relay-prompt"
             ref={input}
-            aria-label="Mission goal"
+            aria-label={
+              page === "Core"
+                ? "Message RELAY or enter a Mission goal"
+                : "Mission goal"
+            }
             role="combobox"
             aria-expanded={palette && options.length > 0}
             aria-controls="commands"
@@ -1690,7 +1744,9 @@ export function App() {
             }
             value={goal}
             maxLength={3000}
-            placeholder="Goal or /help"
+            placeholder={
+              page === "Core" ? "Message RELAY · /help" : "Goal or /help"
+            }
             onChange={(e) => {
               type(e.target.value);
               highlight(0);
@@ -1727,8 +1783,8 @@ export function App() {
             <FolderPlus />
           </button>
           <button
-            aria-label="Preview mission"
-            title="Preview mission"
+            aria-label={page === "Core" ? "Prepare reply" : "Preview mission"}
+            title={page === "Core" ? "Prepare reply" : "Preview mission"}
             disabled={!goal.trim()}
             onClick={() => submit()}
           >

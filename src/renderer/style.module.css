@@ -829,3 +829,25 @@ footer button {
 .providerHeader b {
   min-width: min(100%, 235px);
 }
+.dialogue {
+  max-width: 88ch;
+  overflow-wrap: anywhere;
+}
+.dialogue .response {
+  white-space: pre-wrap;
+}
+.dialogue article {
+  border-top: 0;
+  margin-top: 0;
+}
+.dialogue article strong {
+  color: var(--clay);
+}
+.dialogue .row {
+  flex-wrap: wrap;
+}
+.dialogue select,
+.dialogue input {
+  max-width: 100%;
+  min-width: 0;
+}

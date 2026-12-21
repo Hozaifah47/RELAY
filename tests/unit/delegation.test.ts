@@ -23,7 +23,7 @@ import {
   responses,
 } from "../../src/core/adapters/antigravity";
 import type { Catalog, TaskDraft } from "../../src/shared/delegation";
-import type { AgentEvent } from "../../src/core/adapters/codex";
+import type { AgentEvent } from "../../src/core/adapters/agent";
 const models = parseModels(
   "Fetching available models...\ngemini-helium-high\tGemini Helium (High)\ngemini-4-hydrogen-low\tGemini Hydrogen (Low)\nnot-real\tOther",
 );

@@ -1,3 +1,4 @@
+import { ConversationService } from "./conversation";
 import { randomUUID } from "node:crypto";
 import {
   catalog,
@@ -12,13 +13,14 @@ import { assemble, tokenizer } from "./memory/packet";
 import { hash } from "./files";
 import { ModelError } from "./adapters/model";
 import { canHandle, route, type AgentProvider } from "./routing";
-import type { AgentAdapter } from "./adapters/codex";
+import type { AgentAdapter } from "./adapters/agent";
 import type { Relay } from "./relay";
 
 type Job = {
   task: Task;
   draft: TaskDraft;
   nodes: string[];
+  dialogue?: ReturnType<ConversationService["compile"]>;
   agent?: AgentAdapter;
   started?: number;
   timer?: ReturnType<typeof setTimeout>;
@@ -27,11 +29,13 @@ export class Delegation {
   private providers = new Map<string, AgentProvider>();
   private catalogs = new Map<string, Catalog>();
   private jobs = new Map<string, Job>();
+  readonly chat: ConversationService;
   constructor(
     private core: Relay,
     providers: AgentProvider[],
     private timeout = 90000,
   ) {
+    this.chat = new ConversationService(core);
     for (const p of providers) {
       const c = catalog.parse(p.initial);
       if (this.providers.has(c.provider))
@@ -79,7 +83,21 @@ export class Delegation {
       throw Error("Unexpected provider.");
     this.catalogs.set(name, info);
   }
-  private async packet(draft: TaskDraft, signal: AbortSignal) {
+  dismissChatPreviews() {
+    for (const [id, j] of this.jobs)
+      if (j.task.turn && j.task.status === "preview") this.jobs.delete(id);
+  }
+  async converse(id: string, signal: AbortSignal) {
+    this.dismissChatPreviews();
+    this.chat.notice = undefined;
+    const draft = await this.chat.draft(id, signal);
+    return this.preview(draft, signal, id);
+  }
+  private async packet(
+    draft: TaskDraft,
+    signal: AbortSignal,
+    dialogue?: Job["dialogue"],
+  ) {
     const count = await tokenizer();
     const graph = draft.graph;
     let context: unknown,
@@ -115,6 +133,7 @@ export class Delegation {
     }
     signal.throwIfAborted();
     const wire = JSON.stringify({
+      dialogue,
       goal: draft.goal,
       tools: [],
       instructions:
@@ -134,16 +153,23 @@ export class Delegation {
       throw Error("Reduce the request or remove sensitive information.");
     return { wire, estimate, nodes };
   }
-  async preview(input: TaskDraft, signal: AbortSignal) {
+  async preview(input: TaskDraft, signal: AbortSignal, turn?: string) {
     const draft = taskDraft.parse(input);
-    const { wire, estimate, nodes } = await this.packet(draft, signal);
-    return this.prepare(draft, wire, estimate, nodes);
+    const dialogue = turn ? this.chat.compile(turn) : undefined;
+    const { wire, estimate, nodes } = await this.packet(
+      draft,
+      signal,
+      dialogue,
+    );
+    return this.prepare(draft, wire, estimate, nodes, turn, dialogue);
   }
   private prepare(
     draft: TaskDraft,
     wire: string,
     estimate: number,
     nodes: string[],
+    turn?: string,
+    dialogue?: Job["dialogue"],
   ) {
     const available = [...this.catalogs.values()]
       .filter(
@@ -153,7 +179,7 @@ export class Delegation {
       .flatMap((c) => c.models)
       .filter((m) => {
         try {
-          this.guard(m.provider, "send", !!draft.graph);
+          this.guard(m.provider, "send", !!draft.graph || !!turn);
           return true;
         } catch {
           return false;
@@ -163,11 +189,19 @@ export class Delegation {
     const enabled = available.filter(
       (m) => this.catalogs.get(m.provider)?.profile,
     );
-    const { model, role, fallback } = route(
-      enabled.length ? enabled : available,
-      draft,
-      estimate,
-    );
+    let pool = enabled.length ? enabled : available;
+    if (turn) {
+      const { primary, fallback } = this.chat.state.settings;
+      const matches = (m: (typeof pool)[number], p: typeof primary) =>
+        p?.provider === m.provider && p.id === m.id;
+      if (primary || fallback) {
+        pool = pool.filter((m) => matches(m, primary) || matches(m, fallback));
+      } else {
+        const first = pool.find((m) => canHandle(m, estimate))?.provider;
+        pool = pool.filter((m) => m.provider === first);
+      }
+    }
+    const { model, role, fallback } = route(pool, draft, estimate);
     if (this.jobs.size >= 8) {
       const old = [...this.jobs.values()].find(
         (j) => !j.agent && j.task.status !== "preview",
@@ -176,6 +210,7 @@ export class Delegation {
       this.jobs.delete(old.task.id);
     }
     const task: Task = {
+      turn,
       id: randomUUID(),
       project: this.core.authority.project,
       model,
@@ -192,7 +227,7 @@ export class Delegation {
           : "Ready for review.",
       ],
     };
-    this.jobs.set(task.id, { task, draft, nodes });
+    this.jobs.set(task.id, { task, draft, nodes, dialogue });
     return task;
   }
   async dispatch(id: string, digest: string, signal: AbortSignal) {
@@ -218,7 +253,7 @@ export class Delegation {
         throw Error("Review expired. Prepare a new task.");
       if (this.running >= (this.core.singleWorker ? 1 : 2))
         throw Error("Worker limit reached.");
-      this.guard(m.provider, "send", !!draft.graph);
+      this.guard(m.provider, "send", !!draft.graph || !!t.turn);
     };
     check();
     if (!this.catalogs.get(m.provider)?.profile)
@@ -252,6 +287,7 @@ export class Delegation {
           await this.preview(
             { ...draft, preferred: { provider: m.provider, id: m.id } },
             signal,
+            t.turn,
           );
         } catch {
           signal.throwIfAborted();
@@ -260,12 +296,21 @@ export class Delegation {
       }
       return;
     }
-    const { wire } = await this.packet(draft, signal);
+    const { wire } = await this.packet(
+      draft,
+      signal,
+      t.turn ? this.chat.compile(t.turn) : undefined,
+    );
     check();
+    if (
+      t.turn &&
+      JSON.stringify(this.chat.compile(t.turn)) !== JSON.stringify(job.dialogue)
+    )
+      throw Error("Conversation changed. Rebuild the prompt.");
     if (hash(wire) !== digest) throw Error("Context changed. Preview again.");
-    for (const tool of (draft.graph ? ["context", "model"] : ["model"]) as (
-      "model" | "context"
-    )[]) {
+    for (const tool of (draft.graph || t.turn
+      ? ["context", "model"]
+      : ["model"]) as ("model" | "context")[]) {
       this.core.authority.reviewed(
         {
           worker: m.provider,
@@ -296,7 +341,7 @@ export class Delegation {
       t.log.push("Dispatch started. Delivery unconfirmed.");
       for await (const event of agent.runTurn(wire)) {
         if (!job.agent) return;
-        this.guard(t.model.provider, "send", !!job.draft.graph);
+        this.guard(t.model.provider, "send", !!job.draft.graph || !!t.turn);
         if (event.kind === "approval") throw new ModelError("policy");
         if (event.kind === "usage") t.tokens = event.tokens;
         if (event.kind === "message") {
@@ -320,6 +365,7 @@ export class Delegation {
               /* Ordinary responses need not propose a note. */
             }
           }
+          if (t.turn) this.chat.complete(t, job.draft.graph);
           this.finish(job);
           return;
         }
@@ -341,6 +387,8 @@ export class Delegation {
             wire,
             t.estimate,
             job.nodes,
+            t.turn,
+            job.dialogue,
           );
           t.log.push("An alternative is ready for review.");
         } catch {
@@ -401,7 +449,7 @@ export class Delegation {
       job.task.status !== "completed"
     )
       throw Error("No pending memory proposal.");
-    const { wire } = await this.packet(job.draft, signal);
+    const { wire } = await this.packet(job.draft, signal, job.dialogue);
     if (hash(wire) !== job.task.digest || this.jobs.get(id) !== job)
       throw Error("Memory changed. Preview again.");
     this.guard(job.task.model.provider, "send", true);
@@ -424,6 +472,9 @@ export class Delegation {
     else this.jobs.delete(id);
   }
   clear() {
+    this.chat.notice = undefined;
+    this.chat.search = "";
+    this.chat.offset = 0;
     for (const job of this.jobs.values()) this.finish(job, "cancelled");
     this.jobs.clear();
     for (const [name, p] of this.providers) this.catalogs.set(name, p.initial);

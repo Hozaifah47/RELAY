@@ -1,3 +1,4 @@
+import { exercises } from "../shared/build";
 import { watch, type FSWatcher } from "chokidar";
 import { companionSettings, defaultCompanion } from "../shared/companion";
 import { basename } from "node:path";
@@ -11,6 +12,7 @@ import { installation } from "../shared/connections";
 import { join } from "node:path";
 import { TeamRunner } from "./team";
 import { Gateway } from "./gateway";
+import { configuredProviders } from "./adapters/compatible";
 import { Delegation } from "./delegation";
 import { AntigravityProvider } from "./adapters/antigravity";
 import { toolCommands, toolEvidence } from "../shared/tools";
@@ -20,6 +22,7 @@ import { alertReceipt } from "../shared/workflows";
 
 const port = process.parentPort;
 function start() {
+  let firstSnapshot = true;
   const core = new Relay(process.argv[2], process.argv[3]);
   const saved = core.rows(
     "SELECT value FROM settings WHERE key='companion' AND json_valid(value)",
@@ -30,18 +33,24 @@ function start() {
     : defaultCompanion;
   core.activity = (activity) => port.postMessage({ activity });
   const gateway = new Gateway(core);
-  const agents = new Delegation(
-    core,
-    process.argv[6] ? [new AntigravityProvider(process.argv[6])] : [],
-  );
+  const agents = new Delegation(core, [
+    ...(process.argv[6] ? [new AntigravityProvider(process.argv[6])] : []),
+    ...configuredProviders(),
+  ]);
   const personal = new PersonalTools(core);
-  const team = new TeamRunner(
-    core,
-    process.argv[2],
-    join(process.argv[3], "..", "tests", "fixtures", "acp.cjs"),
-  );
-  const fixture = join(process.argv[3], "..", "tests", "fixtures", "codex.cjs");
-  const session = new Session(core, process.argv[2], fixture);
+  const team = exercises
+    ? new TeamRunner(
+        core,
+        process.argv[2],
+        join(process.argv[3], "..", "tests", "fixtures", "acp.cjs"),
+      )
+    : undefined;
+  const fixture = exercises
+    ? join(process.argv[3], "..", "tests", "fixtures", "codex.cjs")
+    : undefined;
+  const session = fixture
+    ? new Session(core, process.argv[2], fixture)
+    : undefined;
   const runtime =
     installation.nullish().parse(JSON.parse(process.argv[4] || "null")) ??
     undefined;
@@ -57,7 +66,7 @@ function start() {
   );
   const connections = {
     installed: new Connections(core, runtime),
-    fixture: new Connections(core, undefined, fixture),
+    fixture: fixture ? new Connections(core, undefined, fixture) : undefined,
   };
   let chain = Promise.resolve(),
     watcher: FSWatcher | undefined,
@@ -200,8 +209,8 @@ function start() {
     const stopping =
       halt ||
       ((cmd.op === "teamStop" || cmd.op === "teamCancel") &&
-        team.state?.id === cmd.args.id)
-        ? team.stop(cmd.op === "teamCancel")
+        team?.state?.id === cmd.args.id)
+        ? team?.stop(cmd.op === "teamCancel")
         : undefined;
     // Cancellation and revocations must survive a second Stop in the queue.
     const urgent =
@@ -218,9 +227,9 @@ function start() {
       ].includes(r.op);
     const cancelled = (
       halt
-        ? session.stop()
+        ? session?.stop()
         : cmd.op === "agentInterrupt"
-          ? session.interrupt(cmd.args.id)
+          ? session?.interrupt(cmd.args.id)
           : undefined
     )?.then(
       () => true,
@@ -243,8 +252,8 @@ function start() {
                 ok: "batch",
                 data: {
                   project: core.active?.id ?? null,
-                  agent: session.state,
-                  team: team.state,
+                  agent: session?.state,
+                  team: team?.state,
                   gateway: gateway.state,
                   delegation: agents.state,
                   cli: cli.state,
@@ -255,6 +264,53 @@ function start() {
             return;
           }
           const previous = policy.project;
+          if (
+            cmd.op === "chatPost" ||
+            cmd.op === "chatRetry" ||
+            cmd.op === "chatSearch" ||
+            cmd.op === "chatSettings"
+          ) {
+            if (cmd.args.project !== (core.active?.id ?? null))
+              throw Error("Workspace changed.");
+            const chat = agents.chat;
+            if (cmd.op === "chatSettings") {
+              chat.save(cmd.args.settings);
+              agents.dismissChatPreviews();
+              chat.notice = undefined;
+            } else if (cmd.op === "chatSearch") {
+              chat.search = cmd.args.query;
+              chat.offset = cmd.args.offset ?? 0;
+            } else {
+              if (
+                agents.state.tasks.some((t) => t.turn && t.status === "running")
+              )
+                throw Error("Interrupt the current reply first.");
+              if (cmd.op === "chatRetry" && cmd.args.edit)
+                chat.revise(
+                  cmd.args.id,
+                  cmd.args.edit.question,
+                  cmd.args.edit.direction,
+                );
+              const id =
+                cmd.op === "chatPost" ? chat.post(cmd.args.text) : cmd.args.id;
+              if (gateway.state.localOnly)
+                chat.notice =
+                  "Saved locally. Connect a model to receive a reply.";
+              else
+                try {
+                  await agents.converse(id, controller.signal);
+                } catch (e) {
+                  controller.signal.throwIfAborted();
+                  chat.notice =
+                    e instanceof Error &&
+                    /^(No eligible|Review |Context exceeds|Reduce the|Worker limit)/.test(
+                      e.message,
+                    )
+                      ? e.message
+                      : "Check your model and memory permissions before retrying.";
+                }
+            }
+          }
           if (
             cmd.op === "agentCatalog" ||
             cmd.op === "agentPreview" ||
@@ -273,11 +329,17 @@ function start() {
                 await agents.remember(cmd.args.id, controller.signal);
               if (cmd.op === "agentDispatch") {
                 if (
-                  gateway.running ||
-                  ["running", "stopping"].includes(team.state?.status ?? "") ||
-                  ["starting", "running", "waiting", "interrupting"].includes(
-                    session.state?.status ?? "",
-                  )
+                  (!agents.state.tasks.some(
+                    (t) => t.id === cmd.args.id && t.turn,
+                  ) ||
+                    core.singleWorker) &&
+                  (gateway.running ||
+                    ["running", "stopping"].includes(
+                      team?.state?.status ?? "",
+                    ) ||
+                    ["starting", "running", "waiting", "interrupting"].includes(
+                      session?.state?.status ?? "",
+                    ))
                 )
                   throw Error("Pause other work first.");
                 await agents.dispatch(
@@ -308,13 +370,13 @@ function start() {
           if (cmd.op === "policyRevoke")
             policy.revoke(cmd.args.project, cmd.args.id);
           const teamBusy =
-            team.state && ["running", "stopping"].includes(team.state.status);
+            team?.state && ["running", "stopping"].includes(team?.state.status);
           if (teamBusy && cmd.op === "setSingleWorker")
             throw Error("Pause the team before changing its worker limit.");
           const agentBusy =
-            session.state &&
+            session?.state &&
             ["starting", "running", "waiting", "interrupting"].includes(
-              session.state.status,
+              session?.state.status,
             );
           if (cmd.op === "routineCreate" && r.grant === "once")
             queue.create(cmd.args);
@@ -326,6 +388,7 @@ function start() {
             )
               throw Error("Pause active work before preparing a team.");
             queue.review(cmd.args, (setup, id) => {
+              if (!team) throw Error("Team exercises unavailable.");
               void team.start(
                 setup.mode,
                 setup.limit,
@@ -379,29 +442,31 @@ function start() {
             (agentBusy && ["teamStart", "teamResume"].includes(cmd.op))
           )
             throw Error("Stop active sessions before switching exercises.");
-          if (cmd.op === "teamStart" || cmd.op === "teamResume")
-            policy.guard("team", "exercise");
-          if (cmd.op === "teamStart") {
-            if (cmd.args.project !== (core.active?.id ?? null))
-              throw Error("Workspace changed. Review the team plan again.");
-            void team
-              .start(cmd.args.mode, cmd.args.limit, cmd.args.options)
-              .catch(() => port.postMessage({ fatal: "storage" }));
+          if (team) {
+            if (cmd.op === "teamStart" || cmd.op === "teamResume")
+              policy.guard("team", "exercise");
+            if (cmd.op === "teamStart") {
+              if (cmd.args.project !== (core.active?.id ?? null))
+                throw Error("Workspace changed. Review the team plan again.");
+              void team
+                .start(cmd.args.mode, cmd.args.limit, cmd.args.options)
+                .catch(() => port.postMessage({ fatal: "storage" }));
+            }
+            if (cmd.op === "teamCancel" && !stopping)
+              await team.cancel(cmd.args.id);
+            if (cmd.op === "teamPost") team.post(cmd.args.id, cmd.args.message);
+            if (cmd.op === "teamCorrect")
+              team.correct(cmd.args.id, cmd.args.task, cmd.args.text);
+            if (cmd.op === "teamTestOnly") team.testOnly(cmd.args.id);
+            if (cmd.op === "teamReview") team.review(cmd.args.id);
+            if (cmd.op === "teamOpen") team.select(cmd.args.id);
+            if (cmd.op === "teamChange" && r.grant === "once")
+              team.change(cmd.args);
+            if (cmd.op === "teamResume")
+              void team
+                .resume(cmd.args.id, cmd.args.owner)
+                .catch(() => port.postMessage({ fatal: "storage" }));
           }
-          if (cmd.op === "teamCancel" && !stopping)
-            await team.cancel(cmd.args.id);
-          if (cmd.op === "teamPost") team.post(cmd.args.id, cmd.args.message);
-          if (cmd.op === "teamCorrect")
-            team.correct(cmd.args.id, cmd.args.task, cmd.args.text);
-          if (cmd.op === "teamTestOnly") team.testOnly(cmd.args.id);
-          if (cmd.op === "teamReview") team.review(cmd.args.id);
-          if (cmd.op === "teamOpen") team.select(cmd.args.id);
-          if (cmd.op === "teamChange" && r.grant === "once")
-            team.change(cmd.args);
-          if (cmd.op === "teamResume")
-            void team
-              .resume(cmd.args.id, cmd.args.owner)
-              .catch(() => port.postMessage({ fatal: "storage" }));
           if (cmd.op === "agentCliStart" && r.grant === "once") {
             if (
               cmd.args.project !== (core.active?.id ?? null) ||
@@ -419,33 +484,39 @@ function start() {
             policy.guard("codex", "probe");
             if (cmd.args.target === "installed" && !runtime)
               throw Error("Codex installation unavailable.");
-            await connections[cmd.args.target].test(controller.signal);
+            await connections[cmd.args.target]?.test(controller.signal);
           }
           if (cmd.op === "agentModel")
-            connections[cmd.args.target].select(cmd.args.model);
-          if (cmd.op === "agentStart" || cmd.op === "agentSave") {
-            if (cmd.args.project !== (core.active?.id ?? null))
-              throw Error("Workspace changed. Review the brief again.");
-            const { original, goal, model, options } = cmd.args;
-            const selected = connections.fixture.state.selected ?? "fixture";
-            if ((model ?? "fixture") !== selected)
-              throw Error("Model changed. Review the brief again.");
-            if (cmd.op === "agentStart")
-              session.start(original, goal, selected, options);
-            else session.save(original, goal, selected, options);
+            connections[cmd.args.target]?.select(cmd.args.model);
+          if (session && connections.fixture) {
+            if (cmd.op === "agentStart" || cmd.op === "agentSave") {
+              if (cmd.args.project !== (core.active?.id ?? null))
+                throw Error("Workspace changed. Review the brief again.");
+              const { original, goal, model, options } = cmd.args;
+              const selected = connections.fixture.state.selected ?? "fixture";
+              if ((model ?? "fixture") !== selected)
+                throw Error("Model changed. Review the brief again.");
+              if (cmd.op === "agentStart")
+                session.start(original, goal, selected, options);
+              else session.save(original, goal, selected, options);
+            }
+            if (cmd.op === "agentCorrect")
+              await session.correct(
+                cmd.args.id,
+                cmd.args.goal,
+                cmd.args.options,
+              );
+            if (cmd.op === "agentReconcile")
+              session.reconcile(cmd.args.id, cmd.args.closeUnverified);
+            if (cmd.op === "agentDecide")
+              session.decide(
+                cmd.args.id,
+                cmd.args.digest,
+                cmd.args.allow,
+                cmd.args.lifetime,
+              );
+            if (cmd.op === "agentResume") session.resume(cmd.args.id);
           }
-          if (cmd.op === "agentCorrect")
-            await session.correct(cmd.args.id, cmd.args.goal, cmd.args.options);
-          if (cmd.op === "agentReconcile")
-            session.reconcile(cmd.args.id, cmd.args.closeUnverified);
-          if (cmd.op === "agentDecide")
-            session.decide(
-              cmd.args.id,
-              cmd.args.digest,
-              cmd.args.allow,
-              cmd.args.lifetime,
-            );
-          if (cmd.op === "agentResume") session.resume(cmd.args.id);
           if (toolOperation)
             await personal.handle(cmd, controller.signal, r.review, r.grant);
           if (cmd.op === "saveCompanion") {
@@ -457,6 +528,7 @@ function start() {
           }
           const result =
             cmd.op === "saveCompanion" ||
+            cmd.op.startsWith("chat") ||
             cmd.op.startsWith("agent") ||
             cmd.op.startsWith("model") ||
             cmd.op.startsWith("policy") ||
@@ -469,12 +541,17 @@ function start() {
           if (previous !== policy.project) {
             cli.reset();
             gateway.privacy(true);
-            session.select();
-            team.select();
+            session?.select();
+            team?.select();
           }
           if (previous !== policy.project || cmd.op.startsWith("routine")) {
             workflows = queue.view();
             arm();
+          }
+          if (firstSnapshot && cmd.op === "snapshot") {
+            firstSnapshot = false;
+            if (result.layout)
+              result.layout = { ...result.layout, view: "Core" };
           }
           result.workflows = workflows;
           result.companion = companion;
@@ -493,8 +570,8 @@ function start() {
             else if (state === "denied" || state === "cancelled")
               core.activity?.("idle");
           }
-          result.agent = session.state;
-          result.versions = session.versions();
+          result.agent = session?.state;
+          result.versions = session?.versions();
           result.permissions = policy.summary();
           if (
             toolOperation ||
@@ -513,14 +590,15 @@ function start() {
           ) {
             result.calculatorAllowed = personal.calculatorAllowed();
           }
-          result.team = team.state;
+          result.team = team?.state;
           result.gateway = gateway.state;
           result.delegation = agents.state;
+          result.conversation = agents.chat.state;
           result.cli = cli.state;
-          if (team.state) result.teamHistory = team.history();
+          if (team?.state) result.teamHistory = team.history();
           result.connections = {
             installed: connections.installed.state,
-            fixture: connections.fixture.state,
+            fixture: connections.fixture?.state,
           };
           result.runtime = runtime
             ? runtime.path + " · " + runtime.version

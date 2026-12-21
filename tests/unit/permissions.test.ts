@@ -218,7 +218,7 @@ it("interrupts during initialization without creating a turn", async () => {
   expect(session.state?.pending).toBeUndefined();
 });
 it("hides versions between workspaces and purges approvals when a project is forgotten", async () => {
-  const project = (await db.handle({ op: "pick", args: {} }, "sample"))
+  const project = (await db.handle({ op: "pick", args: {} }, "tests/notes"))
     .project!;
   session.save("A", "B");
   db.authority.block(project, "context");

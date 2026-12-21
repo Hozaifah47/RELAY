@@ -5,7 +5,11 @@ import s from "./style.module.css";
 
 const status = (c: Catalog) =>
   c.status === "ready" && !c.profile ? "catalog only" : c.status;
-export function ProviderTasks({ data, run }: Controls) {
+export function ProviderTasks({
+  data,
+  run,
+  open = false,
+}: Controls & { open?: boolean }) {
   const [checking, check] = useState<string>();
   const [goal, write] = useState("");
   const [role, chooseRole] = useState<TaskDraft["role"]>("auto");
@@ -13,6 +17,9 @@ export function ProviderTasks({ data, run }: Controls) {
   const [document, select] = useState("");
   const [ids, edit] = useState("");
   const state = data.delegation;
+  const [expanded, expand] = useState(
+    () => open || !!state?.tasks.some((t) => !t.turn && t.status === "preview"),
+  );
   if (!state?.catalogs.length) return null;
   const api = window.relay;
   const { project } = data;
@@ -28,14 +35,14 @@ export function ProviderTasks({ data, run }: Controls) {
     (m) => JSON.stringify([m.provider, m.id]) === choice,
   );
   return (
-    <details>
+    <details open={expanded} onToggle={(e) => expand(e.currentTarget.open)}>
       <summary>
         {state.catalogs.map((c) => c.provider + " · " + status(c)).join(" / ")}
         {active ? " · Working" : ""}
       </summary>
       <p>
-        Text tasks only. Each send needs review. The CLI can use account quota.
-        Native tools are disabled.
+        Text tasks only. Each send needs review. Providers may use account
+        quota. Native tools are disabled.
       </p>
       {local && (
         <p>
@@ -48,6 +55,7 @@ export function ProviderTasks({ data, run }: Controls) {
           <div className={s.providerHeader}>
             <b className={s.fill}>
               {c.provider} {c.version} · {status(c)}
+              {c.endpoint && <small>{c.endpoint}</small>}
             </b>
             <button
               disabled={!!checking || active || local || c.status === "absent"}
@@ -64,7 +72,9 @@ export function ProviderTasks({ data, run }: Controls) {
             >
               {checking === c.provider
                 ? "Checking account…"
-                : "Check models and quota"}
+                : c.endpoint
+                  ? "Check " + c.provider + " models"
+                  : "Check models and quota"}
             </button>
           </div>
           {c.checked && (
@@ -207,63 +217,70 @@ export function ProviderTasks({ data, run }: Controls) {
           </button>
         </>
       )}
-      {[...state.tasks].reverse().map((t) => (
-        <section key={t.id} className={s.review}>
-          <h3>
-            {t.model.id} · {t.status}
-          </h3>
-          <small>
-            {t.role} · {t.estimate} estimated input tokens · reported total{" "}
-            {t.tokens ?? "unavailable"}
-          </small>
-          <p role="status">{t.log.join(" ")}</p>
-          {t.retryGoal && (
-            <p>
-              Model gateway offers a public chat fallback for the last failed
-              text task. Clear any current gateway request to use it.
-            </p>
-          )}
-          {t.wire && <pre>{t.wire}</pre>}
-          {t.output && <pre>{t.output}</pre>}
-          <div className={s.row}>
-            {t.status === "preview" && (
-              <button
-                className={s.primary}
-                disabled={
-                  local ||
-                  !!checking ||
-                  !state.catalogs.find(
-                    (c) =>
-                      c.provider === t.model.provider &&
-                      c.status === "ready" &&
-                      c.models.some((m) => m.id === t.model.id),
-                  )?.profile
-                }
-                onClick={() =>
-                  run(
-                    api.agentDispatch({ project, id: t.id, digest: t.digest }),
-                  )
-                }
-              >
-                Review send
-              </button>
+      {state.tasks
+        .filter((t) => !t.turn)
+        .reverse()
+        .map((t) => (
+          <section key={t.id} className={s.review}>
+            <h3>
+              {t.model.id} · {t.status}
+            </h3>
+            <small>
+              {t.role} · {t.estimate} estimated input tokens · reported total{" "}
+              {t.tokens ?? "unavailable"}
+            </small>
+            <p role="status">{t.log.join(" ")}</p>
+            {t.retryGoal && (
+              <p>
+                Model gateway offers a public chat fallback for the last failed
+                text task. Clear any current gateway request to use it.
+              </p>
             )}
-            {t.suggestion && (
+            {t.wire && <pre>{t.wire}</pre>}
+            {t.output && <pre>{t.output}</pre>}
+            <div className={s.row}>
+              {t.status === "preview" && (
+                <button
+                  className={s.primary}
+                  disabled={
+                    local ||
+                    !!checking ||
+                    !state.catalogs.find(
+                      (c) =>
+                        c.provider === t.model.provider &&
+                        c.status === "ready" &&
+                        c.models.some((m) => m.id === t.model.id),
+                    )?.profile
+                  }
+                  onClick={() =>
+                    run(
+                      api.agentDispatch({
+                        project,
+                        id: t.id,
+                        digest: t.digest,
+                      }),
+                    )
+                  }
+                >
+                  Review send
+                </button>
+              )}
+              {t.suggestion && (
+                <button
+                  disabled={t.saved}
+                  onClick={() => run(api.agentRemember({ project, id: t.id }))}
+                >
+                  {t.saved ? "Note saved" : "Review memory note"}
+                </button>
+              )}
               <button
-                disabled={t.saved}
-                onClick={() => run(api.agentRemember({ project, id: t.id }))}
+                onClick={() => run(api.agentDismiss({ project, id: t.id }))}
               >
-                {t.saved ? "Note saved" : "Review memory note"}
+                {t.status === "running" ? "Stop task" : "Dismiss task"}
               </button>
-            )}
-            <button
-              onClick={() => run(api.agentDismiss({ project, id: t.id }))}
-            >
-              {t.status === "running" ? "Stop task" : "Dismiss task"}
-            </button>
-          </div>
-        </section>
-      ))}
+            </div>
+          </section>
+        ))}
     </details>
   );
 }

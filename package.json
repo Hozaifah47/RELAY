@@ -1,7 +1,7 @@
 {
   "name": "relay-desktop",
   "productName": "Relay",
-  "version": "0.1.0-alpha.3",
+  "version": "0.1.0-alpha.4",
   "desktopName": "org.relay.desktop",
   "private": true,
   "main": "out/main/index.js",
@@ -20,7 +20,8 @@
     "verify:foundation": ". ./scripts/node-path.sh && npm run check:runtime && npm run typecheck && npm run lint && npm run format:check && vitest run tests/unit/foundation tests/unit/offline && npm run test:e2e",
     "test": ". ./scripts/node-path.sh && PLAYWRIGHT_BROWSERS_PATH=.cache/browsers vitest run tests/unit",
     "browser:install": ". ./scripts/node-path.sh && PLAYWRIGHT_BROWSERS_PATH=.cache/browsers playwright install chromium --only-shell",
-    "test:e2e": ". ./scripts/node-path.sh && npm run build && playwright test",
+    "test:e2e": ". ./scripts/node-path.sh && npm run build && electron-vite build --mode acceptance && RELAY_TEST_ACCEPTANCE=1 playwright test",
+    "test:production": ". ./scripts/node-path.sh && playwright test clean.spec.ts core.spec.ts provider.spec.ts",
     "dist:linux": ". ./scripts/node-path.sh && npm run build && electron-builder --linux AppImage --publish never",
     "format": ". ./scripts/node-path.sh && prettier --write src tests scripts *.ts *.mjs package.json tsconfig.json",
     "format:check": ". ./scripts/node-path.sh && prettier --check src tests scripts *.ts *.mjs package.json tsconfig.json",
@@ -67,8 +68,6 @@
           "art/ember.png"
         ]
       },
-      "tests/fixtures/acp.cjs",
-      "tests/fixtures/codex.cjs",
       "migrations",
       "licenses",
       {

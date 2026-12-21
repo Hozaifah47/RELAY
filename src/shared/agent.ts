@@ -1,3 +1,4 @@
+import { exercises } from "./build";
 import { z } from "zod";
 const instruction = z.string().trim().min(1).max(1000);
 export const edits = z.strictObject({
@@ -24,6 +25,7 @@ export function template(
   goal = original,
   options: Edits = {},
 ) {
+  if (!exercises) throw Error("Test templates are disabled.");
   const lyrics = /offline lyrics/i.test(original);
   return {
     original: original.trim(),

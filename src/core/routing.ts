@@ -1,4 +1,4 @@
-import type { AgentAdapter } from "./adapters/codex";
+import type { AgentAdapter } from "./adapters/agent";
 import type { Candidate, Catalog, TaskDraft } from "../shared/delegation";
 
 export interface AgentProvider {

@@ -18,6 +18,7 @@ export const candidate = z.strictObject({
 export type Candidate = z.infer<typeof candidate>;
 export const catalog = z.strictObject({
   provider: modelName,
+  endpoint: z.string().max(300).optional(),
   version: z.string().max(40).optional(),
   checked: z.number().optional(),
   status: z.enum([
@@ -65,6 +66,7 @@ export const task = z.strictObject({
   project: z.string(),
   model: candidate,
   role: roles,
+  turn: z.uuid().optional(),
   created: z.number(),
   finished: z.number().optional(),
   status: z.enum(["preview", "running", "completed", "cancelled", "failed"]),

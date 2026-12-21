@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
+  existsSync,
   accessSync,
   constants,
   readFileSync,
@@ -56,6 +57,32 @@ export default async function checkPackage({ artifactPaths }) {
         "resources/app.asar",
       ])
         accessSync(packaged(path));
+      for (const dir of ["tests", "fixtures", "sample"])
+        assert(
+          !existsSync(packaged("resources/" + dir)),
+          "Test data in resources",
+        );
+      const app = readFileSync(packaged("resources/app.asar"));
+      for (const marker of [
+        "OrpheTune",
+        "Local fixture only",
+        "Codex protocol fixture",
+        "Two test notes",
+        "Parser supplies integer milliseconds",
+        "Local echo fixture",
+        "Test supervised note creation.",
+        "Prepare a test report",
+        "Local protocol exercise",
+        "Find the playback decisions in these notes",
+        "acp.cjs",
+        "codex.cjs",
+        "local-echo",
+      ]) {
+        assert(
+          !app.includes(marker),
+          "Test content in packaged app: " + marker,
+        );
+      }
       console.log(
         "Verified AppImage launcher, icon, migration and license files. SHA-256",
         checksum(file),

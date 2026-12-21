@@ -1,0 +1,245 @@
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { modelName } from "../../shared/connections";
+import type { Catalog, Candidate } from "../../shared/delegation";
+import type { AgentProvider } from "../routing";
+import type { AgentAdapter, AgentEvent } from "./agent";
+import { ModelError } from "./model";
+
+async function* lines(response: Response) {
+  const reader = response.body?.getReader();
+  if (!reader) throw new ModelError("invalid response");
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let text = "",
+    size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if ((size += value.byteLength) > 2 * 1024 * 1024)
+        throw new ModelError("invalid response");
+      text += decoder.decode(value, { stream: true });
+      const parts = text.split("\n");
+      text = parts.pop()!;
+      for (const line of parts) yield line.trim();
+    }
+    text += decoder.decode();
+    if (text.trim()) yield text.trim();
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+const models = z.object({
+  data: z.array(
+    z.object({
+      id: z.string(),
+      context_length: z.number().positive().optional(),
+      capabilities: z.array(z.string()).optional(),
+    }),
+  ),
+});
+const chunk = z.object({
+  choices: z
+    .array(
+      z.object({
+        delta: z.object({
+          content: z.string().nullish(),
+          tool_calls: z.never().optional(),
+          function_call: z.never().optional(),
+        }),
+        finish_reason: z.string().nullish(),
+      }),
+    )
+    .max(1),
+  usage: z.object({ total_tokens: z.number().int().nonnegative() }).nullish(),
+});
+export class CompatibleProvider implements AgentProvider {
+  readonly initial: Catalog;
+  constructor(
+    private endpoint: string,
+    private key?: string,
+    private http: typeof fetch = fetch,
+  ) {
+    const url = new URL(endpoint);
+    const local = url.hostname === "127.0.0.1" || url.hostname === "[::1]";
+    if (
+      (url.protocol !== "https:" && !(local && url.protocol === "http:")) ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash ||
+      url.pathname !== "/v1" ||
+      url.href !== endpoint
+    )
+      throw Error("Invalid compatible model endpoint.");
+    this.initial = {
+      provider: local ? "Local" : "Compatible",
+      endpoint,
+      status: "unchecked",
+      profile: true,
+      models: [],
+      limits: [],
+    };
+  }
+  private async request(path: string, signal: AbortSignal, body?: string) {
+    const r = await this.http(this.endpoint + path, {
+      method: body ? "POST" : "GET",
+      body,
+      signal,
+      redirect: "error",
+      credentials: "omit",
+      headers: {
+        ...(body ? { "Content-Type": "application/json" } : {}),
+        ...(this.key ? { Authorization: "Bearer " + this.key } : {}),
+      },
+    }).catch(() => {
+      throw new ModelError("unavailable");
+    });
+    if (!r.ok) {
+      await r.body?.cancel().catch(() => {});
+      throw new ModelError(
+        [401, 403].includes(r.status)
+          ? "credentials"
+          : r.status === 429
+            ? "rate limit"
+            : r.status === 402
+              ? "quota"
+              : "unavailable",
+      );
+    }
+    return r;
+  }
+  async discover(signal: AbortSignal): Promise<Catalog> {
+    const state = { ...this.initial, checked: Date.now() };
+    try {
+      const response = await this.request(
+        "/models",
+        AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+      );
+      let json = "";
+      for await (const line of lines(response)) json += line;
+      const found = new Map<string, Candidate>();
+      for (const m of models.parse(JSON.parse(json)).data) {
+        if (
+          !modelName.safeParse(m.id).success ||
+          (m.capabilities &&
+            (!m.capabilities.includes("chat") ||
+              !m.capabilities.includes("stream")))
+        )
+          continue;
+        found.set(m.id, {
+          provider: state.provider,
+          id: m.id,
+          label: m.id,
+          role: "light",
+          capabilities: ["text", "stream"],
+          context: m.context_length,
+        });
+        if (found.size === 100) break;
+      }
+      return {
+        ...state,
+        status: found.size ? "ready" : "unavailable",
+        models: [...found.values()],
+      };
+    } catch (e) {
+      signal.throwIfAborted();
+      const kind = e instanceof ModelError ? e.kind : "unavailable";
+      return {
+        ...state,
+        status:
+          kind === "credentials"
+            ? "signed out"
+            : kind === "rate limit" || kind === "quota"
+              ? kind
+              : "unavailable",
+      };
+    }
+  }
+  create(model: Candidate): AgentAdapter {
+    const control = new AbortController(),
+      request = this.request.bind(this);
+    if (
+      model.provider !== this.initial.provider ||
+      !modelName.safeParse(model.id).success
+    )
+      throw new ModelError("policy");
+    return {
+      probe: () => ({
+        runtime: model.provider,
+        authentication: "unknown",
+        capabilities: model.capabilities,
+      }),
+      async open(resume) {
+        if (resume) throw new ModelError("policy");
+        return randomUUID();
+      },
+      async *runTurn(prompt): AsyncGenerator<AgentEvent> {
+        const response = await request(
+          "/chat/completions",
+          control.signal,
+          JSON.stringify({
+            model: model.id,
+            messages: [{ role: "user", content: prompt }],
+            stream: true,
+            max_tokens: 1024,
+          }),
+        );
+        let stopped = false;
+        for await (const line of lines(response)) {
+          if (!line || line.startsWith(":")) continue;
+          if (!line.startsWith("data:"))
+            throw new ModelError("invalid response");
+          const data = line.slice(5).trim();
+          if (data === "[DONE]") {
+            if (!stopped) throw new ModelError("interrupted");
+            yield { kind: "end", status: "completed" };
+            return;
+          }
+          const frame = chunk.parse(JSON.parse(data)),
+            item = frame.choices[0];
+          if (item) {
+            if (
+              stopped ||
+              (item.finish_reason && item.finish_reason !== "stop")
+            )
+              throw new ModelError("interrupted");
+            if (item.delta.content)
+              yield { kind: "message", text: item.delta.content };
+            stopped = item.finish_reason === "stop";
+          }
+          if (frame.usage)
+            yield { kind: "usage", tokens: frame.usage.total_tokens };
+        }
+        throw new ModelError("interrupted");
+      },
+      respondToApproval() {
+        throw new ModelError("policy");
+      },
+      async interrupt() {
+        control.abort();
+      },
+      close() {
+        control.abort();
+      },
+    };
+  }
+}
+export function configuredProviders() {
+  const providers: CompatibleProvider[] = [];
+  const remote = process.env.RELAY_COMPATIBLE_URL,
+    key = process.env.RELAY_COMPATIBLE_KEY;
+  delete process.env.RELAY_COMPATIBLE_KEY;
+  try {
+    const model = new CompatibleProvider(
+      remote ?? "http://127.0.0.1:11434/v1",
+      remote ? key : undefined,
+    );
+    providers.push(model);
+    if (model.initial.provider === "Compatible")
+      providers.push(new CompatibleProvider("http://127.0.0.1:11434/v1"));
+  } catch {
+    /* Invalid configuration disables discovery. Never redirect credentials. */
+  }
+  return providers;
+}

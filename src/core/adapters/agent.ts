@@ -1,0 +1,13 @@
+export type AgentEvent =
+  | { kind: "message"; text: string; replace?: boolean }
+  | { kind: "usage"; tokens: number }
+  | { kind: "approval"; request: string | number; name: string; text: string }
+  | { kind: "end"; status: string };
+export interface AgentAdapter {
+  probe(): { runtime: string; authentication: string; capabilities: string[] };
+  open(resume?: string): Promise<string>;
+  runTurn(prompt: string): AsyncIterable<AgentEvent>;
+  respondToApproval(request: string | number, success: boolean): void;
+  interrupt(): Promise<void>;
+  close(): void;
+}

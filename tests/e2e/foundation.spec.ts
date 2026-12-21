@@ -86,7 +86,7 @@ test("the renderer stays local and exposes only validated named operations", asy
 test("a native folder result cannot cross a renderer reload", async () => {
   const home = await mkdtemp(join(tmpdir(), "relay-dialog-")),
     notes = join(home, "notes");
-  await cp("sample", notes, { recursive: true });
+  await cp("tests/notes", notes, { recursive: true });
   const { app, page } = await launchDesktop(home, notes);
   try {
     await app.evaluate(({ dialog }, folder) => {
@@ -130,7 +130,7 @@ const relayCores = (app: ElectronApplication) =>
 test("the supervised utility restores a pending mission after a crash without writing", async () => {
   const home = await mkdtemp(join(tmpdir(), "relay-restart-")),
     notes = join(home, "notes");
-  await cp("sample", notes, { recursive: true });
+  await cp("tests/notes", notes, { recursive: true });
   const { app, page, errors } = await launchDesktop(home, notes);
   try {
     const before = await readdir(notes);

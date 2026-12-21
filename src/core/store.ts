@@ -329,6 +329,12 @@ export class Store {
         this.run("DELETE FROM sources WHERE id=?", sourceId);
       } else {
         this.graphs.purge(project);
+        this.run("DELETE FROM core_turns WHERE project=?", project);
+        this.run(
+          "DELETE FROM settings WHERE key IN (?,?)",
+          "conversation:" + project,
+          "summary:" + project,
+        );
         this.run(
           "DELETE FROM tool_runs WHERE id IN (SELECT run FROM tool_scopes WHERE project=?)",
           project,

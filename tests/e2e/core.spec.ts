@@ -1,0 +1,166 @@
+import { test, expect } from "@playwright/test";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { launchDesktop } from "./harness";
+
+test("Core keeps a conversation through switching, streamed replies, background work and restart", async ({}, info) => {
+  const home = await mkdtemp(join(tmpdir(), "relay-dialogue-"));
+  const calls: { model: string; messages: { content: string }[] }[] = [];
+  const exercise = process.env.RELAY_TEST_ACCEPTANCE === "1";
+  const server = createServer(async (req, res) => {
+    if (req.url === "/v1/models") {
+      res.end(JSON.stringify({ data: [{ id: "first" }, { id: "second" }] }));
+      return;
+    }
+    if (req.url !== "/v1/chat/completions") {
+      res.writeHead(404).end();
+      return;
+    }
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    if (body.includes("Background job")) {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.write('data: {"choices":[{"delta":{"content":"Working"}}]}\n\n');
+      return;
+    }
+    calls.push(JSON.parse(body));
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.end(
+      "data: " +
+        JSON.stringify({
+          choices: [
+            {
+              delta: { content: "Answer " + calls.length },
+              finish_reason: "stop",
+            },
+          ],
+          usage: { total_tokens: 22 },
+        }) +
+        "\n\ndata: [DONE]\n\n",
+    );
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw Error();
+  const launch = () => launchDesktop(home, home, false, address.port);
+  let desk = await launch();
+  try {
+    const { app, page } = desk;
+    const main = page.locator("main");
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true }).first();
+    const send = async (text: string) => {
+      const input = page.getByLabel("Mission goal");
+      await input.fill(text);
+      await input.press("Enter");
+    };
+    page.setDefaultTimeout(5500);
+    await expect(main.locator("h1")).toHaveText("RELAY Core");
+    await page.screenshot({ path: info.outputPath("home.png") });
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setContentSize(360, 620),
+    );
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(360);
+    expect(
+      await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    ).toBe(true);
+    await page.screenshot({ path: info.outputPath("core-360.png") });
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setContentSize(1366, 720),
+    );
+    await send("Brainstorm names for this project");
+    await expect(main.getByText(/Saved locally/)).toBeVisible();
+    expect(
+      (await page.evaluate(() => window.relay.snapshot({}))).history,
+    ).toHaveLength(0);
+    await main.getByText("Models and instructions").click();
+    await button("Enable model connections").click();
+    await app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = async () => ({
+        response: 1,
+        checkboxChecked: false,
+      });
+    });
+    await button("Check Local").click();
+    await main
+      .getByLabel("Primary model")
+      .selectOption({ label: "Local · first" });
+    await button("Rebuild prompt").click();
+    await main.getByText(/Compiled prompt/).click();
+    await expect(main.locator("pre")).toContainText("Brainstorm");
+    await main.getByLabel("Instructions for this reply").fill("Use two words.");
+    await button("Apply prompt edits").click();
+    await expect(main.locator("pre")).toContainText("Use two words.");
+    expect(calls).toHaveLength(0);
+    await button("Review reply request").click();
+    await expect(main.getByText("Answer 1", { exact: true })).toBeVisible();
+    await main
+      .getByLabel("Primary model")
+      .selectOption({ label: "Local · second" });
+    await button("Team").click();
+    if (exercise) {
+      await main
+        .getByRole("combobox", { name: "Mission" })
+        .selectOption("notes");
+      await main.getByLabel("Route").selectOption("Solo");
+      await main
+        .getByLabel(/Tasks · Name/)
+        .fill(
+          Array.from(
+            { length: 12 },
+            (_, i) => "Part" + i + " | | Item " + i,
+          ).join("\n"),
+        );
+      await button("Review team plan").click();
+      await button("Run remaining tasks").click();
+    } else {
+      await main
+        .getByRole("textbox", { name: "Task", exact: true })
+        .fill("Background job");
+      await button("Preview agent task").click();
+      await button("Review send").click();
+      await expect(main.getByText("Working", { exact: true })).toBeVisible();
+    }
+    await button("Relay home").click();
+    await expect(
+      main.getByText(exercise ? /Team · running/ : /first · running/),
+    ).toBeVisible();
+    await send("What about the second one?");
+    await button("Review reply request").click();
+    await expect(main.getByText("Answer 2", { exact: true })).toBeVisible();
+    expect(calls.map((c) => c.model)).toEqual(["first", "second"]);
+    expect(calls[1].messages[0].content).toContain("Answer 1");
+    await expect(
+      main.getByText(
+        exercise ? /Team · (running|succeeded)/ : /first · running/,
+      ),
+    ).toBeVisible();
+    await page.screenshot({ path: info.outputPath("conversation.png") });
+    await main.getByLabel("Search conversation").fill("Brainstorm");
+    await button("Search").click();
+    await expect(main.getByText("Answer 2", { exact: true })).toHaveCount(0);
+    expect(desk.errors).toEqual([]);
+    await app.close();
+    desk = await launch();
+    await expect(
+      desk.page.getByText("Answer 2", { exact: true }),
+    ).toBeVisible();
+    await desk.page
+      .getByRole("button", { name: "Create mission" })
+      .first()
+      .click();
+    await expect(desk.page.getByLabel("Mission goal")).toHaveValue(
+      "What about the second one?",
+    );
+    expect(calls).toHaveLength(2);
+  } finally {
+    await desk.app.close();
+    server.close();
+    server.closeAllConnections();
+    await rm(home, { recursive: true, force: true });
+  }
+});

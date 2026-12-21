@@ -1,3 +1,4 @@
+import { exercises } from "../shared/build";
 import { useState } from "react";
 import { tools, mode, type Tool } from "../shared/permissions";
 import type { Snapshot } from "../shared/protocol";
@@ -9,7 +10,7 @@ export type Controls = {
 };
 const names: Record<Tool, string> = {
   routine: "Routines",
-  relay_note: "Fixture files",
+  relay_note: exercises ? "Fixture files" : "Legacy approvals",
   digest: "Digest exports",
   launch: "Calculator",
   research: "Browser reads",
@@ -17,21 +18,24 @@ const names: Record<Tool, string> = {
   script: "Reviewed scripts",
   compare: "Note comparison",
   context: "Context delivery",
-  team: "Team fixture",
-  codex: "Codex and its fixture",
+  team: exercises ? "Team fixture" : "Legacy team",
+  codex: exercises ? "Codex and its fixture" : "Codex CLI",
   opencode: "OpenCode CLI",
   model: "Model gateway",
 };
 const descriptions = {
   Observe:
     "Read approved sources and test connections. Writes, launches and agent runs are blocked.",
-  Supervised: "Review each new file. Saved fixture permissions stay inactive.",
-  Autopilot:
-    "Reuse exact fixture grants. Context delivery and digest exports still need fresh approval.",
+  Supervised: exercises
+    ? "Review each new file. Saved fixture permissions stay inactive."
+    : "Review requests before they run.",
+  Autopilot: exercises
+    ? "Reuse exact fixture grants. Context delivery and digest exports still need fresh approval."
+    : "Reuse explicitly authorized checks. Sends and digest exports still need approval.",
 };
 export function Permissions({ data, run }: Controls) {
   const p = data.permissions;
-  const [tool, select] = useState<Tool>("relay_note");
+  const [tool, select] = useState<Tool>(exercises ? "relay_note" : "model");
   if (!p) return null;
   return (
     <>
@@ -57,11 +61,13 @@ export function Permissions({ data, run }: Controls) {
           value={tool}
           onChange={(e) => select(tools.parse(e.target.value))}
         >
-          {tools.options.map((t) => (
-            <option value={t} key={t}>
-              {names[t]}
-            </option>
-          ))}
+          {tools.options
+            .filter((t) => exercises || !["team", "relay_note"].includes(t))
+            .map((t) => (
+              <option value={t} key={t}>
+                {names[t]}
+              </option>
+            ))}
         </select>
         <button
           className={s.danger}
@@ -116,13 +122,18 @@ export function Connections({ data, run }: Controls) {
         Installed Codex uses an isolated, disposable profile for metadata. Your
         account stays private. Live turns and native tools are blocked.
       </p>
-      {(["installed", "fixture"] as const).map((target) => {
-        const c = connections[target],
-          name = target === "fixture" ? "fixture" : "installation";
+      {(exercises
+        ? (["installed", "fixture"] as const)
+        : (["installed"] as const)
+      ).map((target) => {
+        const c = connections[target];
+        if (!c) return null;
+        const name =
+          exercises && target === "fixture" ? "fixture" : "installation";
         return (
           <section key={target}>
             <h3>
-              {target === "fixture"
+              {exercises && target === "fixture"
                 ? "Local protocol fixture"
                 : "Isolated installation"}
             </h3>
@@ -142,7 +153,7 @@ export function Connections({ data, run }: Controls) {
               </button>
               {c.models.length > 0 && (
                 <label>
-                  {target === "fixture"
+                  {exercises && target === "fixture"
                     ? "Fixture model"
                     : "Installed model preference"}
                   <select

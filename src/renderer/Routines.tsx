@@ -1,3 +1,4 @@
+import { exercises } from "../shared/build";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Plus } from "lucide-react";
 import type { Controls } from "./Permissions";
@@ -56,10 +57,11 @@ function Brief({ setup: t }: { setup: Setup }) {
   return (
     <details>
       <summary>
-        {t.plan?.goal ?? "OrpheTune lyrics"} · {t.route} · {t.limit} max active
+        {t.plan?.goal ?? (exercises ? "OrpheTune lyrics" : "Previous team")} ·{" "}
+        {t.route} · {t.limit} max active
       </summary>
       <small>
-        Local fixture ·{" "}
+        {exercises ? "Local fixture" : "Previous plan"} ·{" "}
         {t.mode === "mixed" ? "OpenCode + Antigravity" : "OpenCode"} ·{" "}
         {t.plan?.projectOutput
           ? "Project output requires separate review"
@@ -149,11 +151,13 @@ function Editor({
                 edit({ action: { kind } });
             }}
           >
-            {Object.entries(kinds).map(([key, title]) => (
-              <option key={key} value={key}>
-                {title}
-              </option>
-            ))}
+            {Object.entries(kinds)
+              .filter(([k]) => exercises || k !== "team")
+              .map(([key, title]) => (
+                <option key={key} value={key}>
+                  {title}
+                </option>
+              ))}
           </select>
         </label>
       </div>
@@ -576,9 +580,7 @@ export function Routines(props: Props) {
                 />
               ))
             ) : (
-              <p>
-                Schedule a reminder, check memory or save a team for review.
-              </p>
+              <p>Schedule a reminder or a memory check.</p>
             )
           ) : (
             <>

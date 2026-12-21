@@ -1,0 +1,457 @@
+import { CliPanel } from "./CliPanel";
+import { useState } from "react";
+import type { Controls } from "./Permissions";
+import type { CoreSettings } from "../shared/conversation";
+import type { View } from "./terminal";
+import s from "./style.module.css";
+
+export function Core({
+  data,
+  run,
+  navigate,
+  compose,
+}: Controls & {
+  navigate: (v: View) => void;
+  compose: (text: string, mission: boolean) => void;
+}) {
+  const chat = data.conversation,
+    api = window.relay,
+    project = data.project;
+  const [query, search] = useState(chat?.search ?? "");
+  const [checking, check] = useState("");
+  if (!chat) return null;
+  const { settings, turns } = chat;
+  const providers = data.delegation?.catalogs ?? [];
+  const tasks = data.delegation?.tasks ?? [];
+  const options = providers.flatMap((c) =>
+    c.status === "ready" && c.profile ? c.models : [],
+  );
+  const local = data.gateway?.localOnly !== false;
+  const save = (next: Partial<CoreSettings>) =>
+    run(api.chatSettings({ project, settings: { ...settings, ...next } }));
+  function selector(field: "primary" | "fallback") {
+    const chosen = settings[field];
+    const value = options.findIndex(
+      (m) => m.provider === chosen?.provider && m.id === chosen.id,
+    );
+    return (
+      <label>
+        {field === "primary" ? "Primary model" : "Fallback model"}
+        <select
+          value={chosen && value < 0 ? "missing" : String(value)}
+          onChange={(e) => {
+            const m = options[Number(e.target.value)];
+            void save({
+              [field]: m ? { provider: m.provider, id: m.id } : undefined,
+              ...(field === "primary" && !m ? { fallback: undefined } : {}),
+            });
+          }}
+        >
+          <option value="-1">
+            {field === "primary" ? "Automatic" : "None"}
+          </option>
+          {chosen && value < 0 && (
+            <option value="missing" disabled>
+              {chosen.id} · unavailable
+            </option>
+          )}
+          {options.map((m, i) => (
+            <option key={i} value={i}>
+              {m.provider} · {m.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+  return (
+    <div className={s.dialogue}>
+      <div className={s.row}>
+        <h1 className={s.fill}>RELAY Core</h1>
+        <small>
+          {local
+            ? "Local only"
+            : (settings.primary?.id ??
+              (options.length ? "Automatic routing" : "No model connected"))}
+        </small>
+      </div>
+      {data.team && (
+        <button className={s.line} onClick={() => navigate("Team")}>
+          Team · {data.team.status} ·{" "}
+          {data.team.steps.filter((t) => t.status === "succeeded").length}/
+          {data.team.steps.length} completed
+        </button>
+      )}
+      {data.current && (
+        <button className={s.line} onClick={() => navigate("Thread")}>
+          Mission · {data.current.state} · {data.current.payload?.goal}
+        </button>
+      )}
+      {data.agent && (
+        <button className={s.line} onClick={() => navigate("Agents")}>
+          Agent · {data.agent.status} · {data.agent.brief.goal}
+        </button>
+      )}
+      {tasks
+        .filter((t) => !t.turn)
+        .map((t) => (
+          <button
+            className={s.line}
+            key={t.id}
+            onClick={() => navigate("Agents")}
+          >
+            {t.model.id} · {t.status}
+          </button>
+        ))}
+      <details>
+        <summary>Models and instructions</summary>
+        <p>
+          Messages stay in this workspace. A model receives only the prompt you
+          approve. Changes apply to future replies.
+        </p>
+        <button
+          onClick={() => run(api.modelPrivacy({ project, localOnly: !local }))}
+        >
+          {local ? "Enable model connections" : "Return to local only"}
+        </button>
+        {!local &&
+          providers.map((c) => (
+            <div className={s.providerHeader} key={c.provider}>
+              <button
+                disabled={
+                  !!checking ||
+                  c.status === "absent" ||
+                  tasks.some((t) => t.status === "running")
+                }
+                onClick={async () => {
+                  check(c.provider);
+                  try {
+                    await run(
+                      api.agentCatalog({ project, provider: c.provider }),
+                    );
+                  } finally {
+                    check("");
+                  }
+                }}
+              >
+                {checking === c.provider ? "Checking…" : "Check " + c.provider}
+              </button>
+              <small>
+                {c.status === "ready" && !c.profile
+                  ? "Catalog only · sign in with a dedicated CLI profile"
+                  : c.status}{" "}
+                {c.endpoint}
+              </small>
+            </div>
+          ))}
+        <div className={s.row}>
+          {selector("primary")}
+          {settings.primary && selector("fallback")}
+        </div>
+        <CliPanel data={data} run={run} />
+        <form
+          key={JSON.stringify([
+            settings.context,
+            settings.instructions,
+            settings.memory,
+          ])}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const form = new FormData(e.currentTarget);
+            void save({
+              instructions: String(form.get("instructions")),
+              context: String(form.get("context")).trim(),
+              memory: form.has("memory"),
+            });
+          }}
+        >
+          <label>
+            System instructions
+            <textarea
+              rows={3}
+              required
+              maxLength={1600}
+              name="instructions"
+              defaultValue={settings.instructions}
+            />
+          </label>
+          <label>
+            Preferences and project decisions
+            <textarea
+              rows={2}
+              name="context"
+              maxLength={1600}
+              defaultValue={settings.context}
+            />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              name="memory"
+              defaultChecked={settings.memory}
+            />{" "}
+            Retrieve relevant Yggdrasil context
+          </label>
+          <button type="submit">Save instructions</button>
+        </form>
+      </details>
+      {!turns.length && !chat.search && (
+        <section className={s.start}>
+          <h2>What’s on your mind?</h2>
+          <p>
+            Ask a question, work through an idea or plan your next step. A
+            mission starts only when you choose it.
+          </p>
+          {(!options.length || local) && (
+            <p>
+              Open <b>Models and instructions</b> to connect a model. You can
+              write here while offline.
+            </p>
+          )}
+        </section>
+      )}
+      {(turns.length > 0 || !!chat.search) && (
+        <form
+          className={s.row}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run(api.chatSearch({ project, query }));
+          }}
+        >
+          <input
+            aria-label="Search conversation"
+            placeholder="Search conversation"
+            className={s.fill}
+            value={query}
+            onChange={(e) => search(e.target.value)}
+            maxLength={160}
+          />
+          <button>Search</button>
+          {chat.search && (
+            <button
+              type="button"
+              onClick={() => {
+                search("");
+                void run(api.chatSearch({ project, query: "" }));
+              }}
+            >
+              Clear search
+            </button>
+          )}
+        </form>
+      )}
+      {(chat.offset > 0 || chat.more) && (
+        <div className={s.row}>
+          {chat.offset > 0 && (
+            <button
+              onClick={() =>
+                run(
+                  api.chatSearch({
+                    project,
+                    query: chat.search,
+                    offset: chat.offset - 30,
+                  }),
+                )
+              }
+            >
+              Newer messages
+            </button>
+          )}
+          {chat.more && (
+            <button
+              onClick={() =>
+                run(
+                  api.chatSearch({
+                    project,
+                    query: chat.search,
+                    offset: chat.offset + 30,
+                  }),
+                )
+              }
+            >
+              Older messages
+            </button>
+          )}
+        </div>
+      )}
+      {chat.search && !turns.length && <p>No matching messages.</p>}
+      {chat.summary && (
+        <details>
+          <summary>Earlier topics</summary>
+          <p>{chat.summary}</p>
+        </details>
+      )}
+      {chat.notice && <p role="status">{chat.notice}</p>}
+      {turns.map((t, i) => {
+        const task = tasks.findLast((a) => a.turn === t.id);
+        const running = task?.status === "running";
+        const answer = t.answer ?? task?.output;
+        return (
+          <article key={t.id}>
+            <small>
+              You · {t.intent} · {new Date(t.stamp).toLocaleString()}
+            </small>
+            <p>{t.question}</p>
+            {task && task.status !== "completed" && (
+              <p role="status">
+                {task.model.id} · {task.log.join(" ")}
+              </p>
+            )}
+            {task?.wire && (
+              <details>
+                <summary>
+                  Compiled prompt · {task.estimate} estimated tokens
+                </summary>
+                <pre>{task.wire}</pre>
+                <form
+                  key={task.id}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const form = new FormData(e.currentTarget);
+                    void run(
+                      api.chatRetry({
+                        project,
+                        id: t.id,
+                        edit: {
+                          question: String(form.get("question")),
+                          direction: String(form.get("direction")).trim(),
+                        },
+                      }),
+                    );
+                  }}
+                >
+                  <label>
+                    Question
+                    <textarea
+                      required
+                      name="question"
+                      maxLength={1600}
+                      defaultValue={t.question}
+                    />
+                  </label>
+                  <label>
+                    Instructions for this reply
+                    <textarea
+                      name="direction"
+                      maxLength={1600}
+                      defaultValue={t.direction}
+                    />
+                  </label>
+                  <button>Apply prompt edits</button>
+                </form>
+              </details>
+            )}
+            {answer && (
+              <>
+                <strong>RELAY</strong>
+                <p className={s.response}>{answer}</p>
+                <small>
+                  {t.model ?? task?.model.id} ·{" "}
+                  {t.tokens ?? task?.tokens ?? "Unknown"} tokens
+                </small>
+              </>
+            )}
+            <div className={s.row}>
+              {task?.wire &&
+                !providers.find((c) => c.provider === task.model.provider)
+                  ?.profile && (
+                  <p>
+                    Catalog only. Sign in with the dedicated CLI profile or
+                    connect another model.
+                  </p>
+                )}
+              {task?.wire && (
+                <button
+                  className={s.primary}
+                  disabled={
+                    !providers.some(
+                      (c) =>
+                        c.provider === task.model.provider &&
+                        c.profile &&
+                        c.status === "ready",
+                    )
+                  }
+                  onClick={() =>
+                    run(
+                      api.agentDispatch({
+                        project,
+                        id: task.id,
+                        digest: task.digest,
+                      }),
+                    )
+                  }
+                >
+                  Review reply request
+                </button>
+              )}
+              {running && (
+                <button
+                  onClick={() =>
+                    run(api.agentDismiss({ project, id: task.id }))
+                  }
+                >
+                  Interrupt reply
+                </button>
+              )}
+              {!running &&
+                !answer &&
+                !chat.search &&
+                !chat.offset &&
+                i === 0 && (
+                  <button
+                    disabled={local}
+                    onClick={() => run(api.chatRetry({ project, id: t.id }))}
+                  >
+                    Rebuild prompt
+                  </button>
+                )}
+              <button onClick={() => compose(t.question, false)}>
+                Edit as new message
+              </button>
+              <button onClick={() => compose(t.question, true)}>
+                {t.intent === "execution"
+                  ? "Delegate as mission"
+                  : "Create mission"}
+              </button>
+              {t.intent === "execution" && (
+                <button
+                  disabled={local || !options.length}
+                  onClick={async () => {
+                    if (
+                      await run(
+                        api.agentPreview({
+                          project,
+                          goal: t.question,
+                          role: "auto",
+                          preferred: settings.primary,
+                        }),
+                      )
+                    )
+                      navigate("Agents");
+                  }}
+                >
+                  Prepare agent task
+                </button>
+              )}
+              {t.intent === "research" && (
+                <button onClick={() => navigate("Tools")}>
+                  Review research tools
+                </button>
+              )}
+              {task?.suggestion && (
+                <button
+                  disabled={task.saved}
+                  onClick={() =>
+                    run(api.agentRemember({ project, id: task.id }))
+                  }
+                >
+                  {task.saved ? "Note saved" : "Review memory note"}
+                </button>
+              )}
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  );
+}

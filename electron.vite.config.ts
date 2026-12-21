@@ -1,15 +1,31 @@
 import { defineConfig } from "electron-vite";
 const license = { fileName: "dependencies.md" };
-export default defineConfig({
-  main: {
-    build: {
-      license,
-      externalizeDeps: false,
-      rollupOptions: {
-        input: { index: "src/main/index.ts", worker: "src/core/worker.ts" },
+export default defineConfig(({ mode }) => {
+  const define = {
+    __RELAY_ACCEPTANCE__: JSON.stringify(mode === "acceptance"),
+  };
+  const target = (part: string) =>
+    mode === "acceptance" ? { outDir: ".cache/acceptance/" + part } : {};
+  return {
+    main: {
+      define,
+      build: {
+        ...target("main"),
+        license,
+        externalizeDeps: false,
+        rollupOptions: {
+          input: { index: "src/main/index.ts", worker: "src/core/worker.ts" },
+        },
       },
     },
-  },
-  preload: { build: { externalizeDeps: false, license } },
-  renderer: { server: { host: "127.0.0.1" }, build: { license } },
+    preload: {
+      define,
+      build: { ...target("preload"), externalizeDeps: false, license },
+    },
+    renderer: {
+      define,
+      server: { host: "127.0.0.1" },
+      build: { ...target("renderer"), license },
+    },
+  };
 });

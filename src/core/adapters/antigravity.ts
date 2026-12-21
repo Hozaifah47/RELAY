@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { promisify } from "node:util";
 import { z } from "zod";
-import type { AgentAdapter, AgentEvent } from "./codex";
+import type { AgentAdapter, AgentEvent } from "./agent";
 import type { AgentProvider } from "../routing";
 import { type Candidate, type Catalog, catalog } from "../../shared/delegation";
 import { cliSandbox, stopGroup } from "./isolation";

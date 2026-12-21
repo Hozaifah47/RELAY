@@ -55,7 +55,7 @@ it("reopens a grant, launches a disposable process, rejects changed inputs and r
     );
     broker.revoke("launch");
     await expect(launch(broker, target, controller.signal)).rejects.toThrow();
-    const snap = await r.handle({ op: "pick", args: {} }, "sample");
+    const snap = await r.handle({ op: "pick", args: {} }, "tests/notes");
     const changes = await compare(
       r,
       {

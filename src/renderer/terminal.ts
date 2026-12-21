@@ -1,8 +1,9 @@
+import { exercises } from "../shared/build";
 import type { Layout, Snapshot } from "../shared/protocol";
 import { webPage } from "../shared/tools";
 export type View = Layout["view"];
 export const defaults: Layout = {
-  view: "Missions",
+  view: "Core",
   dock: 188,
   tab: "agents",
   filter: "All",
@@ -22,13 +23,14 @@ export const routes = {
   "/team": "Team",
   "/reviews": "Approvals",
   "/help": "Help",
+  "/core": "Core",
   "/new": "New mission",
 } as const;
 export const commands = [
   ...Object.keys(routes),
   "/attach",
   "/stop",
-  "@codex ",
+  ...(exercises ? ["@codex "] : []),
   "/file",
   "/read ",
   "/calculator",
@@ -66,13 +68,15 @@ export function parse(raw: string): Intent {
       text: "Unknown command. Use /help for available commands.",
     };
   }
+  if (text.startsWith("@") && !exercises)
+    return { kind: "error", text: "Open Agents to prepare a reviewed task." };
   if (text.startsWith("@")) {
     const msg = /^@codex\s+([\s\S]+)/i.exec(text)?.[1];
     return msg && msg.length <= 2000
       ? { kind: "draft", text: msg }
       : {
           kind: "error",
-          text: "Use @codex followed by a goal of up to 2,000 characters. Only the local fixture is available.",
+          text: "Use @codex followed by a goal of up to 2,000 characters. Use Agents for installed sessions.",
         };
   }
   return { kind: "plan", text };

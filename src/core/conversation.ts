@@ -1,0 +1,219 @@
+import { randomUUID } from "node:crypto";
+import {
+  settings,
+  conversation,
+  type CoreSettings,
+} from "../shared/conversation";
+import type { Task, TaskDraft } from "../shared/delegation";
+import { prompt } from "../shared/gateway";
+import { terms } from "./files";
+import { row } from "./memory/model";
+import type { Relay } from "./relay";
+
+export function intent(text: string) {
+  if (
+    /^(?:please\s+)?(?:delegate|assign|run|execute|create|implement|fix|build|write|save|start a mission)\b/i.test(
+      text,
+    )
+  )
+    return "execution";
+  if (
+    /\b(research|look up|search|find sources|investigate|verify)\b/i.test(text)
+  )
+    return "research";
+  if (/\b(plan|planning|roadmap|strategy|break down|milestones)\b/i.test(text))
+    return "planning";
+  return "conversation";
+}
+export class ConversationService {
+  search = "";
+  offset = 0;
+  notice?: string;
+  constructor(private core: Relay) {}
+  get project() {
+    return this.core.authority.project;
+  }
+  private get key() {
+    return "conversation:" + this.project;
+  }
+  private get profile() {
+    const raw = this.core.rows(
+      "SELECT value FROM settings WHERE key=?",
+      this.key,
+    )[0]?.value;
+    return settings.parse(raw ? JSON.parse(String(raw)) : {});
+  }
+  save(value: CoreSettings) {
+    this.core.run(
+      "INSERT OR REPLACE INTO settings VALUES(?,?)",
+      this.key,
+      JSON.stringify(settings.parse(value)),
+    );
+  }
+  private recent(search = "", limit = 30, offset = 0) {
+    return this.core.rows(
+      "SELECT * FROM core_turns WHERE project=? AND (?='' OR instr(lower(question||char(10)||coalesce(answer,'')),lower(?))>0) ORDER BY stamp DESC,rowid DESC LIMIT ? OFFSET ?",
+      this.project,
+      search,
+      search,
+      limit,
+      offset,
+    );
+  }
+  get state() {
+    const results = this.recent(this.search, 31, this.offset);
+    return conversation.parse({
+      offset: this.offset,
+      more: results.length > 30,
+      settings: this.profile,
+      search: this.search,
+      turns: results.slice(0, 30),
+      summary:
+        this.core.rows(
+          "SELECT value FROM settings WHERE key=?",
+          "summary:" + this.project,
+        )[0]?.value ?? "",
+      notice: this.notice,
+    });
+  }
+  post(text: string) {
+    const question = prompt.parse(text),
+      id = randomUUID();
+    this.search = "";
+    this.offset = 0;
+    this.notice = undefined;
+    this.core.transaction(() => {
+      this.core.run(
+        "INSERT INTO core_turns(id,project,question,intent,stamp) VALUES(?,?,?,?,?)",
+        id,
+        this.project,
+        question,
+        intent(question),
+        Date.now(),
+      );
+      const topics = this.recent("", 14)
+        .slice(5)
+        .reverse()
+        .map((t) => String(t.question).slice(0, 100));
+      this.core.run(
+        "INSERT OR REPLACE INTO settings VALUES(?,?)",
+        "summary:" + this.project,
+        topics.join(" · "),
+      );
+    });
+    return id;
+  }
+  revise(id: string, question: string, direction: string) {
+    if (
+      this.recent("", 1)[0]?.id !== id ||
+      !this.core.run(
+        "UPDATE core_turns SET question=?,direction=?,intent=? WHERE id=? AND project=? AND answer IS NULL",
+        prompt.parse(question),
+        direction ? prompt.parse(direction) : "",
+        intent(question),
+        id,
+        this.project,
+      ).changes
+    )
+      throw Error("Only the latest unanswered question can be edited.");
+  }
+  private authorizedAnswer(t: Record<string, unknown>) {
+    if (!t.answer) return null;
+    if (t.document) {
+      if (!this.profile.memory) return null;
+      try {
+        if (
+          this.core.graphs.check(
+            this.project,
+            String(t.document),
+            String(t.revision),
+          ).role !== "worker"
+        )
+          return null;
+      } catch {
+        return null;
+      }
+    }
+    return String(t.answer).slice(0, 1200);
+  }
+  compile(id: string) {
+    const [turn, ...past] = this.recent("", 5);
+    if (!turn || turn.id !== id || turn.answer !== null)
+      throw Error("Review the latest question first.");
+    const { instructions, context } = this.profile;
+    return {
+      instructions,
+      preferences: context,
+      requestInstructions: turn.direction,
+      summary: this.state.summary,
+      intent: turn.intent,
+      history: past.reverse().map((t) => ({
+        question: String(t.question).slice(0, 600),
+        answer: this.authorizedAnswer(t),
+      })),
+    };
+  }
+  async draft(id: string, signal: AbortSignal): Promise<TaskDraft> {
+    const latest = this.recent("", 1)[0];
+    if (latest?.id !== id || latest.answer !== null)
+      throw Error("Review the latest question first.");
+    const goal = String(latest.question),
+      profile = this.profile,
+      p = this.core.active;
+    const draft: TaskDraft = {
+      goal,
+      project: p?.id ?? null,
+      role: "auto",
+      preferred: profile.primary,
+    };
+    if (!p || !profile.memory || !this.core.graphs.authorized(p.id))
+      return draft;
+    const words = terms(goal).filter(
+      (w) =>
+        w.length > 2 &&
+        !/^(what|why|how|can|you|could|would|that|does|are|have|our|should|tell|there|which|please)$/.test(
+          w,
+        ),
+    );
+    if (!words.length) return draft;
+    await this.core.sync(p, signal);
+    let best = 0;
+    for (const doc of this.core.graphs.documents(p.id)) {
+      signal.throwIfAborted();
+      if (doc.role !== "worker" || doc.diagnostics.length) continue;
+      const { view } = this.core.graphs.open(
+        p.id,
+        doc.documentId,
+        doc.revision,
+      );
+      for (const n of view.nodes.values()) {
+        const labels = new Set(
+          terms([n.id, n.title, ...row(n).keywords].join(" ")),
+        );
+        const score = words.filter((w) => labels.has(w)).length;
+        if (score > best) {
+          draft.graph = {
+            documentId: doc.documentId,
+            revision: doc.revision,
+            ids: [n.id],
+          };
+          best = score;
+        }
+      }
+    }
+    return draft;
+  }
+  complete(t: Task, graph?: TaskDraft["graph"]) {
+    if (!t.turn || !t.output || t.project !== this.project) return;
+    this.core.run(
+      "UPDATE core_turns SET answer=?,model=?,tokens=?,document=?,revision=? WHERE project=? AND id=? AND answer IS NULL",
+      t.output,
+      t.model.provider + " · " + t.model.id,
+      t.tokens ?? null,
+      graph?.documentId ?? null,
+      graph?.revision ?? null,
+      t.project,
+      t.turn,
+    );
+  }
+}

@@ -1,8 +1,9 @@
+import { exercises } from "../../shared/build";
 import * as acp from "@agentclientprotocol/sdk";
 import { Readable, Writable } from "node:stream";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { isolatedCli, stopGroup } from "./isolation";
-import type { AgentAdapter, AgentEvent } from "./codex";
+import type { AgentAdapter, AgentEvent } from "./agent";
 import { modelName, type Installation } from "../../shared/connections";
 import { z } from "zod";
 import { Transient } from "../orchestration";
@@ -18,7 +19,10 @@ export class Acp implements AgentAdapter {
     public runtime: keyof typeof profiles,
     private cwd: string,
     private fixture: string | Installation,
-  ) {}
+  ) {
+    if (!exercises && typeof fixture === "string")
+      throw Error("Installation required.");
+  }
   probe() {
     return {
       runtime: this.runtime,

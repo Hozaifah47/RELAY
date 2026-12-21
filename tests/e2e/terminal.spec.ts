@@ -7,7 +7,7 @@ import { Relay } from "../../src/core/relay";
 test("terminal navigation, keyboard review, dock, persisted preferences and responsive layouts", async ({}, info) => {
   const home = await mkdtemp(join(tmpdir(), "relay-keys-")),
     notes = join(home, "notes");
-  await cp("sample", notes, { recursive: true });
+  await cp("tests/notes", notes, { recursive: true });
   const { app, page, errors } = await launchDesktop(home, notes);
   page.on("console", (msg) => {
     if (msg.type() === "error") errors.push(msg.text());
@@ -228,7 +228,7 @@ test("terminal navigation, keyboard review, dock, persisted preferences and resp
 test("large event streams render a window of rows", async () => {
   const home = await mkdtemp(join(tmpdir(), "relay-events-")),
     notes = join(home, "notes");
-  await cp("sample", notes, { recursive: true });
+  await cp("tests/notes", notes, { recursive: true });
   const core = new Relay(join(home, "profile"), "migrations");
   try {
     const project = (await core.handle({ op: "pick", args: {} }, notes))

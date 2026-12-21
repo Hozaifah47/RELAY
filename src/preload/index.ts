@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { workflowUpdate } from "../shared/workflows";
 import {
-  commands,
+  operations,
   validate,
   snapshot,
   runtimeBatch,
@@ -27,7 +27,7 @@ contextBridge.exposeInMainWorld("relay", {
     };
   },
   ...Object.fromEntries(
-    Object.keys(commands).map((op) => [
+    operations.map((op) => [
       op,
       async (args: unknown) => {
         const cmd = validate(op, args);
