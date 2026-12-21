@@ -26,7 +26,8 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 - [x] Add [API tasks in Team](RELAY-CORE.md#api-tasks-through-an-installed-cli) using separate service credentials. Verify explicit routing, fresh consent, credential handling and exact text through both installed CLIs with simulated responses and a local HTTPS test server.
 - [ ] Enable native signed-in Codex and OpenCode tasks only when each transport can enforce scoped permissions. Preserve native approvals and keep unrelated terminal sessions separate. The optional API routes do not use these logins.
 - [ ] Verify a live [Antigravity](ANTIGRAVITY.md) turn with a compatible version, fresh authorization and no billable usage.
-- [ ] Measure sustained CPU and private memory on the 8 GB laptop under composited Ubuntu Xorg. Exercise physical monitors, scale changes and restore.
+- [x] Measure Ember renderer CPU and Chromium private footprint on the 8 GB laptop under [private composited Ubuntu Xorg](EMBER-REVIEW.md#private-xorg-on-the-laptop). Exercise two virtual outputs, monitor removal, live 100% to 200% scaling and restore.
+- [ ] Verify the same placement, scaling and restore sequence on two physical displays in a composited Xorg desktop session. Record desktop and GPU differences.
 - [ ] Repeat acceptance on the exact final main revision after any code changes. Tag only a verified stable release.
 
 Use high GPT-6.3 Astra effort for isolation and native checks. Lower effort to low for routine review. See [earlier phase checklists](https://github.com/Hozaifah47/RELAY/blob/a06f0379d886a1969269f922e5aca30f48102d47/docs/ROADMAP.md) and [handoff instructions](../AGENTS.md#handoff-after-every-phase).

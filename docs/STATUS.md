@@ -1,5 +1,63 @@
 # RELAY · alpha.9
 
+## 21 December 2026 · Composited Xorg on the laptop
+
+Phase 10 remains open. Tested main `7c90ca619bd2b7b4851f78eb514580483186afcf` contained all branch tips at integration. The GitHub connector returned 404 for the pull request. A guarded fast-forward and fresh fetch confirmed main. This checkpoint adds testing and documentation. The RELAY application, supplied Ember runtime and version are unchanged.
+
+### Display and resource checks
+
+The [new Xorg command](EMBER-REVIEW.md#private-xorg-on-the-laptop) runs Ubuntu Xorg 21.1.22 directly on the 8 GB laptop with its Intel Core i5-1135G7, Ubuntu 26.04.1 and Linux 7.0.0-48-generic. Bubblewrap isolated the server from the host's physical input and display devices. Fluxbox and xcompmgr managed two virtual outputs. The existing GNOME Wayland session stayed open. No host packages or settings changed.
+
+- The [monitor test](../tests/e2e/ember-display.spec.ts) moved RELAY to the 1280 × 800 secondary monitor. Removing it returned Ember to the 1600 × 950 primary. Live scaling changed Electron's reported width from 1,600 to 800 logical pixels and back. At each step the overlay stayed visible, unfocused and aligned with the lower work area. Restore removed it and left the title bar reachable.
+- An initial run observed one display before the second was ready. The test now waits for RandR and checks Electron separately. Xorg also refused repeated deletion of a driver-owned mode. The disposable server now owns cleanup. Four consecutive packaged cycles passed with `npm run test:ember:xorg -- ember-display.spec.ts --repeat-each=4`.
+- The [lifecycle test](../tests/e2e/companion.spec.ts) verified click-through, the review signal, pause, denial, restore and shutdown. The rendered approval bubble stayed within the overlay. The title bar retained RELAY branding.
+
+With the extracted clean build, `RELAY_TEST_SUSTAINED=1` sampled the Ember renderer for 30 seconds per setting. CPU is Electron's reported usage. Chromium private footprint excludes other processes. Linux private clean and dirty totals were unavailable in the sandbox. These are two short intervals on the dummy driver with GPU acceleration disabled.
+
+| Motion | CPU | Private footprint at start | Private footprint at end |
+| --- | ---: | ---: | ---: |
+| Roam | 0.487% | 32,852 KiB | 26,584 KiB |
+| Reduced | 0.004% | 25,320 KiB | 23,264 KiB |
+
+### Verification of main
+
+Fresh checkout with Node 24.24.0, npm 10.9.9 and Electron 45.8.1. Ran `npm ci --prefer-offline --no-audit --no-fund` and `npm run browser:install`. Verification used the existing [system sandbox helper](EMBER-REVIEW.md#ubuntu-xwayland-shortcut) for temporary Electron and extracted copies.
+
+| Checks | Results |
+| --- | --- |
+| `npm test`, `test:workflows`, `test:tools`, `test:team`, `test:gateway`, `test:og` | 216 unit, 14 workflow, 13 tool, 25 team, 22 gateway and 38 ObjectGraph cases passed. Suites overlap. |
+| `test:cli-local`, `test:antigravity-local`, `test:ember` | Five installed CLI contracts, three isolated Antigravity cases and ten supplied plus three integration Ember tests passed. No signed-in submissions or external model calls. |
+| `bench:team`, `bench:og` | Two fixture workers took 228 ms and 201 ms. At 1,204 nodes, retrieval used 298 tokens versus 54,694 whole. Recall was 3/3 with 10/11 cache hits, a 7.40 ms warm median and 7.44 ms dispatch. |
+| `RELAY_TEST_CLI=1 npm run verify:foundation` | Runtime, types, lint, formatting, 24 focused cases, both builds and 27 desktop tests passed. Five environment-specific cases ran separately. |
+| `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` | Four Xvfb tests passed, including 125% resizing. The development build also passed four cases on private Xorg before integration. |
+
+The 102-file profile opened in 1,218 ms and reopened in 941 ms. Indexing took 46 ms and search took 35 ms. Process-tree RSS measured 890,652 KiB idle and reached 1,117,172 KiB across seven two-worker samples. RSS can count shared memory more than once. Yggdrasil opened 1,000 nodes in 150 ms with median and p95 focus frame intervals of 16.7 and 16.8 ms.
+
+### Packaged build
+
+`npm run dist:linux` produced a fresh `Relay-0.1.0-alpha.9.AppImage` with 130,791,148 bytes and SHA-256 `49bb45071c12e671eec030ec0b25833539526ebc72cec089ebd773a85183284e`. The AppImage checksum differs from the previous build. A recursive comparison found identical extracted file contents, including the app archive and the original sandbox helper compared separately. Seven Ember resources matched the supplied runtime. The previous local package, checksum and launcher `./release/desktop-alpha.9/relay-ember` remain in place. The installed shortcut still points to alpha.7.
+
+The extracted package used the following command with `RELAY_BINARY` pointing to its sandboxed AppRun. All 14 applicable cases passed. The Xvfb case ran separately. Standalone startup at 125% verified SQLite, FTS5, clean exit and no Chromium web requests or app-owned TCP or UDP sockets in ten samples.
+
+```sh
+RELAY_TEST_CLI=1 RELAY_TEST_STANDALONE=1 RELAY_TEST_SUSTAINED=1 \
+  npm run test:ember:xorg -- clean.spec.ts core.spec.ts provider.spec.ts \
+    companion.spec.ts ember-display.spec.ts objectgraph.spec.ts cli.spec.ts personal.spec.ts
+```
+
+The same image ran in a network-disabled KVM guest. It passed the read-only FUSE mount and renderer sandbox checks, standalone startup, secondary placement, primary placement, restore and six desktop cases. The clean clone ended unchanged.
+
+### Remaining Phase 10 checks
+
+- The physical desktop is still Wayland with one connected panel. Verify a second physical monitor, live scaling and restore under composited Xorg. The [hardware procedure](EMBER-REVIEW.md#private-xorg-on-the-laptop) is separate from the dummy-driver run.
+- Signed-in Codex and OpenCode tasks still need a supported transport that enforces scoped permissions and native approvals. The installed versions remain Codex 0.179.0 and OpenCode 2.2.7. [API tasks](RELAY-CORE.md#api-tasks-through-an-installed-cli) use independent credentials.
+- An offline version check found Antigravity 1.6.1 unchanged. Earlier diagnostic approvals were used and that version exposed tools. Keep sending blocked until there is a compatible version and fresh authorization.
+- Repeat clean acceptance and packaging if code changes. No stable tag was created.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md. Continue Phase 10 only from main. Preserve the tested display and CLI paths. Keep external submissions and host changes behind fresh approval.” Use low GPT-6.3 Astra effort for routine review and high for the remaining integration and hardware work.
+
+## Previous checkpoint · alpha.9 API tasks
+
 ## 21 December 2026 · Reviewed API tasks in Team
 
 Phase 10 remains open. Tested main `16a82bb1f8fb99a7700b9fc3aca9e93b81cc3240` contains every branch tip present at integration. GitHub's PR connector returned 404 and the GitHub CLI was unavailable. The push fast-forwarded main and a fresh fetch confirmed the revision. This handoff changes only the roadmap and status.
