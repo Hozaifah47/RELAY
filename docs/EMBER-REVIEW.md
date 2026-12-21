@@ -12,7 +12,7 @@ The [display test](../tests/e2e/ember-display.spec.ts) starts Electron at 125% s
 
 ## Ubuntu XWayland shortcut
 
-The local desktop shortcut for the extracted alpha.6 build uses X11 through GNOME's XWayland server. The original AppImage and supplied runtime are unchanged. Native Wayland launches still disable Ember. Only the shortcut selects X11 and sets the X11 environment for the child. Other applications keep their original desktop settings.
+The local desktop shortcut for the extracted alpha.7 build uses X11 through GNOME's XWayland server. The original AppImage and supplied runtime are unchanged. Native Wayland launches still disable Ember. Only the shortcut selects X11 and sets the X11 environment for the child. Other applications keep their original desktop settings.
 
 To reproduce, place the following executable file named `relay-ember` beside the extracted `squashfs-root` directory. Set the shortcut's Exec entry to its absolute path. The launcher requires a working Chromium sandbox. On the test host the extracted build used the already installed root-owned StageTimer sandbox helper via a local symlink. Removing that helper would affect the shortcut.
 

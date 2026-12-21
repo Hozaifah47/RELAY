@@ -1,48 +1,45 @@
-# Global Core and provider checks · alpha.6
+# RELAY · alpha.7
 
-On 21 December 2026, main and origin/main agreed at `a06f0379d886a1969269f922e5aca30f48102d47`. This includes [personal chat](RELAY-CORE.md#conversation) at `401ce8e` and the provider checks at `0068a68`. All 28 other local branch tips and their remote counterparts were ancestors. This report and refreshed screenshots follow the tested revision as documentation only.
+## 21 December 2026 · Task history and local inference
 
-## Chat and provider boundaries
+Tested main `6f131b7e52203f07826e8b60e43789a5666a5d97` after [consolidating the guides](https://github.com/Hozaifah47/RELAY/commit/1d5a689200799b93b7d2a7bf54b27577bd685970). Every local and remote branch tip at integration was included. This verification record follows the tested code as a documentation change.
 
-Personal chat opens without a folder selector, even with a project selected. The [desktop tests](../tests/e2e/core.spec.ts) kept an unfinished personal draft and a streaming answer across a folder change. They checked that a project message stayed out of the next personal prompt and that both histories reopened separately. Personal and project connections need independent activation. The [home](screenshots/personal-home.png) and [narrow view](screenshots/personal-core-360.png) show a fresh profile.
+**Team → Recent tasks** keeps up to ten delegated task records per workspace across restarts. It records outcomes and reported usage without storing prompts or replies. A failed initial save blocks dispatch. Startup marks unfinished tasks interrupted and never retries them. Revoking a project removes that history. Chat has its own transcript. See [operation](RELAY-CORE.md#following-delegated-work) and [storage](ARCHITECTURE.md#installed-cli-sessions).
 
-The [Antigravity diagnostic](ANTIGRAVITY.md#verified-surface) on the earlier build reported enabled tools for 1.6.1. That version is limited to catalog previews. On other versions RELAY checks the reported agent, model, review mode and empty tool list before writing the user event. A restricted primary can produce a fresh fallback preview. Changing the destination requires approval. No live prompt was submitted during this verification. Tests used isolated empty CLI profiles, a local server and a test executable.
+### Local model check
 
-## Clean checkout
+On a private display with a disposable profile, the packaged app queried the loopback Ollama catalog. A Qwen 2.5 Coder 3B model replied with a synthetic project name. The 16k configuration recalled it after the model switch. A separate task returned 32 for 15 + 17 while the conversation remained accessible. Both answers and the completed task record survived restart. The harness approved only the local catalog and these local model requests. No personal files, provider credentials or external generation were used.
 
-A separate clone started and finished clean. Ran `npm ci --prefer-offline --no-audit --no-fund`, copied the matching browser cache and ran `npm run browser:install`. The test Electron copy used the existing system sandbox helper. See [host prerequisites and earlier limits](https://github.com/Hozaifah47/RELAY/blob/a06f0379d886a1969269f922e5aca30f48102d47/docs/HOST-VERIFICATION.md#packaging-and-display-checks). The toolchain was Node 24.24.0, npm 10.9.9, Electron 45.8.1 and SQLite 3.54.1.
+### Clean checkout
+
+Node 24.24.0, npm 10.9.9, Electron 45.8.1 and SQLite 3.54.1. The clone started and ended clean. Ran `npm ci --prefer-offline --no-audit --no-fund`, reused the matching browser cache and ran `npm run browser:install`. The test copy of Electron used the existing system sandbox helper.
 
 | Check | Result |
 | --- | --- |
-| `npm test`, `test:workflows`, `test:ember` | 206 unit cases, 14 workflow cases, 10 supplied Ember cases and three integration cases passed. Focused checks overlap. |
-| `test:cli-local`, `test:antigravity-local` | One Codex and OpenCode session contract and three Antigravity cases passed. |
-| `bench:team`, `bench:og` | Two test worker runs took 188 ms and 168 ms. Both graph sizes passed. At 1,204 nodes retrieval used 300 tokens versus 54,696 whole with 3/3 recall and 10/11 cache hits. Warm median 6.18 ms. |
-| `RELAY_TEST_CLI=1 npm run verify:foundation` | SQLite and FTS5 under Node and Electron, types, lint, formatting, 24 focused tests and 26 desktop cases passed. Four production and X11 cases ran separately. |
-| `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` | Four private X11 cases passed, including click-through and display resize at 125% scale. |
-
-## Local package
-
-`npm run dist:linux` produced `Relay-0.1.0-alpha.6.AppImage` with 130,782,725 bytes and SHA-256 `6c159b846d4121e519ed0b2597090afc64ab5cceeac8c7985cb29061345312b2`. The launcher, icon, migrations, notices and demo-content scan passed. Seven Ember files matched the source byte for byte.
-
-The extracted AppRun used the [existing system sandbox helper](EMBER-REVIEW.md#ubuntu-xwayland-shortcut). With `RELAY_BINARY` set to that file, the following check passed standalone startup at 125% scale and 13 packaged cases.
-
-```sh
-RELAY_TEST_CLI=1 RELAY_TEST_STANDALONE=1 bash scripts/test-ember-x11.sh \
-  clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts \
-  ember-display.spec.ts objectgraph.spec.ts cli.spec.ts personal.spec.ts
-```
-
-The standalone run checked SQLite integrity, FTS5 and shutdown. Chromium recorded no web requests and ten samples found no owned TCP or UDP sockets. Sampling can miss brief connections. Xcompmgr emitted transient window warnings.
-
+| `npm test`, `test:workflows`, `test:ember` | 210 unit tests, 14 workflow tests, ten supplied Ember cases and three integration cases passed. Focused suites overlap. |
+| `test:cli-local`, `test:antigravity-local` | One installed CLI session test and three isolated sign-in and protocol tests passed. |
+| `bench:team`, `bench:og` | Two test worker runs took 189 ms and 159 ms. Both graph sizes passed. With 1,204 nodes the packet used 299 tokens versus 54,695 whole, with 3/3 recall, 10/11 cache hits and 6.31 ms warm median. |
+| `RELAY_TEST_CLI=1 npm run verify:foundation` | Runtime, types, lint, formatting, 24 focused tests and 26 desktop cases passed. Four packaging or X11 cases ran separately. |
+| `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` | Four private X11 cases passed, including click-through and 125% display resize. |
 
 ## Desktop
 
-The trusted desktop shortcut now uses the extracted alpha.6 build through the [XWayland launcher](EMBER-REVIEW.md#ubuntu-xwayland-shortcut). Six launcher tests passed with temporary profiles. The existing user profile was preserved. The extracted build depends on a local link to the existing root-owned Chromium sandbox helper. The host lacks libfuse.so.2.
+`npm run dist:linux` produced an unpublished `Relay-0.1.0-alpha.7.AppImage` of 130,782,882 bytes with SHA-256 `83c662d8ee4a2dc3765aa755a57e86bfecd7bccd0e399e0d3b453115803989a6`. The package scan covered launcher, icon, migrations, notices and demo content. Seven Ember files matched the supplied runtime byte for byte.
 
-The same AppImage passed mounted acceptance in an offline KVM guest with Ubuntu userspace, Linux 7.0.0-48-generic, Xorg 21.1.22, virtual displays, Fluxbox and xcompmgr. A regular user ran the standalone check at 125% scale and four packaged startup and companion cases. The executable ran from a read-only FUSE mount. The renderer reported NoNewPrivs 1 and Seccomp 2 with its sandbox enabled.
+The extracted AppRun passed the [standalone check](../README.md#linux-packaging) at 125% scale plus 13 cases with `RELAY_TEST_CLI=1` for clean profiles, Core, providers, companion, display, ObjectGraph, CLI and personal tools. No Chromium web requests or owned TCP/UDP sockets were observed during standalone startup. Sampling can miss brief connections. Xcompmgr logged transient window warnings.
 
-Minimizing on the secondary 1280 × 800 display put Ember at 1280 × 224 +1600 +576. Disconnecting that display moved Ember to 1600 × 224 +0 +726 on the primary. Restoring RELAY removed it. This verifies virtual display hotplug. Physical Xorg, live scale changes and sustained laptop profiling remain [open](ROADMAP.md#phase-10).
+An offline KVM guest used Ubuntu userspace, Linux 7.0.0-48-generic, Xorg 21.1.22, Fluxbox and xcompmgr. A regular user launched the identical AppImage from a read-only FUSE mount. Renderer sandbox checks, standalone startup at 125% scale and six mounted Core, startup and companion cases passed. Minimizing on the secondary virtual display placed Ember at 1280 × 224 +1600 +576. Disconnecting it moved Ember to 1600 × 224 +0 +726 on the primary. Restore removed it.
+
+Six [launcher checks](EMBER-REVIEW.md#ubuntu-xwayland-shortcut) passed on temporary profiles. The trusted desktop shortcut now opens the extracted alpha.7 build. The previous user profile is unchanged. This host lacks libfuse.so.2 and the extraction uses a local symlink to the existing root-owned Chromium sandbox helper.
+
+On the laptop's private X11 test display, 30 seconds of Roam averaged 0.43% CPU for the Ember renderer. Chromium private footprint went from 25,972 to 27,112 KiB. With reduced motion, a separate 30 seconds averaged 0.004% and footprint went from 25,172 to 23,228 KiB. These figures cover only the overlay renderer. They exclude the rest of RELAY and any model server.
+
+## Remaining Phase 10 checks
+
+- Codex 0.179.0 and OpenCode 2.2.7 started isolated sessions and stopped independently. Those sessions have no account or host network. Verify scoped authorization before enabling signed-in tasks.
+- Antigravity 1.6.1 previously exposed tools during a text-only diagnostic. The adapter still blocks sends. [Check compatibility](ANTIGRAVITY.md) before seeking fresh authorization for any live prompt.
+- This laptop runs Wayland with one internal panel. Physical monitor changes, live scale changes and sustained resource measurements under native composited Ubuntu Xorg remain open. [Roadmap](ROADMAP.md#phase-10).
 
 ## History
 
-[Earlier checkpoints, reviews and package reports](https://github.com/Hozaifah47/RELAY/tree/a06f0379d886a1969269f922e5aca30f48102d47/docs) are preserved at the tested commit. Offline, run `git show a06f037:docs/STATUS.md` or `git show a06f037:docs/GATEWAY-REVIEW.md`. Continue with the [roadmap](ROADMAP.md) and [working agreement](../AGENTS.md).
+[Alpha.6 and the first mounted verification](https://github.com/Hozaifah47/RELAY/blob/1d5a689200799b93b7d2a7bf54b27577bd685970/docs/STATUS.md) · [Earlier checkpoints, reviews and reports](https://github.com/Hozaifah47/RELAY/tree/a06f0379d886a1969269f922e5aca30f48102d47/docs). Offline, use `git show 1d5a689:docs/STATUS.md` or `git show a06f037:docs/STATUS.md`. See [working agreement](../AGENTS.md).
