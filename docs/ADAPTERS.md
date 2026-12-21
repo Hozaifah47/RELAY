@@ -1,5 +1,9 @@
 # Provider coverage
 
+## Reasoning providers
+
+[RELAY Core](RELAY-CORE.md#providers) and agent tasks share the [provider registry contract](../src/core/routing.ts) and [agent interface](../src/core/adapters/agent.ts). [Antigravity](ANTIGRAVITY.md) and [compatible streaming servers](../src/core/adapters/compatible.ts) expose discovered text models. Discovery, authorization, dispatch and cancellation are distinct. A different destination requires a new review. Protocol exercises described below run only in automated tests.
+
 ## Installed CLI sessions
 
 The session manager stops its own empty isolated CLI session ten minutes after readiness. It leaves terminals opened elsewhere alone. Starting again creates a new disposable profile. A team worker exits when its local job finishes. The saved one-worker setting also applies when a team resumes.

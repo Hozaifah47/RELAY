@@ -173,6 +173,14 @@ Implement one phase at a time. Run its exit checks and existing regressions. Doc
 
 **Exit check** — A clean checkout reproduces the build and acceptance suite. The packaged application runs offline without a control port or credentials. Report the exact branch, commit, synchronization state, tool versions, remaining limitations and tested artifact identity.
 
+## RELAY Core and production cleanup
+
+- [x] Default to [conversation](RELAY-CORE.md), with local history, search, preferences, edited previews, selective graph context and explicit mission conversion.
+- [x] Share discovered models, usage, streaming and cancellation across conversations and text tasks. Verify switching and fallback review while background work continues.
+- [x] Isolate test inputs, simulated providers and rehearsal controls. Verify fresh and reopened blank profiles.
+- [ ] Verify dedicated Antigravity sign-in and an authorized live reply. Keep native Codex and OpenCode turns blocked until isolation enforces the same policy.
+- [ ] Finish Phase 10 host acceptance above before a stable tag. Use high effort for isolation and native checks.
+
 ## Optional work after M5
 
 - [ ] After core daily-use checks, stage optional calendars, draft email, storage, local inference, voice and selected-window interaction behind explicit grants. Document capabilities, tests and limits individually. See the [connector checklist](TOOLS-REVIEW.md#optional-connectors-after-the-daily-use-milestone).

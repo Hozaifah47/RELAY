@@ -1,5 +1,11 @@
 # Relay architecture
 
+## RELAY Core
+
+[Core](RELAY-CORE.md) is the landing view. Its worker-owned conversation service stores workspace history and preferences in SQLite and compiles bounded history with authorized ObjectGraph packets. The renderer can propose a digest, delegate text or open tools. Only reviewed operations can start work. An adapter supplies text and reported usage. Its output has no execution authority. Switching models invalidates outstanding previews and leaves active tasks with their original providers.
+
+Production and ordinary development use the same restricted bridge. The acceptance build in a separate output directory enables the protocol exercises discussed below. Fixture sessions, team rehearsals, echo requests and team routines in earlier reviews describe automated tests. The installed Team view uses reviewed provider requests. No profile is seeded from the test tree.
+
 ## Desktop boundary
 
 Electron main owns the window, native dialogs and one supervised utility process. Built pages load at `relay://app/index.html` in an in-memory session. A [custom protocol](https://www.electronjs.org/docs/latest/api/protocol) serves the entry page and named build assets. Response headers restrict scripts and block renderer connections. The development server is restricted to its exact loopback origin. Packaged builds ignore the development URL.

@@ -4,7 +4,7 @@
 
 Ubuntu x64 needs the official executable at `~/.local/bin/agy`, `/usr/local/bin/agy` or `/usr/bin/agy`. Use a regular file owned by you or root without group or world write permission. Restart Relay after installation.
 
-Open **F2 → Model gateway → Enable external requests**, then **Antigravity → Check models and quota**. Review the account check. Relay runs `--version`, `login --status`, `models` and `usage --json` from a temporary directory. Without a dedicated profile this uses the installed account for metadata only. You can preview a route. Sending remains disabled.
+For conversation use **RELAY Core → Models and instructions → Enable model connections → Check Antigravity**. For a separate task open **F2 → Model gateway → Enable external requests**, then **Antigravity → Check models and quota**. Review the account check. Relay runs `--version`, `login --status`, `models` and `usage --json` from a temporary directory. Without a dedicated profile this uses the installed account for metadata only. You can preview a route. Sending remains disabled.
 
 To enable reviewed tasks, create a separate, empty CLI home for Relay. Only use an account with billing disabled. Follow [Google's login flow](https://antigravity.google/docs/install/?tab=cli) yourself. For the per-user installation, run this once outside your project.
 

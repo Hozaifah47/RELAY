@@ -1,5 +1,7 @@
 # Phase 10 · Linux acceptance
 
+This review records the earlier Linux candidate. See [current status](STATUS.md) for changes to Core, package checks and desktop acceptance.
+
 ## Reproduction
 
 Use the [pinned toolchain](../README.md#run) in a clean checkout on Ubuntu x64. Install dependencies with `npm ci` and install the matching browser with `npm run browser:install`. See the [test prerequisites](../README.md#verify). The optional CLI scenario needs both local installations and Bubblewrap. It creates empty sessions with no account or prompt.

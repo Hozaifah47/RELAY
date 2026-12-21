@@ -9,6 +9,7 @@ Start with [the latest checkpoint](docs/STATUS.md) and [the ten-phase roadmap](d
 - Prioritize launching and managing new installed Codex and OpenCode sessions from RELAY. Keep existing terminal sessions separate. See the [session and gateway review](docs/GATEWAY-REVIEW.md).
 - Keep Ember V3 separate from RELAY branding. Before changing the minimized desktop companion, read its [instructions](Ember-Terminal-v3/ember-companion/CODEX.md), [runtime guide](Ember-Terminal-v3/ember-companion/README.md) and [integration checks](docs/EMBER-REVIEW.md). Only real lifecycle events may drive fixed status messages.
 - Apply the anti-slop skill during interface development and testing when available. The user chose the during-development mode. Preserve the warm terminal style and keyboard workflow. See the [Phase 4 review](docs/CODEX-REVIEW.md) for the original permission coverage and limitations.
+- Keep new profiles empty in development and production. Isolate simulated agents and sample inputs in automated tests. Check the packaged app for demo content and preserve existing user profiles.
 - Distinguish local fixtures from authenticated integrations. The owner authorized their own accounts for RELAY integration tests through supported sign-in flows. Keep provider-native execution blocked where isolation cannot enforce permissions. Spending, external submissions and host changes require separate authorization. Keep personal details and credentials out of the repository.
 
 ## Verification and Git

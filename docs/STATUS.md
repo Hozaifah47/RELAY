@@ -1,5 +1,13 @@
 # Relay development
 
+## RELAY Core and clean startup · 21 December 2026
+
+Tested code `d281b9d` on `feature/relay-core` includes [Antigravity](ANTIGRAVITY.md) and [RELAY Core](RELAY-CORE.md). [Conversation](screenshots/core-home.png) is the landing view. The shared provider interface supports reviewed text tasks, selectable primary and fallback models, streaming, interruption and bounded worker-visible graph context. Migration 013 preserves local messages and preferences. Normal builds exclude test agents and sample content. Existing user profiles are preserved.
+
+- `npm test` passed 189 tests. Installed CLI and Antigravity contracts, workflows, Ember and both benchmarks passed. `RELAY_TEST_CLI=1 RELAY_TEST_UNSANDBOXED=1 npm run verify:foundation` passed 24 focused tests and 25 desktop cases. Three separately targeted cases covered blank production startup and private X11. All three companion cases passed there. After tightening the build guards, unit, installed CLI, type, lint and formatting checks passed again.
+- `npm run dist:linux` verified the alpha.4 archive. After a private window manager startup failure, a fresh X11 display passed standalone offline startup and ten packaged cases using an existing system Chromium helper in the extraction. Test servers and a disposable CLI verified replies. Codex and OpenCode opened empty isolated sessions. Live provider replies, native Xorg and a default sandboxed mounted launch remain open.
+- Next, verify every branch is included on main, repeat the complete suite in a clean checkout and record the exact package and shortcut results separately. See the [roadmap](ROADMAP.md#relay-core-and-production-cleanup).
+
 ## Antigravity adapter · 21 December 2026
 
 Tested code `8a81981` on `feature/antigravity-agents`. See [setup, files and verification boundaries](ANTIGRAVITY.md). `npm test` passed 183 cases. Both CLI contracts, account metadata, workflows, Ember, both benchmarks and `RELAY_TEST_CLI=1 RELAY_TEST_UNSANDBOXED=1 npm run verify:foundation` passed with 24 desktop cases and two X11-only cases deferred to packaging. The installed CLI listed eight eligible IDs and two quota windows. The successful turn and cancellation used a compiled fixture in Bubblewrap. The dedicated profile and live generations remain unverified. Next, reuse this boundary for RELAY Core.

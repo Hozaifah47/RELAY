@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 0.1.0-alpha.4 candidate
+
+- Open RELAY Core on launch. Search workspace conversations, review compiled prompts, switch models, interrupt replies and prepare missions while agent tasks continue.
+- Add compatible streaming endpoints and local servers to reviewed text routing. Migration 013 keeps conversation history in the local profile.
+- Start new profiles empty. Keep demo content, simulated providers and test transports out of regular builds.
+
 ### 0.1.0-alpha.3 candidate
 
 - Added reviewed Antigravity text tasks, dynamic model and quota checks, bounded streaming and fallback previews. Migration 012 stores reviewed graph annotations.
