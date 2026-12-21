@@ -7,6 +7,7 @@ export async function launchDesktop(
   notes: string,
   localCli = false,
   modelPort?: number,
+  scale?: 1.25,
 ) {
   const begin = Date.now();
   const app = await electron.launch({
@@ -23,6 +24,7 @@ export async function launchDesktop(
           ]),
       "--user-data-dir=" + join(home, "profile"),
       "--disable-gpu",
+      ...(scale ? ["--force-device-scale-factor=" + scale] : []),
     ],
     env: {
       HOME: home,

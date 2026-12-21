@@ -1,10 +1,11 @@
 import { test, expect } from "@playwright/test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { launchDesktop } from "./harness";
+import { privateFootprintKiB } from "./renderer-memory";
 import { defaultCompanion } from "../../src/shared/companion";
 
 test("X11 title bar maximizes, restores and minimizes to Ember", async ({}, info) => {
@@ -141,7 +142,7 @@ test("saves companion settings across relaunch and keeps Wayland disabled", asyn
   }
 });
 
-test("X11 desktop passes clicks through Ember and displays real agent states", async ({}, info) => {
+test("X11 desktop passes clicks through Ember and displays real lifecycle events", async ({}, info) => {
   const sustained = process.env.RELAY_TEST_SUSTAINED === "1";
   if (sustained) test.setTimeout(110000);
   test.skip(
@@ -149,7 +150,10 @@ test("X11 desktop passes clicks through Ember and displays real agent states", a
     "Needs a dedicated composited X11 test desktop",
   );
   const home = await mkdtemp(join(tmpdir(), "relay-ember-x11-"));
-  const { app, page, errors } = await launchDesktop(home, home);
+  const notes = join(home, "notes");
+  await mkdir(notes);
+  await writeFile(join(notes, "review.md"), "Playback timing decision");
+  const { app, page, errors } = await launchDesktop(home, notes);
   const child = app.process();
   try {
     const { id, receiver } = await app.evaluate(
@@ -265,15 +269,29 @@ test("X11 desktop passes clicks through Ember and displays real agent states", a
       prefs,
     );
     await expect.poll(async () => (await pixel())?.x).toBeLessThan(180);
-    await page.evaluate(() =>
-      window.relay.agentStart({
-        original: "Private task",
-        goal: "Private task",
-        project: null,
-      }),
-    );
+    const exercise = process.env.RELAY_TEST_ACCEPTANCE === "1";
+    if (exercise) {
+      await page.evaluate(() =>
+        window.relay.agentStart({
+          original: "Private task",
+          goal: "Private task",
+          project: null,
+        }),
+      );
+      await expect.poll(events).toContain("working");
+    } else {
+      const state = await page.evaluate(async () => {
+        const project = (await window.relay.pick({})).project!;
+        const preview = await window.relay.plan({
+          project,
+          goal: "Playback timing",
+          budget: 2000,
+        });
+        return preview.current?.state;
+      });
+      expect(state).toBe("waiting");
+    }
     await expect.poll(events).toContain("review");
-    expect(await events()).toContain("working");
     await expect.poll(async () => (await pixel())?.x).toBeGreaterThan(275);
     execFileSync("import", [
       "-window",
@@ -297,6 +315,9 @@ test("X11 desktop passes clicks through Ember and displays real agent states", a
         }
       };
       const initial = privateKiB();
+      const before = sustained
+        ? await privateFootprintKiB(page, pid)
+        : undefined;
       const sample = await app.evaluate(
         async ({ app }, { pid, duration }) => {
           const read = () => app.getAppMetrics().find((m) => m.pid === pid);
@@ -310,6 +331,10 @@ test("X11 desktop passes clicks through Ember and displays real agent states", a
         },
         { pid, duration },
       );
+      const after = sustained
+        ? await privateFootprintKiB(page, pid)
+        : undefined;
+      expect((await pixel())?.pid).toBe(pid);
       console.log(
         "Ember renderer",
         mode,
@@ -318,6 +343,8 @@ test("X11 desktop passes clicks through Ember and displays real agent states", a
           duration,
           initialPrivateKiB: initial,
           finalPrivateKiB: privateKiB(),
+          initialFootprintKiB: before,
+          finalFootprintKiB: after,
         }),
       );
     };
@@ -326,35 +353,58 @@ test("X11 desktop passes clicks through Ember and displays real agent states", a
     await expect.poll(count).toBe(2);
     await toggle(true);
     await expect.poll(count).toBe(3);
-    for (let i = 0; i < 2; i++) {
-      await expect
-        .poll(() =>
-          page.evaluate(
-            async () => (await window.relay.agentStatus({})).agent?.status,
-          ),
-        )
-        .toBe("waiting");
+    if (exercise) {
+      for (let i = 0; i < 2; i++) {
+        await expect
+          .poll(() =>
+            page.evaluate(
+              async () => (await window.relay.agentStatus({})).agent?.status,
+            ),
+          )
+          .toBe("waiting");
+        await page.evaluate(async () => {
+          const s = (await window.relay.agentStatus({})).agent!;
+          return window.relay.agentDecide({
+            id: s.id,
+            digest: s.pending!.hash,
+            allow: false,
+            lifetime: "once",
+          });
+        });
+      }
       await page.evaluate(async () => {
         const s = (await window.relay.agentStatus({})).agent!;
-        return window.relay.agentDecide({
-          id: s.id,
-          digest: s.pending!.hash,
-          allow: false,
-          lifetime: "once",
-        });
+        await window.relay.agentInterrupt({ id: s.id });
+        await window.relay.agentResume({ id: s.id });
       });
+      await expect.poll(events).toContain("paused");
+      await expect.poll(events).toContain("done");
+      await page.evaluate(() =>
+        window.relay.agentProbe({ target: "installed" }).catch(() => {}),
+      );
+      await expect.poll(events).toContain("blocked");
+    } else {
+      const decide = (decision: "pause" | "deny") =>
+        page.evaluate(async (decision) => {
+          const { project, current } = await window.relay.snapshot({});
+          if (!project || !current?.payload)
+            throw Error("Missing digest review.");
+          const { id, seq, payload } = current;
+          const result = await window.relay.decide({
+            project,
+            id,
+            seq,
+            digest: payload.digest,
+            decision,
+          });
+          return result.current?.state;
+        }, decision);
+      expect(await decide("pause")).toBe("paused");
+      await expect.poll(events).toContain("paused");
+      expect(await decide("deny")).toBe("denied");
+      await expect.poll(async () => (await events()).at(-1)).toBe("idle");
+      expect(await readdir(notes)).toEqual(["review.md"]);
     }
-    await page.evaluate(async () => {
-      const s = (await window.relay.agentStatus({})).agent!;
-      await window.relay.agentInterrupt({ id: s.id });
-      await window.relay.agentResume({ id: s.id });
-    });
-    await expect.poll(events).toContain("paused");
-    await expect.poll(events).toContain("done");
-    await page.evaluate(() =>
-      window.relay.agentProbe({ target: "installed" }).catch(() => {}),
-    );
-    await expect.poll(events).toContain("blocked");
     await page.evaluate(
       (settings) =>
         window.relay.saveCompanion({
