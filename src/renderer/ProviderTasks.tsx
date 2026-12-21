@@ -84,7 +84,11 @@ export function ProviderTasks({
               {c.provider} {c.version} · {status(c)}
               {c.endpoint && (
                 <small>
-                  {c.cli ? "Local models · " : ""}
+                  {c.cliApi
+                    ? "External API · "
+                    : c.cli
+                      ? "Local models · "
+                      : ""}
                   {c.endpoint}
                 </small>
               )}
@@ -109,6 +113,12 @@ export function ProviderTasks({
                   : "Check models and quota"}
             </button>
           </div>
+          {c.cliApi && (
+            <small>
+              Choose this route under Preferred model. Each check and send
+              requires approval.
+            </small>
+          )}
           {c.checked && (
             <small>
               Checked {new Date(c.checked).toLocaleTimeString()} ·{" "}
@@ -269,6 +279,15 @@ export function ProviderTasks({
               tokens · reported total {t.tokens ?? "unavailable"}
             </small>
             <p role="status">{t.log.join(" ")}</p>
+            {t.wire &&
+              state.catalogs
+                .filter((c) => c.cliApi && c.provider === t.model.provider)
+                .map((c) => (
+                  <p key={c.provider}>
+                    External request to {c.endpoint} using the configured API
+                    key. The service may charge for use.
+                  </p>
+                ))}
             {t.retryGoal && (
               <p>
                 Model gateway offers a public chat fallback for the last failed

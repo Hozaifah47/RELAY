@@ -1,4 +1,4 @@
-import { LocalCliProvider } from "./adapters/local-cli";
+import { cliProviders } from "./adapters/cli-provider";
 import { modelAccessAllowed } from "../shared/delegation";
 import { exercises } from "../shared/build";
 import { watch, type FSWatcher } from "chokidar";
@@ -46,21 +46,10 @@ function start() {
   };
   const cli = new CliSessions(core.authority, installed, core.activity);
   const models = configuredProviders();
-  const local = models.find((p) => p.initial.provider === "Local");
   const agents = new Delegation(core, [
     ...(process.argv[6] ? [new AntigravityProvider(process.argv[6])] : []),
     ...models,
-    ...(["codex", "opencode"] as const).flatMap((name) => {
-      const binary = installed[name];
-      return local && binary
-        ? [
-            new LocalCliProvider(
-              { name, installation: binary, backing: "Local" },
-              local,
-            ),
-          ]
-        : [];
-    }),
+    ...cliProviders(installed, models, process.env.RELAY_CLI_API === "1"),
   ]);
   const personal = new PersonalTools(core);
   const team = exercises

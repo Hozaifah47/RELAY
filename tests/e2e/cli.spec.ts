@@ -13,6 +13,39 @@ import { dirname, join, resolve } from "node:path";
 import { discover } from "../../src/main/discovery";
 import { launchDesktop } from "./harness";
 
+async function installClis(home: string) {
+  // Only the executables and minimal package metadata enter the disposable profile.
+  const local = join(home, ".local");
+  await mkdir(join(local, "bin"), { recursive: true });
+  for (const name of ["codex", "opencode"] as const) {
+    const runtime = discover(undefined, undefined, name);
+    if (!runtime) throw Error("Missing " + name);
+    const pkg = name === "codex" ? "@openai/codex" : "@opencode/cli";
+    const root = join(local, "lib/node_modules", pkg);
+    const entry = join(
+      root,
+      "bin",
+      name === "codex" ? "codex.js" : "opencode.exe",
+    );
+    const binary =
+      name === "codex"
+        ? join(
+            root,
+            "node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex",
+          )
+        : entry;
+    await mkdir(dirname(entry), { recursive: true });
+    await mkdir(dirname(binary), { recursive: true });
+    if (entry !== binary) await writeFile(entry, "");
+    await copyFile(runtime.path, binary);
+    await writeFile(
+      join(root, "package.json"),
+      JSON.stringify({ name: pkg, version: runtime.version }),
+    );
+    await symlink(entry, join(local, "bin", name));
+  }
+}
+
 test("manages two installed CLI sessions with no account access", async ({}, info) => {
   test.skip(
     process.env.RELAY_TEST_CLI !== "1",
@@ -42,36 +75,7 @@ test("manages two installed CLI sessions with no account access", async ({}, inf
     await once(server, "listening");
     const addr = server.address();
     if (!addr || typeof addr === "string") throw Error();
-    // Only the executables and minimal package metadata enter the disposable profile.
-    const local = join(home, ".local");
-    await mkdir(join(local, "bin"), { recursive: true });
-    for (const name of ["codex", "opencode"] as const) {
-      const runtime = discover(undefined, undefined, name);
-      if (!runtime) throw Error("Missing " + name);
-      const pkg = name === "codex" ? "@openai/codex" : "@opencode/cli";
-      const root = join(local, "lib/node_modules", pkg);
-      const entry = join(
-        root,
-        "bin",
-        name === "codex" ? "codex.js" : "opencode.exe",
-      );
-      const binary =
-        name === "codex"
-          ? join(
-              root,
-              "node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex",
-            )
-          : entry;
-      await mkdir(dirname(entry), { recursive: true });
-      await mkdir(dirname(binary), { recursive: true });
-      if (entry !== binary) await writeFile(entry, "");
-      await copyFile(runtime.path, binary);
-      await writeFile(
-        join(root, "package.json"),
-        JSON.stringify({ name: pkg, version: runtime.version }),
-      );
-      await symlink(entry, join(local, "bin", name));
-    }
+    await installClis(home);
     const { app, page, errors } = await launchDesktop(
       home,
       home,
@@ -193,6 +197,77 @@ test("manages two installed CLI sessions with no account access", async ({}, inf
   } finally {
     server.close();
     server.closeAllConnections();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("reviews each API catalog in Team and keeps both out of chat", async ({}, info) => {
+  test.skip(
+    process.env.RELAY_TEST_CLI !== "1",
+    "Requires isolated CLI installations",
+  );
+  const home = await mkdtemp(resolve(".cache/relay-cli-api-"));
+  try {
+    await installClis(home);
+    const reviewKey = crypto.randomUUID();
+    const { app, page, errors } = await launchDesktop(home, home, true, {
+      reviewKey,
+    });
+    try {
+      const main = page.locator("main");
+      const button = (name: string) =>
+        main.getByRole("button", { name, exact: true });
+      await main
+        .locator("summary")
+        .filter({ hasText: "Models and instructions" })
+        .click();
+      await button("Enable model connections").click();
+      await expect(button("Check Codex")).toBeVisible();
+      await expect(
+        main.getByRole("button", { name: /Check (Codex|OpenCode)-API/ }),
+      ).toHaveCount(0);
+      await page.keyboard.press("F2");
+      await main.getByText("Model gateway · Local only").click();
+      await button("Enable external requests").click();
+      await main.getByText("Model gateway · External requests enabled").click();
+      await main
+        .locator("summary")
+        .filter({ hasText: "Local · unchecked" })
+        .click();
+      const reviews = await app.evaluateHandle(({ dialog }, key) => {
+        const seen: string[] = [];
+        dialog.showMessageBox = async (
+          _win,
+          opts?: Electron.MessageBoxOptions,
+        ) => {
+          const detail = opts?.detail ?? "";
+          const name = detail.match(/for (Codex-API|OpenCode-API) /)?.[1];
+          if (
+            !name ||
+            !detail.includes("https://example.invalid/v1") ||
+            !detail.includes("configured API key") ||
+            JSON.stringify(opts).includes(key)
+          )
+            throw Error("Unexpected API prompt");
+          seen.push(name);
+          return { response: 0, checkboxChecked: false };
+        };
+        return seen;
+      }, reviewKey);
+      const expected: string[] = [];
+      for (const name of ["Codex-API", "OpenCode-API"]) {
+        expected.push(name);
+        await button("Check " + name + " models").click();
+        await expect.poll(() => reviews.jsonValue()).toEqual(expected);
+        await expect(page.getByText(/Permission denied/).first()).toBeVisible();
+      }
+      expect(await page.locator("body").innerText()).not.toContain(reviewKey);
+      await page.screenshot({ path: info.outputPath("cli-api.png") });
+      expect(errors).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  } finally {
     await rm(home, { recursive: true, force: true });
   }
 });

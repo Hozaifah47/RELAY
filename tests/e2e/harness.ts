@@ -6,7 +6,7 @@ export async function launchDesktop(
   home: string,
   notes: string,
   localCli = false,
-  modelPort?: number,
+  modelPort?: number | { reviewKey: string },
   scale?: 1.25,
 ) {
   const begin = Date.now();
@@ -28,9 +28,15 @@ export async function launchDesktop(
     ],
     env: {
       HOME: home,
-      ...(modelPort
-        ? { RELAY_COMPATIBLE_URL: "http://127.0.0.1:" + modelPort + "/v1" }
-        : {}),
+      ...(typeof modelPort === "object"
+        ? {
+            RELAY_CLI_API: "1",
+            RELAY_COMPATIBLE_URL: "https://example.invalid/v1",
+            RELAY_COMPATIBLE_KEY: modelPort.reviewKey,
+          }
+        : modelPort
+          ? { RELAY_COMPATIBLE_URL: "http://127.0.0.1:" + modelPort + "/v1" }
+          : {}),
       DISPLAY: process.env.DISPLAY!,
       XDG_SESSION_TYPE: process.env.RELAY_TEST_X11 === "1" ? "x11" : "wayland",
       XAUTHORITY:

@@ -19,6 +19,7 @@ export type Candidate = z.infer<typeof candidate>;
 export const catalog = z.strictObject({
   provider: modelName,
   cli: cliName.optional(),
+  cliApi: z.literal(true).optional(),
   endpoint: z.string().max(300).optional(),
   version: z.string().max(40).optional(),
   checked: z.number().optional(),

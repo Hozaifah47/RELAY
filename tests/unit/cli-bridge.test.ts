@@ -1,6 +1,9 @@
 import { expect, it } from "vitest";
 import { checkRequest } from "../../src/core/adapters/cli-bridge";
-import { LocalCliProvider } from "../../src/core/adapters/local-cli";
+import {
+  CliModelProvider,
+  cliProviders,
+} from "../../src/core/adapters/cli-provider";
 import { CompatibleProvider } from "../../src/core/adapters/compatible";
 
 it("restricts the private model interface to the reviewed input and model", () => {
@@ -45,7 +48,7 @@ it("rejects an external endpoint for either local CLI", () => {
   for (const name of ["codex", "opencode"] as const)
     expect(
       () =>
-        new LocalCliProvider(
+        new CliModelProvider(
           {
             name,
             installation: { version: "1.0.0", path: "/bin/agent" },
@@ -54,4 +57,65 @@ it("rejects an external endpoint for either local CLI", () => {
           remote,
         ),
     ).toThrow();
+});
+
+it("requires opt-in, an installed runtime and a keyed HTTPS service for API tasks", () => {
+  const installed = { codex: { version: "1.0.0", path: "/bin/codex" } };
+  const local = new CompatibleProvider("http://127.0.0.1:11434/v1");
+  const unkeyed = new CompatibleProvider("https://example.invalid/v1");
+  const value = crypto.randomUUID();
+  const remote = new CompatibleProvider("https://example.invalid/v1", value);
+  const names = (enable: boolean) =>
+    cliProviders(installed, [remote, local, unkeyed], enable).map(
+      (p) => p.initial.provider,
+    );
+  expect(names(false)).toEqual(["Codex"]);
+  expect(names(true)).toEqual(["Codex-API", "Codex"]);
+  expect(cliProviders({}, [remote], true)).toEqual([]);
+  expect(JSON.stringify(remote)).not.toContain(value);
+  expect(() => remote.checkText("prefix " + value)).toThrow();
+  expect(
+    () =>
+      new CliModelProvider(
+        { name: "codex", installation: installed.codex, backing: "Compatible" },
+        unkeyed,
+      ),
+  ).toThrow();
+});
+
+it("blocks a reflected API credential split over response fragments", async () => {
+  const value = crypto.randomUUID();
+  const service = new CompatibleProvider(
+    "https://example.invalid/v1",
+    value,
+    async () => {
+      const messages = ["answer " + value.slice(0, 15), value.slice(15)];
+      return new Response(
+        messages
+          .map(
+            (content) =>
+              "data: " +
+              JSON.stringify({ choices: [{ delta: { content } }] }) +
+              "\n\n",
+          )
+          .join(""),
+      );
+    },
+  );
+  const agent = service.create({
+    provider: "Compatible",
+    id: "sample",
+    label: "sample",
+    role: "light",
+    capabilities: ["text", "stream"],
+  });
+  const turn = agent.runTurn("Hello")[Symbol.asyncIterator]();
+  expect((await turn.next()).value).toEqual({
+    kind: "message",
+    text: "answer ",
+  });
+  await expect(turn.next()).rejects.toMatchObject({
+    kind: "sensitive content",
+  });
+  agent.close();
 });

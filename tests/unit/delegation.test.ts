@@ -344,6 +344,7 @@ it("blocks stale approval, absent grant, revoked provider and changed availabili
 });
 it("rejects a changed runtime version between review and local dispatch", async () => {
   info = { ...info, cli: "codex", version: "1.0.0" };
+  agents = new Delegation(core, [{ ...provider, initial: info }]);
   await agents.discover(info.provider, signal);
   const task = await agents.preview(draft, signal);
   info = { ...info, version: "2.0.0" };

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 0.1.0-alpha.9 candidate
+
+- Add opt-in Codex-API and OpenCode-API tasks in Team. Each catalog check and send needs a new review of the destination. Choose the model explicitly.
+- Keep the compatible service key out of CLI sessions and serialized provider state. Reject exact key echoes across streamed fragments and filter matching model IDs.
+
 ### 0.1.0-alpha.8 candidate
 
 - Run reviewed text tasks through fresh Codex App Server and OpenCode ACP sessions using a local model. Keep existing terminal sessions, signed-in accounts and project directories separate.

@@ -1,5 +1,5 @@
 import { it, expect, vi } from "vitest";
-import { LocalCliProvider } from "../../src/core/adapters/local-cli";
+import { CliModelProvider } from "../../src/core/adapters/cli-provider";
 import { CompatibleProvider } from "../../src/core/adapters/compatible";
 import { Relay } from "../../src/core/relay";
 import { Delegation } from "../../src/core/delegation";
@@ -55,6 +55,94 @@ it("opens both isolated CLI sessions, stops independently, rejects stale stops a
 }, 45000);
 
 it.each(["codex", "opencode"] as const)(
+  "keeps %s isolated from the credential and forwards only the reviewed text to a simulated API",
+  async (name) => {
+    const home = mkdtempSync(join(tmpdir(), "relay-cli-api-"));
+    const core = new Relay(home, "migrations");
+    const value = crypto.randomUUID();
+    const endpoint = "https://example.invalid/v1";
+    const requests: { url: string; authorized: boolean; body?: string }[] = [];
+    const api = new CompatibleProvider(endpoint, value, async (url, init) => {
+      requests.push({
+        url: String(url),
+        authorized:
+          new Headers(init?.headers).get("Authorization") ===
+            "Bearer " + value && init?.redirect === "error",
+        body: init?.body?.toString(),
+      });
+      if (String(url) === endpoint + "/models")
+        return Response.json({ data: [{ id: "sample" }, { id: value }] });
+      return new Response(
+        'data: {"choices":[{"delta":{"content":"Verified"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+      );
+    });
+    const route = new CliModelProvider(
+      {
+        name,
+        installation: discover(undefined, undefined, name)!,
+        backing: "Compatible",
+      },
+      api,
+    );
+    const provider = route.initial.provider;
+    const agents = new Delegation(core, [route], 15000);
+    const signal = new AbortController().signal;
+    const input = {
+      goal: "A synthetic task",
+      project: null,
+      role: "auto" as const,
+    };
+    try {
+      await expect(agents.discover(provider, signal, true)).rejects.toThrow();
+      expect(requests).toHaveLength(0);
+      await agents.discover(provider, signal);
+      expect(agents.state.catalogs[0].models.map((m) => m.id)).toEqual([
+        "sample",
+      ]);
+      await expect(agents.preview(input, signal)).rejects.toThrow();
+      await expect(
+        agents.preview(
+          { ...input, preferred: { provider, id: "missing" } },
+          signal,
+        ),
+      ).rejects.toThrow();
+      const draft = { ...input, preferred: { provider, id: "sample" } };
+      const job = await agents.preview(draft, signal);
+      const wire = job.wire;
+      expect(requests).toHaveLength(1);
+      await agents.dispatch(job.id, job.digest, signal);
+      await vi.waitFor(() => expect(job.status).toBe("completed"), {
+        timeout: 17000,
+      });
+      expect(job.output).toBe("Verified");
+      expect(requests.map((r) => r.url)).toEqual(
+        ["/models", "/models", "/chat/completions"].map(
+          (path) => endpoint + path,
+        ),
+      );
+      expect(requests.every((r) => r.authorized)).toBe(true);
+      expect(JSON.parse(requests[2].body!)).toEqual({
+        model: "sample",
+        messages: [{ role: "user", content: wire }],
+        stream: true,
+        max_tokens: 1024,
+      });
+      expect(JSON.stringify([agents.state, requests])).not.toContain(value);
+      expect(JSON.stringify(agents.state.history)).not.toContain(input.goal);
+      core.authority.block("local", "model", "Compatible");
+      await expect(agents.discover(provider, signal)).rejects.toThrow();
+      await expect(agents.preview(draft, signal)).rejects.toThrow();
+      expect(requests).toHaveLength(3);
+    } finally {
+      agents.clear();
+      core.db.close();
+      rmSync(home, { recursive: true, force: true });
+    }
+  },
+  25000,
+);
+
+it.each(["codex", "opencode"] as const)(
   "runs an isolated %s text task, checking policy and cancelling pending work",
   async (name) => {
     const home = mkdtempSync(join(tmpdir(), "relay-cli-task-"));
@@ -80,7 +168,7 @@ it.each(["codex", "opencode"] as const)(
         );
       },
     );
-    const provider = new LocalCliProvider(
+    const provider = new CliModelProvider(
       {
         name,
         installation: discover(undefined, undefined, name)!,

@@ -121,6 +121,9 @@ export class Delegation {
       "owner",
       provider,
       ...(runtime ? [runtime.name, runtime.backing] : []),
+      ...(runtime?.backing === "Compatible"
+        ? [runtime.name === "codex" ? "Codex" : "OpenCode"]
+        : []),
     ]) {
       if (runtime && action === "send")
         policy.guard(runtime.name, "session", policy.project, worker, personal);
@@ -131,7 +134,8 @@ export class Delegation {
   }
   async discover(name: string, signal: AbortSignal, personal = false) {
     const p = this.providers.get(name);
-    if (!p || this.running) throw Error("Provider unavailable or active.");
+    if (!p || this.running || (personal && p.initial.cliApi))
+      throw Error("Provider unavailable or active.");
     this.guard(name, "probe", false, personal);
     this.core.authority.reviewed(
       {
@@ -148,7 +152,13 @@ export class Delegation {
     this.catalogs.set(name, p.initial);
     const info = catalog.parse(await p.discover(signal));
     signal.throwIfAborted();
-    if (info.provider !== name || info.models.some((m) => m.provider !== name))
+    if (
+      info.provider !== name ||
+      info.cli !== p.initial.cli ||
+      info.cliApi !== p.initial.cliApi ||
+      info.endpoint !== p.initial.endpoint ||
+      info.models.some((m) => m.provider !== name)
+    )
       throw Error("Unexpected provider.");
     this.catalogs.set(name, info);
   }
@@ -240,12 +250,19 @@ export class Delegation {
     turn?: string,
     dialogue?: Job["dialogue"],
   ) {
+    const requested = draft.preferred;
+    const apiTask =
+      requested && this.providers.get(requested.provider)?.initial.cliApi;
     const available = [...this.catalogs.values()]
       .filter(
         (c) =>
           c.status === "ready" && c.checked && Date.now() - c.checked < 300000,
       )
+      .filter((c) =>
+        apiTask ? !turn && c.provider === requested.provider : !c.cliApi,
+      )
       .flatMap((c) => c.models)
+      .filter((m) => !apiTask || m.id === requested.id)
       .filter((m) => {
         try {
           this.guard(m.provider, "send", !!draft.graph || !!turn, !!turn);
@@ -339,6 +356,7 @@ export class Delegation {
       fresh.provider !== m.provider ||
       fresh.endpoint !== current?.endpoint ||
       fresh.cli !== current?.cli ||
+      fresh.cliApi !== current?.cliApi ||
       (fresh.cli && fresh.version !== current?.version) ||
       fresh.models.some((x) => x.provider !== m.provider)
     )

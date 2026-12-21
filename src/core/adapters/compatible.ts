@@ -55,9 +55,21 @@ const chunk = z.object({
 });
 export class CompatibleProvider implements AgentProvider {
   readonly initial: Catalog;
+  readonly #key?: string;
+  get keyedApi() {
+    return (
+      this.initial.provider === "Compatible" &&
+      !!this.#key &&
+      /^[!-~]+$/.test(this.#key)
+    );
+  }
+  checkText(text: string) {
+    if (this.#key && text.includes(this.#key))
+      throw new ModelError("sensitive content");
+  }
   constructor(
     private endpoint: string,
-    private key?: string,
+    key?: string,
     private http: typeof fetch = fetch,
   ) {
     const url = new URL(endpoint);
@@ -72,6 +84,7 @@ export class CompatibleProvider implements AgentProvider {
       url.href !== endpoint
     )
       throw Error("Invalid compatible model endpoint.");
+    this.#key = key;
     this.initial = {
       provider: local ? "Local" : "Compatible",
       endpoint,
@@ -90,7 +103,7 @@ export class CompatibleProvider implements AgentProvider {
       credentials: "omit",
       headers: {
         ...(body ? { "Content-Type": "application/json" } : {}),
-        ...(this.key ? { Authorization: "Bearer " + this.key } : {}),
+        ...(this.#key ? { Authorization: "Bearer " + this.#key } : {}),
       },
     }).catch(() => {
       throw new ModelError("unavailable");
@@ -122,6 +135,7 @@ export class CompatibleProvider implements AgentProvider {
       for (const m of models.parse(JSON.parse(json)).data) {
         if (
           !modelName.safeParse(m.id).success ||
+          (this.#key && m.id.includes(this.#key)) ||
           (m.capabilities &&
             (!m.capabilities.includes("chat") ||
               !m.capabilities.includes("stream")))
@@ -158,6 +172,7 @@ export class CompatibleProvider implements AgentProvider {
   }
   create(model: Candidate): AgentAdapter {
     const control = new AbortController(),
+      key = this.#key,
       request = this.request.bind(this);
     if (
       model.provider !== this.initial.provider ||
@@ -185,7 +200,8 @@ export class CompatibleProvider implements AgentProvider {
             max_tokens: 1024,
           }),
         );
-        let stopped = false;
+        let stopped = false,
+          held = "";
         for await (const line of lines(response)) {
           if (!line || line.startsWith(":")) continue;
           if (!line.startsWith("data:"))
@@ -193,6 +209,7 @@ export class CompatibleProvider implements AgentProvider {
           const data = line.slice(5).trim();
           if (data === "[DONE]") {
             if (!stopped) throw new ModelError("interrupted");
+            if (held) yield { kind: "message", text: held };
             yield { kind: "end", status: "completed" };
             return;
           }
@@ -204,8 +221,20 @@ export class CompatibleProvider implements AgentProvider {
               (item.finish_reason && item.finish_reason !== "stop")
             )
               throw new ModelError("interrupted");
-            if (item.delta.content)
-              yield { kind: "message", text: item.delta.content };
+            if (item.delta.content) {
+              const text = held + item.delta.content;
+              if (key && text.includes(key))
+                throw new ModelError("sensitive content");
+              // Hold a possible credential prefix until the next stream fragment.
+              let keep = key ? Math.min(text.length, key.length - 1) : 0;
+              while (keep && !text.endsWith(key!.slice(0, keep))) keep--;
+              held = text.slice(text.length - keep);
+              if (keep < text.length)
+                yield {
+                  kind: "message",
+                  text: text.slice(0, text.length - keep),
+                };
+            }
             stopped = item.finish_reason === "stop";
           }
           if (frame.usage)

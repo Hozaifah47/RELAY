@@ -22,7 +22,7 @@ export function Core({
   const [checking, check] = useState("");
   if (!chat) return null;
   const { settings, turns, linked } = chat;
-  const providers = data.delegation?.catalogs ?? [];
+  const providers = data.delegation?.catalogs.filter((c) => !c.cliApi) ?? [];
   const tasks = data.delegation?.tasks ?? [];
   const options = providers.flatMap((c) => (canSend(c) ? c.models : []));
   const workspaceOffline = data.gateway?.localOnly !== false;

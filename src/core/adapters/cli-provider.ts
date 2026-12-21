@@ -9,21 +9,55 @@ import type { AgentAdapter, AgentEvent } from "./agent";
 import type { CompatibleProvider } from "./compatible";
 import { ModelError } from "./model";
 
-export class LocalCliProvider implements AgentProvider {
+export function cliProviders(
+  installed: Partial<Record<CliName, Installation | undefined>>,
+  models: CompatibleProvider[],
+  enableApi: boolean,
+) {
+  return (["codex", "opencode"] as const).flatMap((name) => {
+    const installation = installed[name];
+    if (!installation) return [];
+    return models.flatMap((target) => {
+      if (target.initial.provider === "Local")
+        return [
+          new CliModelProvider(
+            { name, installation, backing: "Local" },
+            target,
+          ),
+        ];
+      if (enableApi && target.keyedApi)
+        return [
+          new CliModelProvider(
+            { name, installation, backing: "Compatible" },
+            target,
+          ),
+        ];
+      return [];
+    });
+  });
+}
+
+export class CliModelProvider implements AgentProvider {
   readonly initial: Catalog;
   constructor(
     readonly runtime: {
       name: CliName;
       installation: Installation;
-      backing: string;
+      backing: "Local" | "Compatible";
     },
-    private local: CompatibleProvider,
+    private target: CompatibleProvider,
   ) {
-    if (local.initial.provider !== "Local" || runtime.backing !== "Local")
+    const api = runtime.backing === "Compatible";
+    if (
+      target.initial.provider !== runtime.backing ||
+      (api && !target.keyedApi)
+    )
       throw new ModelError("policy");
+    const label = runtime.name === "codex" ? "Codex" : "OpenCode";
     this.initial = {
-      ...local.initial,
-      provider: runtime.name === "codex" ? "Codex" : "OpenCode",
+      ...target.initial,
+      provider: api ? label + "-API" : label,
+      ...(api ? { cliApi: true } : {}),
       version: runtime.installation.version,
       cli: runtime.name,
       status: bridgeRuntime() ? "unchecked" : "absent",
@@ -31,10 +65,11 @@ export class LocalCliProvider implements AgentProvider {
   }
   async discover(signal: AbortSignal) {
     if (!bridgeRuntime()) return { ...this.initial, status: "absent" as const };
-    const catalog = await this.local.discover(signal);
-    const { provider, cli, version } = this.initial;
+    const catalog = await this.target.discover(signal);
+    const { provider, cli, cliApi, version } = this.initial;
     return {
       ...catalog,
+      cliApi,
       provider,
       cli,
       version,
@@ -54,11 +89,17 @@ export class LocalCliProvider implements AgentProvider {
             { bridge, version: installation.version },
           )
         : new Acp("OpenCode", "/tmp", installation, bridge);
-    const target = this.local.create({ ...model, provider: "Local" });
+    const endpoint = this.target;
+    const target = endpoint.create({
+      ...model,
+      provider: this.runtime.backing,
+    });
     return {
       probe: () => ({
         runtime: model.provider,
-        authentication: "not required",
+        authentication: endpoint.keyedApi
+          ? "configured API key"
+          : "not required",
         capabilities: ["text", "stream", "cancel"],
       }),
       async open(resume) {
@@ -71,6 +112,7 @@ export class LocalCliProvider implements AgentProvider {
       },
       async *runTurn(prompt): AsyncGenerator<AgentEvent> {
         recheck();
+        endpoint.checkText(prompt);
         const result = readCli(cli, prompt).catch(() => {
           bridge.close();
           target.close();

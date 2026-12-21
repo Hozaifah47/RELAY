@@ -29,7 +29,7 @@ Choose **Team** from Core to preview a text task. The workspace connection is se
 | [Antigravity](ANTIGRAVITY.md) | Preview Helium or Hydrogen variants from the current CLI listing. | Version 1.6.1 reported enabled tools. Sending is blocked even with a dedicated profile. Other versions must confirm zero tools before receiving text. |
 | Local | The default endpoint is `http://127.0.0.1:11434/v1`. Start a compatible server separately and select **Check Local**. | No model installation, scanning or background probing. Loopback also requires explicit connection and send approvals. |
 | Compatible API | Launch with `RELAY_COMPATIBLE_URL` set to a trusted HTTPS endpoint ending in `/v1`. An optional `RELAY_COMPATIBLE_KEY` is used only with the configured endpoint. | Only use a trusted, unbilled service. Relay cannot impose a billing cap or guarantee provider retention practices. No automatic retry or credential forwarding on redirects. |
-| Codex and OpenCode | Choose a local model for one reviewed turn through App Server or ACP. **Installed CLI sessions** separately starts and stops empty sessions. | No signed-in inference, terminal takeover, project mounts or native actions. Each text turn starts fresh. |
+| Codex and OpenCode | Choose a local model or an [explicit API route](#api-tasks-through-an-installed-cli) for a reviewed turn through App Server or ACP. **Installed CLI sessions** separately starts and stops empty sessions. | No native account access, terminal takeover, project mounts or native actions. Each text turn starts fresh. |
 
 ### Local CLI tasks
 
@@ -47,6 +47,17 @@ RELAY_COMPATIBLE_URL=http://127.0.0.1:8080/v1 npm run dev
 ```
 
 Configure secrets through the launching process. Never commit them. The app does not load a project .env file. The compatible adapter expects a GET to `/models` with a data array of IDs and a streaming POST to `/chat/completions`. Optional context lengths constrain routing. When capabilities are listed, chat and streaming must both be present. Without that metadata, listed IDs are candidates and compatibility is unverified until an actual response. The adapter accepts text deltas, a stop finish reason, optional total usage and an SSE completion marker. Unsupported tools, malformed or incomplete streams fail. No provider output becomes a command.
+
+### API tasks through an installed CLI
+
+For a Team task, RELAY can send the reviewed text to a compatible HTTPS service while Codex or OpenCode runs in isolation. Use only a trusted, billing-disabled service. RELAY cannot verify charges or enforce a spending limit. This path uses a separate service key. Your usual CLI login stays outside the session.
+
+1. Use the same CLI and sandbox prerequisites as for [local tasks](#local-cli-tasks). In the environment that starts RELAY, set `RELAY_COMPATIBLE_URL` to the service's exact HTTPS address ending in `/v1`. Supply `RELAY_COMPATIBLE_KEY` privately. Set `RELAY_CLI_API=1` and restart RELAY. Leave secrets out of the URL and project files.
+2. Open **F2 → Model gateway → Enable external requests**. Expand the providers and select **Check Codex-API models** or **Check OpenCode-API models**. Verify the destination before approving. A catalog check sends the key to that service without a prompt.
+3. Select the exact CLI and model under **Preferred model**. Choose **Preview agent task**. In **Review send**, check the destination, model and full text, including any selected memory. Approval lets RELAY recheck the catalog and send the text once. Stopping the task cannot recall a submission.
+4. To remove these choices, unset `RELAY_CLI_API` and restart. The direct **Compatible** provider remains independently available while its URL is configured. To disconnect the service entirely, remove its URL and key from the launch environment and restart.
+
+These two CLI routes require fresh reviews. They never enter personal chat or automatic model selection. If the chosen model is unavailable, select another explicitly and review its preview.
 
 ## Controls
 
@@ -89,7 +100,7 @@ Choose **Tools → Choose file** to inspect UTF-8 Markdown, text or CSV up to 1 
 
 Press **F2 → Installed CLI sessions**. Launch Codex or OpenCode, review the native dialog and watch for **ready**. Both can stay open together. Each shows its version, model and session ID. Use **Stop Codex** or **Stop OpenCode** to close just one. The top Stop control closes both. A new launch starts fresh. Your terminal sessions stay separate.
 
-For Linux x64, start Relay with the supported npm installations on PATH. Each CLI needs Bubblewrap at `/usr/bin/bwrap` and permission to create private namespaces. OpenCode also needs the standard Ubuntu x64 runtime libraries. Missing support blocks launch. No home profile, project files or external network enter these sessions. Signed-in tasks, native tools and restoring existing terminal sessions are unavailable.
+For Linux x64, start Relay with the supported npm installations on PATH. Each CLI needs Bubblewrap at `/usr/bin/bwrap` and permission to create private namespaces. OpenCode also needs the standard Ubuntu x64 runtime libraries. Missing support blocks launch. No home profile, project files or external network enter these sessions. Native account sessions, CLI tools and restoring existing terminal sessions are unavailable.
 
 **F2 → Model gateway** starts in local-only mode. Anonymous model checks and submissions require separate reviews. The [Core provider guide](RELAY-CORE.md#providers) describes supported text turns and endpoint configuration.
 

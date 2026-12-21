@@ -68,6 +68,7 @@ function launch() {
           [
             "RELAY_COMPATIBLE_URL",
             "RELAY_COMPATIBLE_KEY",
+            "RELAY_CLI_API",
             "DISPLAY",
             "XAUTHORITY",
             "WAYLAND_DISPLAY",
@@ -268,6 +269,7 @@ async function openWindow() {
         if (!state.delegation || state.project !== cmd.args.project)
           throw Error("Workspace changed.");
         let detail: string;
+        let repeatable = false;
         if (cmd.op === "agentCatalog") {
           const name = cmd.args.provider;
           if (
@@ -280,15 +282,20 @@ async function openWindow() {
             (c) => c.provider === name,
           );
           const endpoint = catalog?.endpoint;
-          detail = catalog?.cli
-            ? `Read the local model catalog at ${endpoint} for ${name} ${catalog.version}? No CLI account or task will be sent. Each task needs a separate review.`
-            : endpoint
-              ? "Check the model catalog at " +
-                endpoint +
-                " with its configured credentials? No prompt will be sent."
-              : "Check " +
-                name +
-                " CLI sign-in, models and quota using its configured account. This contacts the provider. No project or task is sent.";
+          repeatable = !catalog?.cliApi;
+          if (catalog?.cliApi && cmd.args.personal)
+            throw Error("API-backed CLI tasks are available in Team only.");
+          detail = catalog?.cliApi
+            ? `Read models from ${endpoint} for ${name} ${catalog.version}? RELAY will send the configured API key to this service. No prompt or project data will be sent.`
+            : catalog?.cli
+              ? `Read the local model catalog at ${endpoint} for ${name} ${catalog.version}? No CLI account or task will be sent. Each task needs a separate review.`
+              : endpoint
+                ? "Check the model catalog at " +
+                  endpoint +
+                  " with its configured credentials? No prompt will be sent."
+                : "Check " +
+                  name +
+                  " CLI sign-in, models and quota using its configured account. This contacts the provider. No project or task is sent.";
         } else {
           const id = cmd.args.id;
           const t = state.delegation.tasks.find((t) => t.id === id);
@@ -316,24 +323,28 @@ async function openWindow() {
               (c) => c.provider === t.model.provider,
             );
             const endpoint = catalog?.endpoint;
-            detail = catalog?.cli
-              ? `Start ${catalog.provider} ${catalog.version} for one task?\nLocal model · ${t.model.id} at ${endpoint}\n\nThe isolated CLI and the local endpoint receive the prompt below. No project mount, CLI account or native tools. Only use a trusted, unbilled endpoint. Stop cannot recall a sent prompt.\n\n${t.wire}`
-              : endpoint
-                ? t.model.id +
-                  " at " +
-                  endpoint +
-                  "\nSend this prompt once with the configured credentials? This endpoint can store data and charge for usage. Only use a trusted, unbilled service. No tools.\n\n" +
-                  t.wire
-                : t.model.provider +
-                  " · " +
-                  t.model.id +
-                  "\nRecheck quota and send this exact request once with the isolated account. RELAY will withhold the prompt until the CLI reports zero tools. The CLI has network access. The provider can retain the request and consume quota. Cost is unknown and Relay cannot enforce a billing cap. Only proceed with a quota-only account. Stop cannot recall submitted text.\n\n" +
-                  t.wire;
+            detail = catalog?.cliApi
+              ? `Start ${catalog.provider} ${catalog.version} for one task?\nModel · ${t.model.id}\nExternal service · ${endpoint}\n\nRELAY will recheck the catalog and send the text below using the configured API key. The service may retain the text and charge for use. Only proceed with an unbilled service. The isolated CLI sees the text without the key, project files or native tools. Stop cannot recall a submitted request.\n\n${t.wire}`
+              : catalog?.cli
+                ? `Start ${catalog.provider} ${catalog.version} for one task?\nLocal model · ${t.model.id} at ${endpoint}\n\nThe isolated CLI and the local endpoint receive the prompt below. No project mount, CLI account or native tools. Only use a trusted, unbilled endpoint. Stop cannot recall a sent prompt.\n\n${t.wire}`
+                : endpoint
+                  ? t.model.id +
+                    " at " +
+                    endpoint +
+                    "\nSend this prompt once with the configured credentials? This endpoint can store data and charge for usage. Only use a trusted, unbilled service. No tools.\n\n" +
+                    t.wire
+                  : t.model.provider +
+                    " · " +
+                    t.model.id +
+                    "\nRecheck quota and send this exact request once with the isolated account. RELAY will withhold the prompt until the CLI reports zero tools. The CLI has network access. The provider can retain the request and consume quota. Cost is unknown and Relay cannot enforce a billing cap. Only proceed with a quota-only account. Stop cannot recall submitted text.\n\n" +
+                    t.wire;
           }
         }
         checkCaller();
         const key =
-          cmd.op === "agentCatalog" && state.permissions?.mode === "Autopilot"
+          cmd.op === "agentCatalog" &&
+          repeatable &&
+          state.permissions?.mode === "Autopilot"
             ? JSON.stringify([
                 generation,
                 reviewGeneration,

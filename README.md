@@ -13,7 +13,7 @@
 3. **Delegate.** Choose **Prepare agent task** for a reviewed text request, or **Create mission** to prepare a digest from approved notes. Review the diff before writing. Follow work in **Agents** while you chat. Minimize to let [Ember](docs/EMBER-REVIEW.md) signal when you’re needed.
 4. **Come back tomorrow.** Search the conversation, check **Team → Recent tasks**, reopen a mission or review a reminder in **Tools → Routines**. Schedules run while RELAY is open with their workspace selected.
 
-**Alpha.8 limits** · Use installed Codex and OpenCode for [reviewed local text tasks](docs/RELAY-CORE.md#local-cli-tasks). Each turn starts an isolated session backed by a model server you control on loopback. The CLIs have no account access, project mounts or native actions. Signed-in tasks remain blocked. [Antigravity 1.6.1](docs/ANTIGRAVITY.md) allows catalog previews only. Check the [roadmap](docs/ROADMAP.md) and [tested build](docs/STATUS.md) before relying on an integration.
+**Alpha.9 limits** · Installed Codex and OpenCode can run [local text tasks](docs/RELAY-CORE.md#local-cli-tasks). Team also offers [optional API tasks](docs/RELAY-CORE.md#api-tasks-through-an-installed-cli) with a separately configured service key. Each turn starts in isolation. Native account sign-in, project mounts and CLI tool actions remain blocked. [Antigravity 1.6.1](docs/ANTIGRAVITY.md) allows catalog previews only. Check the [roadmap](docs/ROADMAP.md) and [tested build](docs/STATUS.md) before relying on an integration.
 
 ## Run
 
@@ -61,7 +61,7 @@ For the companion desktop checks, build with `npm run build` and run `bash scrip
 
 Use `RELAY_TEST_SUSTAINED=1` for 30 seconds per motion setting and two Chromium private-footprint samples per setting. The normal build exercises a real local digest review. After `npm run verify:foundation`, `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` exercises simulated agent transitions in the separate acceptance build. See [Ember measurement details](docs/EMBER-REVIEW.md#sandboxed-measurements).
 
-Optional checks require additional resources. Run `npm run test:cli-local` with Codex, OpenCode, Bubblewrap and Ubuntu's system Python 3. The tests run both installed CLIs with synthetic requests and a simulated model endpoint. Set `RELAY_TEST_CLI=1` for the corresponding desktop scenario during foundation verification. It copies the executables into a disposable profile under `.cache`. Run `npm run test:catalog` only for an authorized public metadata check. It performs anonymous GETs with no message or generation.
+Optional checks require additional resources. Run `npm run test:cli-local` with Codex, OpenCode, Bubblewrap and Ubuntu's system Python 3. The tests run both installed CLIs with synthetic requests and simulated local and authenticated API responses. Set `RELAY_TEST_CLI=1` for the corresponding desktop scenarios during foundation verification. The suite checks refusal with a generated test key and copies the executables into a disposable profile under `.cache`. Run `npm run test:catalog` only for an authorized public metadata check. It performs anonymous GETs with no message or generation.
 
 ## Permissions and test isolation
 
@@ -79,7 +79,7 @@ The first build downloads packaging tools. Relay checks the AppImage launcher, d
 npm run dist:linux
 root="$PWD"
 work=$(mktemp -d)
-(cd "$work" && "$root/release/Relay-0.1.0-alpha.8.AppImage" --appimage-extract)
+(cd "$work" && "$root/release/Relay-0.1.0-alpha.9.AppImage" --appimage-extract)
 RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts ember-display.spec.ts objectgraph.spec.ts
 ```
@@ -87,7 +87,7 @@ RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
 To test the mounted image on a compatible Linux desktop, run the following command as a regular user. The test checks the running executable's read-only FUSE mount, renderer sandbox flags, SQLite, FTS5, network activity and shutdown. It rejects the extracted app and the unsandboxed test option.
 
 ```sh
-RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.8.AppImage" \
+RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.9.AppImage" \
   RELAY_TEST_STANDALONE=1 RELAY_TEST_MOUNTED=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts companion.spec.ts
 ```
