@@ -1,4 +1,49 @@
-# RELAY · alpha.8
+# RELAY · alpha.9
+
+## 21 December 2026 · Reviewed API tasks in Team
+
+Phase 10 remains open. Tested main `16a82bb1f8fb99a7700b9fc3aca9e93b81cc3240` contains every branch tip present at integration. GitHub's PR connector returned 404 and the GitHub CLI was unavailable. The push fast-forwarded main and a fresh fetch confirmed the revision. This handoff changes only the roadmap and status.
+
+[Team setup](RELAY-CORE.md#api-tasks-through-an-installed-cli) covers the optional **Codex-API** and **OpenCode-API** routes. They require an explicit model choice, a separate compatible service key and a trusted, unbilled HTTPS endpoint. The [worker](ARCHITECTURE.md#installed-cli-sessions) handles authentication. Each CLI receives the task in isolation without a project mount, host account or service key. Native account tasks remain blocked.
+
+### What the tests established
+
+- The [installed CLI contracts](../tests/contract/cli-local.test.ts) ran Codex 0.179.0 and OpenCode 2.2.7. They checked credentials, the exact request body, model selection, policy blocks and cancellation with simulated responses. [Unit coverage](../tests/unit/cli-bridge.test.ts) includes a key echoed across stream fragments.
+- A separate temporary run of the two API contracts used Node HTTPS bound to `127.0.0.1` and a one-day localhost certificate trusted only by the test process. Each run verified bearer authentication on two catalog reads and one streaming POST. Temporary files were removed. No external inference, personal history or live provider key was used.
+- The [desktop test](../tests/e2e/cli.spec.ts) checked that both Team prompts named the destination and omitted the test key. It declined each prompt and confirmed that personal chat excluded both routes. The desktop capture showed a separate external API label and endpoint alongside the local choices.
+
+### Verification from clean main
+
+The independent Ubuntu x64 clone used Node 24.24.0, `npm ci --prefer-offline --no-audit --no-fund` and `npm run browser:install`. Temporary Electron and extracted package copies used the existing [system sandbox helper](EMBER-REVIEW.md#ubuntu-xwayland-shortcut). Host settings stayed unchanged.
+
+| Checks | Results |
+| --- | --- |
+| `npm test`, `test:workflows`, `test:tools`, `test:team`, `test:gateway`, `test:og` | 216 unit, 14 workflow, 13 tool, 25 team, 22 gateway and 38 ObjectGraph cases passed. Some suites overlap. |
+| `test:cli-local`, `test:antigravity-local`, `test:ember` | Five installed CLI contracts, three isolated Antigravity checks and ten supplied plus three integration Ember tests passed. |
+| `bench:team`, `bench:og` | Two fixture workers took 190 ms and 203 ms in two runs. With 1,204 nodes, retrieval used 300 tokens versus 54,696 for the whole graph. Recall was 3/3 with 10/11 cache hits, a 5.88 ms warm median and 6.64 ms dispatch. |
+| `RELAY_TEST_CLI=1 npm run verify:foundation` | Runtime, type checks, lint, formatting, 24 focused cases, both builds and 27 desktop tests passed. One production case and three private X11 cases ran separately. |
+| `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` | Four private X11 cases passed, including 125% resize and mouse pass-through. |
+
+The 102-file profile opened in 1,040 ms and reopened in 710 ms. Indexing took 35 ms and search took 25 ms. Process-tree RSS measured 891,908 KiB idle and reached 1,116,600 KiB across five two-worker samples. Shared pages may count more than once. The 1,000-node Yggdrasil view opened in 212 ms with median and p95 focus frame intervals of 16.7 and 16.8 ms.
+
+### Package checks
+
+`npm run dist:linux` produced `Relay-0.1.0-alpha.9.AppImage` with 130,791,163 bytes and SHA-256 `0d3294b554f2aeca05a9e4f1091a3c1cc562b33692cffe440a54375174bae42f`. The launcher, icon, migrations and licenses passed inspection. Seven bundled Ember files matched the supplied runtime.
+
+- The [packaging checks](../README.md#linux-packaging) with `RELAY_TEST_CLI=1` passed 14 extracted desktop cases. Standalone launch at 125% verified SQLite, FTS5 and clean shutdown. Ten samples showed no Chromium web requests or app-owned TCP or UDP sockets during the startup check.
+- A separate packaged run sent two synthetic tasks to local Ollama `qwen2.5-coder:3b`. Codex returned 48 hours for two days and OpenCode returned 120 minutes for two hours. The installed CLIs used only the local service.
+- The matching AppImage in a network-disabled KVM guest passed a read-only FUSE mount check, renderer sandbox checks, standalone startup and six desktop cases. The guest reported two virtual monitors. It verified secondary placement, primary placement and restore.
+- The side-by-side launcher `./release/desktop-alpha.9/relay-ember` passed six desktop tests with temporary profiles. It depends on the existing system sandbox helper. The installed desktop shortcut still targets alpha.7. The package, launcher and checksum are local only. The clean checkout ended unchanged. No stable tag was created.
+
+### Remaining Phase 10 work
+
+- Verify a supported way to enforce scoped permissions and native approvals for signed-in Codex and OpenCode tasks. No live external service was configured for the separate API checks. A real submission needs separate authorization.
+- Antigravity 1.6.1 remains restricted to catalog previews after the earlier `tools-enabled` result. Previous live approvals were consumed. A compatible version and fresh authorization are required before another diagnostic.
+- The host has one physical Wayland panel. Sustained CPU and private memory on native composited Ubuntu Xorg, physical monitor switching, scaling and restore remain unverified. Repeat acceptance and packaging on the exact final main code revision after any changes.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md. Continue Phase 10 only from main. Preserve the tested CLI routes, profiles and permission boundaries. Require fresh approval for external submissions.” Use low GPT-6.3 Astra effort for routine review and high for remaining isolation and host checks.
+
+## Previous checkpoint · alpha.8
 
 ## 21 December 2026 · Local text tasks through Codex and OpenCode
 
