@@ -137,6 +137,79 @@ export function cliSandbox(binary: string, name: "codex" | "opencode" | "agy") {
   };
 }
 
+export function findAgy(home: string) {
+  for (const folder of [
+    join(home, ".local/bin"),
+    "/usr/local/bin",
+    "/usr/bin",
+  ]) {
+    const file = join(folder, "agy");
+    try {
+      const s = statSync(file);
+      if (
+        realpathSync(file) === file &&
+        s.isFile() &&
+        s.mode & 0o111 &&
+        !(s.mode & 0o022) &&
+        [0, process.getuid!()].includes(s.uid)
+      )
+        return file;
+    } catch {
+      continue;
+    }
+  }
+}
+export function profileReady(path: string) {
+  try {
+    const s = statSync(path);
+    return (
+      realpathSync(path) === path &&
+      s.isDirectory() &&
+      s.uid === process.getuid!() &&
+      !(s.mode & 0o077)
+    );
+  } catch {
+    return false;
+  }
+}
+// Login data is owned by the CLI. Never bind the desktop user's home or a project.
+export function agySandbox(
+  binary: string,
+  profile: string,
+  args: string[],
+  agent?: string,
+) {
+  if (!profileReady(profile)) return undefined;
+  const spec = cliSandbox(binary, "agy");
+  return {
+    command: spec.command,
+    env: { ...spec.env, HOME: "/tmp/profile" },
+    args: [
+      ...spec.args,
+      "--share-net",
+      "--bind",
+      profile,
+      "/tmp/profile",
+      "--ro-bind",
+      "/etc/ssl/certs",
+      "/etc/ssl/certs",
+      "--ro-bind",
+      "/etc/resolv.conf",
+      "/etc/resolv.conf",
+      "--ro-bind",
+      "/etc/hosts",
+      "/etc/hosts",
+      "--tmpfs",
+      "/tmp/profile/.gemini/config",
+      ...(agent
+        ? ["--ro-bind", agent, "/tmp/work/.agents/agents/relay.md"]
+        : []),
+      "/bin/agy",
+      ...args,
+    ],
+  };
+}
+
 export function isolatedCli(
   binary: string,
   name: "codex" | "opencode" | "agy",

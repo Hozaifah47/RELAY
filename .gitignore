@@ -35,3 +35,5 @@ relay-*.md
 
 .gemini/
 relay-agy/
+relay-agy.setup-*/
+relay-agy.backup.*/

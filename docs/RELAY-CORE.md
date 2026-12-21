@@ -20,7 +20,7 @@ Switching providers never sends an old request. It invalidates pending conversat
 
 | Source | How it works | Limits |
 | --- | --- | --- |
-| [Antigravity](ANTIGRAVITY.md) | Preferred when an eligible signed-in profile and current catalog are available. Select Helium or Hydrogen variants from actual CLI listings. | Host sign-in alone enables metadata and preview. Live generation with the dedicated profile awaits verification. |
+| [Antigravity](ANTIGRAVITY.md) | Preferred when an eligible signed-in profile and current catalog are available. Select Helium or Hydrogen variants from actual CLI listings. | Host sign-in alone enables metadata and preview. Isolated sign-in passed. A live attempt stopped at a policy check. |
 | Local | The default endpoint is `http://127.0.0.1:11434/v1`. Start a compatible server separately and select **Check Local**. | No model installation, scanning or background probing. Loopback also requires explicit connection and send approvals. |
 | Compatible API | Launch with `RELAY_COMPATIBLE_URL` set to a trusted HTTPS endpoint ending in `/v1`. An optional `RELAY_COMPATIBLE_KEY` is used only with the configured endpoint. | Only use a trusted, unbilled service. Relay cannot impose a billing cap or guarantee provider retention practices. No automatic retry or credential forwarding on redirects. |
 | Codex and OpenCode | **Installed CLI sessions** uses the existing isolated App Server and ACP paths. | Empty sessions only. No native actions or conversational prompts until an authenticated transport can enforce the same policy. Local team fixtures do not supply chat replies. |

@@ -6,21 +6,24 @@ Ubuntu x64 needs the official executable at `~/.local/bin/agy`, `/usr/local/bin/
 
 For conversation use **RELAY Core → Models and instructions → Enable model connections → Check Antigravity**. For a separate task open **F2 → Model gateway → Enable external requests**, then **Antigravity → Check models and quota**. Review the account check. Relay runs `--version`, `login --status`, `models` and `usage --json` from a temporary directory. Without a dedicated profile this uses the installed account for metadata only. You can preview a route. Sending remains disabled.
 
-To enable reviewed tasks, create a separate, empty CLI home for Relay. Only use an account with billing disabled. Follow [Google's login flow](https://antigravity.google/docs/install/?tab=cli) yourself. For the per-user installation, run this once outside your project.
+For reviewed tasks, use a separate account with billing disabled. Install Bubblewrap and follow the [repository setup](../README.md). From the repository root in a private, interactive terminal, run the first command and complete [Google's login flow](https://antigravity.google/docs/install/?tab=cli). Use the second command to check a saved session later.
 
 ```sh
-profile="$HOME/.local/share/relay-agy"
-install -d -m 700 "$profile"
-(cd "$profile" && env -i HOME="$profile" PATH=/usr/bin:/bin LANG=C.UTF-8 "$HOME/.local/bin/agy" login --no-browser)
+npm run login:antigravity
+npm run login:antigravity -- --status
 ```
 
-Do not copy tokens or add plugins, tools or hooks. Check models again. The CLI must recognize its login inside Bubblewrap. If it fails, leave sending disabled. Sign-in inside this dedicated home still needs live verification.
+In GNOME Terminal, Ctrl+Shift+C copies the link. Ctrl+C cancels sign-in. Paste the one-time code only in that terminal. Never copy tokens, install hooks or add plugins to the profile.
+
+The [setup command](../scripts/login-antigravity.mjs) runs the official CLI inside the adapter's Bubblewrap sandbox. It activates the new private directory at `~/.local/share/relay-agy` only after a second isolated process recognizes the session. Existing profiles get a status check only. A failed check may indicate missing sandbox support or an expired login. Close RELAY and make a private backup outside the project before moving an old profile aside for a fresh sign-in. Leave sending disabled until the status and model checks succeed. Neither command submits a prompt.
 
 Choose a role or model and enter a task. Optionally choose an authorized worker graph and enter node IDs from F3. **Preview agent task** shows the serialized request. **Review send** requires a fresh native approval within two minutes. **Stop task** cancels that process. Global Stop cancels all managed work. Cancellation cannot recall submitted text. Local only clears provider tasks. Use workspace permissions to block or unblock the provider.
 
 ## Verified surface
 
-The signed-in metadata check on 21 December 2026 listed these IDs on agy 1.6.1. Only current listings become candidates. Routing uses role, task complexity, capabilities, capacity, recent latency, available cost estimates and remaining quota.
+On 21 December 2026 the isolated session survived restart and agy 1.6.1 returned eight models and two quota windows. One approved text-only attempt stopped at the adapter's policy check. No reply was verified. The error did not identify a field or establish quota consumption. No retry was made. Keep the checks enabled and obtain fresh authorization before another attempt.
+
+Only current listings become candidates. Routing uses role, task complexity, capabilities, capacity, recent latency, available cost estimates and remaining quota.
 
 | Preference | IDs observed |
 | --- | --- |
@@ -38,5 +41,6 @@ The [headless protocol](https://antigravity.google/docs/cli/headless/) uses one 
 - `src/core/adapters/{antigravity,isolation,codex}.ts` implement the process boundary and normalized stream. `src/core/{routing,delegation,worker}.ts` select and manage adapters. `src/shared/{delegation,protocol,permissions}.ts` and `src/main/index.ts` validate commands and approvals.
 - `migrations/012.sql` stores a reviewed local note for a node in the current graph revision. The worker reassembles the authorized dependency closure and compares the digest before saving. Conflicting writes fail. Source .og files stay unchanged. There is no delivery checkmark without a reader acknowledgment.
 - `src/renderer/{Agents,ProviderTasks,ModelPanel,index}.tsx`, `terminal.ts` and `style.module.css` provide controls and status. The package manifests add the opt-in metadata check and version change.
-- `npm run test:antigravity-catalog` contacts the signed-in account for metadata only. `npm run test:antigravity-local` checks the installed CLI with empty profiles. See `tests/contract/{agy-catalog,antigravity-local}.test.ts`.
+- `npm run test:antigravity-catalog` contacts the signed-in account for metadata only. `npm run test:antigravity-local` checks the installed CLI with empty profiles and uses a [simulated CLI](../tests/fixtures/agy-login.c) for failed setup, successful setup and session reuse in a temporary terminal. See `tests/contract/{agy-catalog,antigravity-local}.test.ts`.
+- For a future authorized test, the adapter exposes a fixed `check` value on stream policy errors. Record only that code, never the raw event or login details. This diagnostic was added after the first attempt. It cannot identify the earlier failure.
 - `tests/unit/delegation.test.ts` checks graph, routing, permissions and lifecycle. `tests/e2e/{provider,gateway}.spec.ts` use disposable profiles. With `RELAY_TEST_CLI=1`, a C compiler builds `tests/fixtures/agy.c` to test successful dispatch and streaming cancellation under Bubblewrap. The fixture never ships. No authenticated model response has been verified.

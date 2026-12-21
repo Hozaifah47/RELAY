@@ -1,5 +1,9 @@
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
+import { spawnSync } from "node:child_process";
+import { agySandbox } from "../../src/core/adapters/isolation";
 import {
+  existsSync,
+  readFileSync,
   mkdtempSync,
   rmSync,
   writeFileSync,
@@ -96,6 +100,54 @@ it("rejects symlinks, missing and writable CLI binaries", () => {
   chmodSync(path, 0o755);
   expect(findAgy(home)).toBe(path);
 });
+it("uses only the private CLI profile for isolated sign-in", () => {
+  const profile = join(home, "dedicated");
+  const link = join(home, "alias");
+  const binary = join(home, "agy");
+  writeFileSync(binary, "", { mode: 0o700 });
+  mkdirSync(profile, { mode: 0o700 });
+  symlinkSync(profile, link);
+  const args = ["login", "--no-browser"];
+  expect(agySandbox(binary, link, args)).toBeUndefined();
+  const spec = agySandbox(binary, profile, args)!;
+  expect(spec.env).toEqual({
+    HOME: "/tmp/profile",
+    PATH: "/bin",
+    TMPDIR: "/tmp",
+  });
+  expect(spec.args).not.toContain(home);
+  expect(spec.args.slice(-5)).toEqual([
+    "--tmpfs",
+    "/tmp/profile/.gemini/config",
+    "/bin/agy",
+    ...args,
+  ]);
+  expect(spec.args).toContain(profile);
+  chmodSync(profile, 0o755);
+  expect(agySandbox(binary, profile, args)).toBeUndefined();
+});
+it("refuses unattended sign-in, arbitrary flags and unsafe profiles without replacing data", () => {
+  const run = (...args: string[]) => {
+    const result = spawnSync(
+      process.execPath,
+      ["scripts/login-antigravity.mjs", ...args],
+      { env: { HOME: home, PATH: "/usr/bin:/bin" }, encoding: "utf8" },
+    );
+    expect(result.status).toBe(1);
+    return result.stderr;
+  };
+  const profile = join(home, ".local/share/relay-agy");
+  expect(run()).toContain("interactive terminal");
+  expect(run("--status", "--no-browser")).toContain("Usage");
+  expect(run("--status")).toContain("No dedicated profile");
+  expect(existsSync(profile)).toBe(false);
+  mkdirSync(profile, { recursive: true });
+  chmodSync(profile, 0o755);
+  const marker = join(profile, "marker");
+  writeFileSync(marker, "preserved");
+  expect(run("--status")).toContain("private directory");
+  expect(readFileSync(marker, "utf8")).toBe("preserved");
+});
 it("uses only listed IDs and checks quota, capability, price, capacity, manual preference and alternate providers", () => {
   expect(models).toHaveLength(2);
   expect(
@@ -178,16 +230,39 @@ it("decodes fragmented JSON, Unicode, streaming updates and usage", async () => 
     { kind: "usage", tokens: 15 },
   ]);
 });
-it("rejects unexpected tools, invalid models, sign-in errors and truncated output", async () => {
-  for (const patch of [
-    { tools: ["run_command"] },
-    { tools: undefined },
-    { permission_mode: "always-proceed" },
-    { model: "different" },
-  ])
-    await expect(
-      frames([{ ...init, init: { ...init.init, ...patch } }]),
-    ).rejects.toMatchObject({ kind: "policy" });
+it.each([
+  ["tools-enabled", { tools: ["private-value"] }],
+  ["tools-missing", { tools: undefined }],
+  ["tools-missing", { tools: null }],
+  ["permission-mode", { permission_mode: "always-proceed" }],
+  ["model", { model: "private-value" }],
+  ["agent", { agent: "private-value" }],
+] as const)(
+  "reports only a fixed stream check for %s",
+  async (check, patch) => {
+    const rejected = frames([{ ...init, init: { ...init.init, ...patch } }]);
+    await expect(rejected).rejects.toMatchObject({ kind: "policy", check });
+    await expect(rejected).rejects.toSatisfy(
+      (error) => !JSON.stringify(error).includes("private-value"),
+    );
+  },
+);
+it("rejects duplicate initialization, premature steps and tool calls", async () => {
+  const step = { event: "step_update", step_update: { step_type: "tool" } };
+  await expect(frames([init, init])).rejects.toMatchObject({
+    kind: "policy",
+    check: "initialization",
+  });
+  await expect(frames([step])).rejects.toMatchObject({
+    kind: "policy",
+    check: "step-order",
+  });
+  await expect(frames([init, step])).rejects.toMatchObject({
+    kind: "policy",
+    check: "tool-step",
+  });
+});
+it("rejects sign-in errors and truncated output", async () => {
   await expect(
     frames([
       {

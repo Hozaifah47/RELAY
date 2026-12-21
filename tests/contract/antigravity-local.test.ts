@@ -1,12 +1,63 @@
 import { expect, it } from "vitest";
 import * as acp from "@agentclientprotocol/sdk";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { statSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Readable, Writable } from "node:stream";
 import { isolatedCli, stopGroup } from "../../src/core/adapters/isolation";
+
+it("promotes only verified sign-ins and reuses an existing profile in a terminal", () => {
+  const home = mkdtempSync("/tmp/relay-login-");
+  const bin = join(home, ".local/bin");
+  const parent = join(home, ".local/share");
+  const target = join(parent, "relay-agy");
+  const launch = () =>
+    execFileSync(
+      "/usr/bin/script",
+      ["-qec", "node scripts/login-antigravity.mjs", "/dev/null"],
+      {
+        env: { HOME: home, PATH: dirname(process.execPath) + ":/usr/bin:/bin" },
+        timeout: 5000,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+  try {
+    mkdirSync(bin, { recursive: true });
+    const build = (verify: number) => {
+      execFileSync("cc", [
+        "-DVERIFY=" + verify,
+        "tests/fixtures/agy-login.c",
+        "-o",
+        join(bin, "agy"),
+      ]);
+      chmodSync(join(bin, "agy"), 0o700);
+    };
+    build(0);
+    expect(launch).toThrow();
+    expect(readdirSync(parent)).toEqual([]);
+    build(1);
+    expect(launch()).toContain("sign-in verified");
+    expect(statSync(target).mode & 0o777).toBe(0o700);
+    const marker = join(target, "marker");
+    const inode = statSync(marker).ino;
+    expect(launch()).toContain("sign-in verified");
+    expect(statSync(marker).ino).toBe(inode);
+    expect(readFileSync(marker, "utf8")).toBe("login\nstatus\nstatus\n");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}, 20000);
 
 it("negotiates installed Antigravity ACP and requires authentication before an empty session", async () => {
   const binary = join(homedir(), ".local/bin/agy");
@@ -62,7 +113,6 @@ it("negotiates installed Antigravity ACP and requires authentication before an e
 }, 20000);
 
 it("blocks the headless adapter in a private signed-out profile", async () => {
-  const { mkdtempSync, rmSync } = await import("node:fs");
   const { AntigravityAdapter } =
     await import("../../src/core/adapters/antigravity");
   const temp = mkdtempSync("/tmp/relay-empty-agy-");

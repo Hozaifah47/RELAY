@@ -24,6 +24,8 @@ Only the bundled deterministic child can open turns. It receives the visible loc
 
 ## OpenCode and Antigravity
 
+For the text adapter, [sign in using the isolated terminal command](ANTIGRAVITY.md#setup). A separate CLI process verified the dedicated session and the account returned model and quota metadata. A live response remains unverified. The ACP checks below use separate empty profiles.
+
 The [official TypeScript ACP SDK](https://github.com/agentclientprotocol/typescript-sdk) 2.15.0 negotiates independent v1 sessions over stdio. Team missions use both local fixture profiles. The separate [OpenCode](https://opencode.ai/docs/cli/acp/) session control verifies installed startup only. Authenticated OpenCode and Antigravity turns remain unverified. The client advertises no filesystem or terminal capabilities, rejects permission requests, sends cancellation and checks for load support.
 
 The [installed Antigravity test](../tests/contract/antigravity-local.test.ts) uses Bubblewrap, an empty home, disabled telemetry and no external network. Version 1.6.1 identifies itself as `Antigravity ACP Server` and negotiates ACP v1. It advertises load support. An empty `session/new` returned [authentication required](https://antigravity.google/docs/ide/extensions/acp/) (`-32000`). The separate [host sign-in check](https://antigravity.google/docs/install/?tab=cli) uses `agy login --status`. Host sign-in does not confer access inside isolation. No credentials, project files or task prompts enter the test. The [Antigravity text adapter](ANTIGRAVITY.md) uses its own headless protocol. The persistent session launcher accepts Codex and OpenCode.

@@ -21,6 +21,8 @@ If nvm supplies another npm version, `npm install --global npm@10.9.9` selects t
 
 Press Enter to save a message locally. For replies, open **Models and instructions → Enable model connections** and check [Antigravity](docs/ANTIGRAVITY.md), a local server or a [compatible endpoint](docs/RELAY-CORE.md#providers). Choose a primary model and optional fallback. Inspect **Compiled prompt** and choose **Review reply request** to approve the destination and text. No reply is generated offline without a model.
 
+For Antigravity, run `npm run login:antigravity` from the checkout in a private terminal with a billing-disabled account. Check the dedicated session with `npm run login:antigravity -- --status`. Isolated sign-in and model discovery passed. The first live test stopped at a policy check, so a reply remains unverified.
+
 Personal chat follows you across projects. Its history, draft and model connection are separate from project work. Instructions, model choices and the personal preferences you enter are shared across chats. Inspect the prompt before sharing those preferences with a provider.
 
 Choose **New mission → Choose folder** to attach notes. **Settings → Open project chat** switches to that project's history and permits retrieval from its approved Yggdrasil documents. **Return to personal chat** leaves the folder attached for missions. Project chat and agent tasks share the connection under **F2 → Model gateway**. Enabling personal chat leaves that gateway unchanged. Both connections start offline after relaunch.
@@ -123,7 +125,7 @@ Optional checks require additional resources. Run `npm run test:cli-local` with 
 
 Normal development and packaged builds omit demonstration workflows, simulated providers and sample notes. The automated suite keeps protocol doubles and disposable inputs in tests. `npm run test:e2e` builds a separate acceptance target under `.cache/acceptance` for historical workflow checks. Run `npm run build` and then `npm run test:production` to verify the normal target with disposable profiles. Packaging checks for leaked test resources and demo content.
 
-Use `npm run test:antigravity-local` for the empty-profile ACP handshake and authentication refusal. Only run `npm run test:antigravity-catalog` for an authorized signed-in metadata check. See [adapter coverage](docs/ADAPTERS.md). Optional desktop CLI checks require a C compiler at `cc`.
+Use `npm run test:antigravity-local` for a simulated terminal login, empty-profile ACP handshake and authentication refusal. The login test requires `cc` and `/usr/bin/script` from util-linux. Optional desktop CLI checks also need `cc`. Only run `npm run test:antigravity-catalog` for an authorized signed-in metadata check. See [adapter coverage](docs/ADAPTERS.md).
 
 ## Storage and workers
 
