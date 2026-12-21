@@ -29,6 +29,7 @@
     "test:og": ". ./scripts/node-path.sh && vitest run tests/unit/objectgraph",
     "test:workflows": ". ./scripts/node-path.sh && vitest run tests/unit/workflows.test.ts --reporter=verbose --silent=false",
     "test:tools": ". ./scripts/node-path.sh && PLAYWRIGHT_BROWSERS_PATH=.cache/browsers vitest run tests/unit/tools.test.ts tests/unit/personal.test.ts --reporter=verbose",
+    "test:ember:xorg": ". ./scripts/node-path.sh && bash scripts/test-ember-x11.sh --xorg",
     "test:ember": ". ./scripts/node-path.sh && node --test --test-isolation=none Ember-Terminal-v3/ember-companion/tests/*.test.cjs && vitest run tests/unit/companion.test.ts",
     "test:team": ". ./scripts/node-path.sh && vitest run tests/unit/team --reporter=verbose",
     "test:cli-local": ". ./scripts/node-path.sh && vitest run tests/contract/cli-local --reporter=verbose --silent=false",

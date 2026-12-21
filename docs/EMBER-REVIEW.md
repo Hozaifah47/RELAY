@@ -8,7 +8,25 @@ Use `RELAY_TEST_SUSTAINED=1` to sample each motion setting for 30 seconds. The [
 
 The `initialFootprintKiB` and `finalFootprintKiB` fields use Chromium's private footprint in bytes converted to KiB. RSS includes shared pages. The separate Linux private clean and dirty totals can be unavailable when sandboxing protects `smaps_rollup`. Never treat a missing value as zero or compare the two metrics as if they were interchangeable.
 
-The [display test](../tests/e2e/ember-display.spec.ts) starts Electron at 125% scale. It changes the private display from 1600 × 950 to 1280 × 800 and back. The test checks that the visible overlay spans the correct work area, stays at its lower edge, leaves focus alone and disappears on restore. Electron reports one display here. Physical monitor placement and a live scale change still need a multi-monitor Xorg session.
+The [display test](../tests/e2e/ember-display.spec.ts) starts Electron at 125% scale. It changes the private display from 1600 × 950 to 1280 × 800 and back. The test checks that the visible overlay spans the correct work area, stays at its lower edge, leaves focus alone and disappears on restore. Electron reports one display here. The Xorg test below covers live scaling and a second virtual output.
+
+## Private Xorg on the laptop
+
+Use this check to measure the packaged renderer directly on the laptop while the normal desktop stays open. The [runner](../scripts/test-ember-x11.sh) starts an Xorg process with an authenticated local display, TCP disabled, an isolated device directory and a [dummy driver configuration](../scripts/xorg-dummy.conf). Fluxbox and xcompmgr run on that display. Temporary profiles and display credentials are removed on exit. The server uses the host CPU and memory. It cannot verify a physical connector, the GPU driver or a GNOME desktop transition.
+
+Use the [desktop prerequisites](../README.md#verify) with Bubblewrap, Ubuntu's `xserver-xorg-core`, `xserver-xorg-video-dummy` and `xsettingsd` packages. The two commands `xsettingsd` and `dump_xsettings` must be on PATH. The server directory defaults to `/usr/lib/xorg`. If using trusted Ubuntu packages extracted locally, set `RELAY_XORG_DIR` to the absolute directory containing both `Xorg` and `modules/drivers/dummy_drv.so`. The tests need working unprivileged Bubblewrap and Chromium sandbox support.
+
+```sh
+npm run build
+npm run test:ember:xorg
+RELAY_BINARY="$PWD/release/linux-unpacked/relay" RELAY_TEST_SUSTAINED=1 npm run test:ember:xorg
+```
+
+Use the last command after [packaging](../README.md#linux-packaging). Adjust `RELAY_BINARY` to the sandboxed executable being tested. The Xvfb resize case runs separately with `bash scripts/test-ember-x11.sh`.
+
+The [monitor test](../tests/e2e/ember-display.spec.ts) checks the private server process, display, authority path and dummy output before changing the layout. It waits for RandR and Electron to report a second output, moves RELAY to it, then minimizes. Removing that output must move Ember to the primary work area. The private settings daemon switches the live display from 100% to 200% and back. At each change the test checks the actual Electron scale, the window count, work area alignment, visibility and focus. Restoring RELAY must remove Ember and leave its title bar reachable.
+
+For the physical check, use a composited Ubuntu Xorg session with two connected monitors and a disposable RELAY profile. Move the window to the external display, minimize, disconnect that display, change the desktop scale and restore. Confirm that the companion stays on the visible lower edge and that the main window returns within reach. Record the hardware, desktop scale and any placement or focus issue. Leave the original desktop configuration in place after testing.
 
 ## Ubuntu XWayland shortcut
 

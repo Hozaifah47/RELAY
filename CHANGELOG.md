@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a private Ubuntu Xorg test for Ember placement, monitor removal, live scaling and restore. Run sustained renderer measurements on the same server with `RELAY_TEST_SUSTAINED=1`.
+
 ### 0.1.0-alpha.9 candidate
 
 - Add opt-in Codex-API and OpenCode-API tasks in Team. Each catalog check and send needs a new review of the destination. Choose the model explicitly.

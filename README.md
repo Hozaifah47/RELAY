@@ -59,6 +59,8 @@ npm run test:ember
 
 For the companion desktop checks, build with `npm run build` and run `bash scripts/test-ember-x11.sh`. The script starts a private display with Xvfb, Fluxbox and xcompmgr. It needs xauth, mcookie, xdpyinfo, wmctrl, xdotool and ImageMagick's import. The resize test also uses xrandr. It checks that the server belongs to the private test display before changing its resolution.
 
+For a [two-monitor Xorg test](docs/EMBER-REVIEW.md#private-xorg-on-the-laptop), run `npm run test:ember:xorg` after building. It uses the same window manager, compositor and client tools, plus Bubblewrap, Xorg with its dummy driver and xsettingsd. All display changes stay on a temporary server.
+
 Use `RELAY_TEST_SUSTAINED=1` for 30 seconds per motion setting and two Chromium private-footprint samples per setting. The normal build exercises a real local digest review. After `npm run verify:foundation`, `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` exercises simulated agent transitions in the separate acceptance build. See [Ember measurement details](docs/EMBER-REVIEW.md#sandboxed-measurements).
 
 Optional checks require additional resources. Run `npm run test:cli-local` with Codex, OpenCode, Bubblewrap and Ubuntu's system Python 3. The tests run both installed CLIs with synthetic requests and simulated local and authenticated API responses. Set `RELAY_TEST_CLI=1` for the corresponding desktop scenarios during foundation verification. The suite checks refusal with a generated test key and copies the executables into a disposable profile under `.cache`. Run `npm run test:catalog` only for an authorized public metadata check. It performs anonymous GETs with no message or generation.

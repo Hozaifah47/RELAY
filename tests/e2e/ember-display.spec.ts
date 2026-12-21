@@ -1,7 +1,7 @@
-import { expect, test } from "@playwright/test";
-import { execFileSync } from "node:child_process";
+import { expect, test, type ElectronApplication } from "@playwright/test";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { launchDesktop } from "./harness";
@@ -20,8 +20,42 @@ function virtualDisplay(...args: string[]) {
   execFileSync("xrandr", args);
 }
 
+function geometry(app: ElectronApplication, id: number) {
+  return app.evaluate(({ BrowserWindow, screen }, id) => {
+    const windows = BrowserWindow.getAllWindows();
+    const main = BrowserWindow.fromId(id)!;
+    const overlay = windows.find((w) => w.id !== id);
+    const window = main.getBounds();
+    const display = screen.getDisplayMatching(window);
+    const { x, y, width, height } = display.workArea;
+    const bounds = overlay?.getBounds();
+    return {
+      displays: screen.getAllDisplays().length,
+      x: display.bounds.x,
+      scale: display.scaleFactor,
+      width: display.bounds.width,
+      minimized: main.isMinimized(),
+      reachable:
+        main.isVisible() &&
+        window.y >= y &&
+        window.y + 48 <= y + height &&
+        Math.min(window.x + window.width, x + width) - Math.max(window.x, x) >=
+          100,
+      count: windows.length,
+      visible: overlay?.isVisible(),
+      focused: overlay?.isFocused(),
+      aligned:
+        bounds &&
+        bounds.x === x &&
+        bounds.y + bounds.height === y + height &&
+        bounds.width === width &&
+        bounds.height === 224,
+    };
+  }, id);
+}
+
 test("Ember tracks a private display resize at 125% scale", async () => {
-  test.skip(process.env.RELAY_TEST_X11 !== "1", "Needs a private Xvfb server");
+  test.skip(!process.env.RELAY_XVFB_PID, "Needs a private Xvfb server");
   const home = await mkdtemp(join(tmpdir(), "relay-display-"));
   const { app, errors } = await launchDesktop(
     home,
@@ -36,39 +70,18 @@ test("Ember tracks a private display resize at 125% scale", async () => {
       main.minimize();
       return main.id;
     });
-    const geometry = () =>
-      app.evaluate(({ BrowserWindow, screen }, id) => {
-        const windows = BrowserWindow.getAllWindows();
-        const main = BrowserWindow.fromId(id)!;
-        const overlay = windows.find((w) => w.id !== id);
-        const display = screen.getDisplayMatching(main.getBounds());
-        const { x, y, width, height } = display.workArea;
-        const bounds = overlay?.getBounds();
-        return {
-          scale: display.scaleFactor,
-          width: display.bounds.width,
-          minimized: main.isMinimized(),
-          count: windows.length,
-          visible: overlay?.isVisible(),
-          focused: overlay?.isFocused(),
-          aligned:
-            bounds &&
-            bounds.x === x &&
-            bounds.y + bounds.height === y + height &&
-            bounds.width === width &&
-            bounds.height === 224,
-        };
-      }, id);
     const check = (width: number) =>
-      expect.poll(geometry).toMatchObject({
-        scale: 1.25,
-        width,
-        minimized: true,
-        count: 2,
-        visible: true,
-        focused: false,
-        aligned: true,
-      });
+      expect
+        .poll(() => geometry(app, id))
+        .toMatchObject({
+          scale: 1.25,
+          width,
+          minimized: true,
+          count: 2,
+          visible: true,
+          focused: false,
+          aligned: true,
+        });
     await check(1280);
     virtualDisplay(
       "--newmode",
@@ -99,10 +112,161 @@ test("Ember tracks a private display resize at 125% scale", async () => {
       ({ BrowserWindow }, id) => BrowserWindow.fromId(id)!.restore(),
       id,
     );
-    await expect.poll(geometry).toMatchObject({ count: 1, minimized: false });
+    await expect
+      .poll(() => geometry(app, id))
+      .toMatchObject({ count: 1, minimized: false, reachable: true });
     expect(errors).toEqual([]);
   } finally {
     await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+function checkPrivateXorg() {
+  const { RELAY_XORG_PID, DISPLAY, XAUTHORITY } = process.env;
+  if (
+    !RELAY_XORG_PID ||
+    !/^\d+$/.test(RELAY_XORG_PID) ||
+    !DISPLAY ||
+    !XAUTHORITY
+  )
+    throw Error("Missing private Xorg server");
+  const args = readFileSync(
+    "/proc/" + RELAY_XORG_PID + "/cmdline",
+    "utf8",
+  ).split("\0");
+  expect(basename(args[0])).toBe("bwrap");
+  const at = args.indexOf(XAUTHORITY);
+  expect(args.slice(at - 1, at + 8)).toEqual([
+    "--ro-bind",
+    XAUTHORITY,
+    "/auth",
+    "--",
+    "/usr/lib/xorg/Xorg",
+    DISPLAY,
+    "-auth",
+    "/auth",
+    "-config",
+  ]);
+  expect(
+    execFileSync("xrandr", ["--listmonitors"], { encoding: "utf8" }),
+  ).toContain("DUMMY0");
+}
+
+test("Ember follows a secondary Xorg monitor, removal and live scaling", async () => {
+  test.skip(!process.env.RELAY_XORG_PID, "Needs a private dummy Xorg server");
+  checkPrivateXorg();
+  const home = await mkdtemp(join(tmpdir(), "relay-monitor-"));
+  const settings = join(home, "xsettings");
+  const configure = (scale: number) =>
+    writeFile(
+      settings,
+      [
+        "Gdk/WindowScalingFactor " + scale,
+        "Gdk/UnscaledDPI 98304",
+        "Xft/DPI " + scale * 98304,
+        "",
+      ].join("\n"),
+    );
+  await configure(1);
+  const daemon = spawn("xsettingsd", ["-c", settings], {
+    stdio: "ignore",
+    env: {
+      DISPLAY: process.env.DISPLAY,
+      XAUTHORITY: process.env.XAUTHORITY,
+      HOME: home,
+      PATH: process.env.PATH,
+    },
+  });
+  const expectScale = (factor: number) =>
+    expect
+      .poll(
+        () =>
+          spawnSync("dump_xsettings", [], { encoding: "utf8", timeout: 2000 })
+            .stdout,
+      )
+      .toContain("Gdk/WindowScalingFactor " + factor);
+  const monitor = (...args: string[]) => {
+    checkPrivateXorg();
+    execFileSync("xrandr", args);
+  };
+  try {
+    await expectScale(1);
+    monitor("--addmode", "DUMMY1", "1280x800");
+    monitor(
+      "--output",
+      "DUMMY0",
+      "--primary",
+      "--mode",
+      "1600x950",
+      "--output",
+      "DUMMY1",
+      "--mode",
+      "1280x800",
+      "--right-of",
+      "DUMMY0",
+    );
+    await expect
+      .poll(() =>
+        execFileSync("xrandr", ["--listmonitors"], { encoding: "utf8" }),
+      )
+      .toMatch(/DUMMY1 1280\/\d+x800\/\d+\+1600\+0/);
+    const { app, errors } = await launchDesktop(home, home);
+    try {
+      const id = await app.evaluate(({ BrowserWindow }) => {
+        const win = BrowserWindow.getAllWindows()[0];
+        win.setBounds({ x: 1630, y: 20, width: 1100, height: 720 });
+        return win.id;
+      });
+      const view = () => geometry(app, id);
+      await expect
+        .poll(view)
+        .toMatchObject({ displays: 2, x: 1600, width: 1280 });
+      await app.evaluate(
+        ({ BrowserWindow }, id) => BrowserWindow.fromId(id)!.minimize(),
+        id,
+      );
+      const check = async (
+        displays: number,
+        x: number,
+        width: number,
+        scale: number,
+      ) => {
+        await expect.poll(view).toMatchObject({
+          displays,
+          x,
+          width,
+          scale,
+          count: 2,
+          minimized: true,
+          visible: true,
+          focused: false,
+          aligned: true,
+        });
+        console.log("Ember display", { displays, x, width, scale });
+      };
+      await check(2, 1600, 1280, 1);
+      monitor("--output", "DUMMY1", "--off");
+      await check(1, 0, 1600, 1);
+      for (const scale of [2, 1]) {
+        await configure(scale);
+        expect(daemon.kill("SIGHUP")).toBe(true);
+        await expectScale(scale);
+        await check(1, 0, 1600 / scale, scale);
+      }
+      await app.evaluate(
+        ({ BrowserWindow }, id) => BrowserWindow.fromId(id)!.restore(),
+        id,
+      );
+      await expect
+        .poll(view)
+        .toMatchObject({ count: 1, minimized: false, reachable: true });
+      expect(errors).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  } finally {
+    daemon.kill();
     await rm(home, { recursive: true, force: true });
   }
 });
