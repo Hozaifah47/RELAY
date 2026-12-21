@@ -55,6 +55,7 @@ function launch() {
       ),
       JSON.stringify(discover() ?? null),
       JSON.stringify(discover(undefined, undefined, "opencode") ?? null),
+      homedir(),
     ],
     {
       serviceName: "Relay Core",
@@ -187,6 +188,7 @@ async function openWindow() {
   }
   const contents = window.webContents;
   let toolGeneration = 0;
+  let probeConsent: { key: string; expires: number } | undefined;
   let navigation = 0;
   contents.on("did-start-navigation", () => {
     navigation++;
@@ -227,6 +229,10 @@ async function openWindow() {
           "revoke",
           "forget",
           "stop",
+          "agentDismiss",
+          "modelPrivacy",
+          "revokeReview",
+          "forgetNode",
           "clearTool",
           "revokeCalculator",
           "browserControl",
@@ -235,6 +241,102 @@ async function openWindow() {
         toolGeneration++;
       const reviewGeneration = toolGeneration;
       let grant: "once" | "day" | undefined;
+      if (
+        cmd.op === "agentCatalog" ||
+        cmd.op === "agentDispatch" ||
+        cmd.op === "agentRemember"
+      ) {
+        const state = await supervisor.invoke({ op: "agentStatus", args: {} });
+        if (state.gateway?.localOnly !== false)
+          throw Error("Local only is enabled.");
+        if (!state.delegation || state.project !== cmd.args.project)
+          throw Error("Workspace changed.");
+        let detail: string;
+        if (cmd.op === "agentCatalog") {
+          const name = cmd.args.provider;
+          if (
+            !state.delegation.catalogs.some(
+              (c) => c.provider === name && c.status !== "absent",
+            )
+          )
+            throw Error("Provider unavailable.");
+          detail =
+            "Check " +
+            name +
+            " CLI sign-in, models and quota using its configured account. This contacts the provider. No project or task is sent.";
+        } else {
+          const id = cmd.args.id;
+          const t = state.delegation.tasks.find((t) => t.id === id);
+          if (!t) throw Error("Task unavailable.");
+          if (cmd.op === "agentRemember") {
+            if (!t.suggestion || t.saved) throw Error("No pending proposal.");
+            detail =
+              "Save a local annotation for " +
+              t.suggestion.node +
+              " until the graph revision changes? Future previews may include it.\n\n" +
+              t.suggestion.note;
+          } else {
+            if (
+              t.status !== "preview" ||
+              !t.wire ||
+              cmd.args.digest !== t.digest ||
+              !state.delegation.catalogs.find(
+                (c) => c.provider === t.model.provider,
+              )?.profile
+            )
+              throw Error("Review the task and isolated profile first.");
+            detail =
+              t.model.provider +
+              " · " +
+              t.model.id +
+              "\nRecheck quota and send this exact request once with the isolated account. The CLI has network access. Tools are disabled. The provider can retain the request and consume quota. Cost is unknown and Relay cannot enforce a billing cap. Only proceed with a quota-only account. Stop cannot recall submitted text.\n\n" +
+              t.wire;
+          }
+        }
+        checkCaller();
+        const key =
+          cmd.op === "agentCatalog" && state.permissions?.mode === "Autopilot"
+            ? JSON.stringify([
+                generation,
+                reviewGeneration,
+                state.project,
+                cmd.args.provider,
+              ])
+            : undefined;
+        if (
+          !key ||
+          probeConsent?.key !== key ||
+          probeConsent.expires <= Date.now()
+        ) {
+          const { response, checkboxChecked } = await ask({
+            ...(key
+              ? {
+                  checkboxLabel:
+                    "Automatically approve repeat account checks here for five minutes",
+                  checkboxChecked: false,
+                }
+              : {}),
+            type: "question",
+            message:
+              cmd.op === "agentCatalog"
+                ? "Check agent account?"
+                : cmd.op === "agentRemember"
+                  ? "Save this memory note?"
+                  : "Send this agent task?",
+            detail,
+            buttons: ["Cancel", key ? "Allow" : "Allow once"],
+            defaultId: 0,
+            cancelId: 0,
+          });
+          if (response !== 1 || reviewGeneration !== toolGeneration)
+            throw Error("Permission denied or review cancelled.");
+          if (key && checkboxChecked)
+            probeConsent = { key, expires: Date.now() + 300000 };
+        }
+        if (reviewGeneration !== toolGeneration)
+          throw Error("Review cancelled.");
+        grant = "once";
+      }
       if (cmd.op === "routineCreate") {
         const t = cmd.args.template;
         const state = await supervisor.invoke({ op: "agentStatus", args: {} });

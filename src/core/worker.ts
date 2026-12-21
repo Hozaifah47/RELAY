@@ -11,6 +11,8 @@ import { installation } from "../shared/connections";
 import { join } from "node:path";
 import { TeamRunner } from "./team";
 import { Gateway } from "./gateway";
+import { Delegation } from "./delegation";
+import { AntigravityProvider } from "./adapters/antigravity";
 import { toolCommands, toolEvidence } from "../shared/tools";
 import { PersonalTools } from "./personal";
 import { WorkflowQueue } from "./workflows";
@@ -28,6 +30,10 @@ function start() {
     : defaultCompanion;
   core.activity = (activity) => port.postMessage({ activity });
   const gateway = new Gateway(core);
+  const agents = new Delegation(
+    core,
+    process.argv[6] ? [new AntigravityProvider(process.argv[6])] : [],
+  );
   const personal = new PersonalTools(core);
   const team = new TeamRunner(
     core,
@@ -116,8 +122,10 @@ function start() {
                 .join();
             const before = versions();
             await core.sync(project, new AbortController().signal);
-            if (before !== versions())
+            if (before !== versions()) {
+              agents.clear();
               port.postMessage({ invalidated: project.id });
+            }
           })
           .catch(() => {
             core.graphs.clear();
@@ -155,6 +163,24 @@ function start() {
       (cmd.op === "modelClear" || cmd.op === "modelPrivacy") &&
       cmd.args.project === (core.active?.id ?? null);
     if (halt || resetModel) gateway.clear();
+    if (
+      halt ||
+      cmd.op === "modelPrivacy" ||
+      [
+        "forgetNode",
+        "revokeReview",
+        "grantReview",
+        "forget",
+        "rebuild",
+        "restoreNode",
+      ].includes(cmd.op)
+    )
+      agents.clear();
+    if (
+      cmd.op === "agentDismiss" &&
+      cmd.args.project === (core.active?.id ?? null)
+    )
+      agents.cancel(cmd.args.id);
     if (halt) cli.stop();
     if (cmd.op === "agentCliStop") cli.stop(cmd.args.run);
     if (
@@ -220,6 +246,7 @@ function start() {
                   agent: session.state,
                   team: team.state,
                   gateway: gateway.state,
+                  delegation: agents.state,
                   cli: cli.state,
                   permissions: policy.summary(),
                 },
@@ -228,11 +255,56 @@ function start() {
             return;
           }
           const previous = policy.project;
+          if (
+            cmd.op === "agentCatalog" ||
+            cmd.op === "agentPreview" ||
+            cmd.op === "agentDispatch" ||
+            cmd.op === "agentRemember"
+          ) {
+            if (gateway.state.localOnly) throw Error("Local only is enabled.");
+            if (cmd.args.project !== (core.active?.id ?? null))
+              throw Error("Workspace changed.");
+            if (cmd.op === "agentPreview")
+              await agents.preview(cmd.args, controller.signal);
+            else if (r.grant === "once") {
+              if (cmd.op === "agentCatalog")
+                await agents.discover(cmd.args.provider, controller.signal);
+              if (cmd.op === "agentRemember")
+                await agents.remember(cmd.args.id, controller.signal);
+              if (cmd.op === "agentDispatch") {
+                if (
+                  gateway.running ||
+                  ["running", "stopping"].includes(team.state?.status ?? "") ||
+                  ["starting", "running", "waiting", "interrupting"].includes(
+                    session.state?.status ?? "",
+                  )
+                )
+                  throw Error("Pause other work first.");
+                await agents.dispatch(
+                  cmd.args.id,
+                  cmd.args.digest,
+                  controller.signal,
+                );
+              }
+            }
+          }
+          if (
+            agents.running &&
+            [
+              "teamStart",
+              "teamResume",
+              "agentStart",
+              "agentResume",
+              "modelSend",
+              "setSingleWorker",
+            ].includes(cmd.op)
+          )
+            throw Error("Stop active provider tasks first.");
           if (halt || cmd.op === "forget") personal.clear();
           controller.signal.throwIfAborted();
           if (cmd.op === "policyMode") policy.setMode(cmd.args.mode);
           if (cmd.op === "policyBlock")
-            policy.block(cmd.args.project, cmd.args.tool);
+            policy.block(cmd.args.project, cmd.args.tool, cmd.args.principal);
           if (cmd.op === "policyRevoke")
             policy.revoke(cmd.args.project, cmd.args.id);
           const teamBusy =
@@ -443,6 +515,7 @@ function start() {
           }
           result.team = team.state;
           result.gateway = gateway.state;
+          result.delegation = agents.state;
           result.cli = cli.state;
           if (team.state) result.teamHistory = team.history();
           result.connections = {

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { workflowCommands, workflows, workflowUpdate } from "./workflows";
 import { companionSettings } from "./companion";
 import { gateway, gatewayCommands } from "./gateway";
+import { delegation, delegationCommands } from "./delegation";
 import {
   result,
   toolCommands,
@@ -109,6 +110,7 @@ export const snapshot = z.object({
     .optional(),
   workflows: workflows.optional(),
   gateway: gateway.optional(),
+  delegation: delegation.optional(),
   cli: z.array(cliState).optional(),
   graphs: z.array(graphDocument).optional(),
   graphApprovalNeeded: z.boolean().optional(),
@@ -152,6 +154,7 @@ export const runtimeBatch = snapshot
     cli: true,
     team: true,
     gateway: true,
+    delegation: true,
     permissions: true,
   })
   .strict();
@@ -165,6 +168,7 @@ export const commands = {
   toolStatus: z.strictObject({}),
   saveCompanion: companionSettings,
   ...gatewayCommands,
+  ...delegationCommands,
   agentCliStart: z.strictObject({
     project: id.nullable(),
     name: cliName,
@@ -294,6 +298,9 @@ export const request = z
             "teamChange",
             "modelSend",
             "modelDiscover",
+            "agentCatalog",
+            "agentDispatch",
+            "agentRemember",
             "agentCliStart",
             "routineCreate",
           ].includes(data.op) && data.grant === "once"
@@ -305,6 +312,9 @@ export const request = z
         "teamChange",
         "modelSend",
         "modelDiscover",
+        "agentCatalog",
+        "agentDispatch",
+        "agentRemember",
         "agentCliStart",
         "routineCreate",
       ].includes(data.op) &&

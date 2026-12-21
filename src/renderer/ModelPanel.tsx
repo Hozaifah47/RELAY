@@ -46,16 +46,18 @@ export function ModelPanel({ data, run }: Controls) {
   const blocked = (remote && state.localOnly) || active;
   const bytes = new TextEncoder().encode(text.trim()).length;
   const limit = item?.inputBytes ?? 1600;
+  const retry = data.delegation?.tasks.findLast((t) => t.retryGoal);
   const clear = () => run(api.modelClear({ project }));
   return (
     <details open={expanded} onToggle={(e) => expand(e.currentTarget.open)}>
       <summary>
         Model gateway ·{" "}
-        {state.localOnly ? "Local only" : "Anonymous requests enabled"}
+        {state.localOnly ? "Local only" : "External requests enabled"}
       </summary>
       <p>
-        One message per turn. No tools, memory, credentials or paid fallback.
-        Switching models requires a new review.
+        External access also allows separate CLI account reviews. Public model
+        requests use one anonymous message per turn. No tools, memory,
+        credentials or paid fallback. Switching models requires a new review.
       </p>
       <div className={s.row}>
         <button
@@ -69,11 +71,28 @@ export function ModelPanel({ data, run }: Controls) {
           }}
         >
           {state.localOnly
-            ? "Enable anonymous requests"
+            ? "Enable external requests"
             : "Return to local only"}
         </button>
-        <small>No spending · Session only</small>
+        <small>Public models · Free tier only</small>
       </div>
+      {retry?.retryGoal && !state.localOnly && !r && (
+        <section>
+          <p>
+            {retry.model.id} failed. Review a text-only fallback through public
+            chat. Only the original goal will be copied. Check the destination
+            before sending.
+          </p>
+          <button
+            onClick={() => {
+              select("chat");
+              write(retry.retryGoal!);
+            }}
+          >
+            Use failed goal in public chat
+          </button>
+        </section>
+      )}
       <label>
         Model destination
         <select

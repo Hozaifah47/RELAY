@@ -1,0 +1,175 @@
+import { execFileSync } from "node:child_process";
+import { test, expect } from "@playwright/test";
+import { chmod, mkdir, mkdtemp, writeFile, rm, stat } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { launchDesktop } from "./harness";
+
+test("checks the agent catalog only after approval and previews a scoped route", async ({}, info) => {
+  const home = await mkdtemp(join(tmpdir(), "relay-provider-"));
+  const bin = join(home, ".local/bin");
+  await mkdir(bin, { recursive: true });
+  await writeFile(
+    join(bin, "agy"),
+    `#!/bin/sh
+echo check >> "$HOME/calls"
+case "$1" in
+ --version) echo 1.6.1 ;;
+ login) exit 0 ;;
+ models) printf 'gemini-helium-high\\tGemini Helium (High)\\ngemini-4-hydrogen-low\\tGemini Hydrogen (Low)\\n' ;;
+ usage) echo '{"command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"name":"Weekly Limit Remaining","remaining_fraction":0.5}]}]}}}' ;;
+ *) exit 1 ;;
+esac
+`,
+    { mode: 0o700 },
+  );
+  const { app, page, errors } = await launchDesktop(home, home);
+  page.setDefaultTimeout(6000);
+  try {
+    await page.keyboard.press("F2");
+    const main = page.locator("main");
+    const button = (name: string) =>
+      main.getByRole("button", { name, exact: true });
+    const consent = (response: number) =>
+      app.evaluate(({ dialog }, response) => {
+        dialog.showMessageBox = async () => ({
+          response,
+          checkboxChecked: false,
+        });
+      }, response);
+    await main.locator("summary").filter({ hasText: "Antigravity" }).click();
+    await expect(button("Check models and quota")).toBeDisabled();
+    await main.getByText("Model gateway · Local only").click();
+    await button("Enable external requests").click();
+    await main.getByText("Model gateway · External requests enabled").click();
+    await consent(0);
+    await button("Check models and quota").click();
+    await expect(page.getByText(/Permission denied/).first()).toBeVisible();
+    await expect(stat(join(home, "calls"))).rejects.toThrow();
+    await consent(1);
+    await button("Check models and quota").click();
+    await expect(main.getByText(/Weekly Limit Remaining 50%/)).toBeVisible();
+    await main
+      .getByRole("textbox", { name: "Task", exact: true })
+      .fill("Debug the timing logic");
+    await button("Preview agent task").click();
+    await expect(main.getByText("gemini-helium-high · preview")).toBeVisible();
+    await expect(button("Review send")).toBeDisabled();
+    await main
+      .getByLabel("Preferred model")
+      .selectOption({ label: "Gemini Hydrogen (Low)" });
+    await button("Preview agent task").click();
+    await expect(
+      main.getByText("gemini-4-hydrogen-low · preview"),
+    ).toBeVisible();
+    for (const width of [1366, 1024, 360]) {
+      await app.evaluate(
+        ({ BrowserWindow }, w) =>
+          BrowserWindow.getAllWindows()[0].setContentSize(w, 720),
+        width,
+      );
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+      await main
+        .locator("summary")
+        .filter({ hasText: "Antigravity" })
+        .evaluate((el) => el.scrollIntoView());
+      await page.screenshot({
+        path: info.outputPath("providers-" + width + ".png"),
+      });
+      expect(
+        await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      ).toBe(true);
+    }
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByLabel(/Execution mode/).selectOption("Autopilot");
+    await expect(page.getByLabel("Current execution mode")).toHaveText(
+      "Autopilot",
+    );
+    await page.keyboard.press("F2");
+    await main.locator("summary").filter({ hasText: "Antigravity" }).click();
+    await app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = async (...args: unknown[]) => ({
+        response: 1,
+        checkboxChecked: !!(args.at(-1) as Electron.MessageBoxOptions)
+          .checkboxLabel,
+      });
+    });
+    await button("Check models and quota").click();
+    await expect(main.getByText(/Weekly Limit Remaining 50%/)).toBeVisible();
+    await consent(0);
+    const size = (await stat(join(home, "calls"))).size;
+    await button("Check models and quota").click();
+    await expect
+      .poll(async () => (await stat(join(home, "calls"))).size)
+      .toBeGreaterThan(size);
+    expect(errors).toEqual([]);
+  } finally {
+    await app.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("reviews a private CLI turn, displays the result and cancels a streaming task", async () => {
+  test.skip(process.env.RELAY_TEST_CLI !== "1", "Requires Bubblewrap and cc");
+  const home = await mkdtemp(join(tmpdir(), "relay-agent-ui-"));
+  try {
+    const bin = join(home, ".local/bin");
+    const profile = join(home, ".local/share/relay-agy");
+    await mkdir(bin, { recursive: true });
+    await mkdir(join(profile, ".gemini/config"), {
+      recursive: true,
+      mode: 0o700,
+    });
+    await writeFile(join(profile, ".gemini/config/marker"), "hidden");
+    execFileSync("cc", ["tests/fixtures/agy.c", "-o", join(bin, "agy")]);
+    await chmod(join(bin, "agy"), 0o700);
+    const { app, page, errors } = await launchDesktop(home, home);
+    page.setDefaultTimeout(6000);
+    try {
+      await page.keyboard.press("F2");
+      const main = page.locator("main");
+      const click = (name: string) =>
+        main.getByRole("button", { name, exact: true }).click();
+      await main.getByText("Model gateway · Local only").click();
+      await click("Enable external requests");
+      await main.getByText("Model gateway · External requests enabled").click();
+      await main.locator("summary").filter({ hasText: "Antigravity" }).click();
+      await app.evaluate(({ dialog }) => {
+        dialog.showMessageBox = async () => ({
+          response: 1,
+          checkboxChecked: false,
+        });
+      });
+      await click("Check models and quota");
+      await expect(main.getByText(/Weekly 70%/)).toBeVisible();
+      const turn = async (goal: string) => {
+        await main
+          .getByRole("textbox", { name: "Task", exact: true })
+          .fill(goal);
+        await click("Preview agent task");
+        await click("Review send");
+      };
+      await turn("Debug fixture request");
+      await expect(
+        main.getByText("Fixture complete", { exact: true }),
+      ).toBeVisible();
+      await expect(main.getByText(/reported total 23/)).toBeVisible();
+      await turn("Summarize fixture request and wait");
+      await expect(
+        main.getByText("Fixture streaming", { exact: true }),
+      ).toBeVisible();
+      await click("Stop task");
+      await expect(
+        main.getByText("gemini-4-hydrogen-low · cancelled"),
+      ).toBeVisible();
+      await expect(
+        main.getByText("Fixture streaming", { exact: true }),
+      ).toHaveCount(0);
+      expect(errors).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});

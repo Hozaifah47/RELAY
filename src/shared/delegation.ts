@@ -1,0 +1,97 @@
+import { z } from "zod";
+import { modelName } from "./connections";
+import { prompt } from "./gateway";
+import { graphCommands } from "./graph";
+
+export const roles = z.enum(["auto", "reasoning", "light"]);
+export const candidate = z.strictObject({
+  provider: modelName,
+  id: modelName,
+  label: z.string().max(150),
+  role: roles.exclude(["auto"]),
+  capabilities: z.array(z.string()),
+  context: z.number().positive().optional(),
+  latency: z.number().nonnegative().optional(),
+  cost: z.number().nonnegative().optional(),
+  remaining: z.number().min(0).max(1).optional(),
+});
+export type Candidate = z.infer<typeof candidate>;
+export const catalog = z.strictObject({
+  provider: modelName,
+  version: z.string().max(40).optional(),
+  checked: z.number().optional(),
+  status: z.enum([
+    "absent",
+    "unchecked",
+    "signed out",
+    "ready",
+    "unavailable",
+    "rate limit",
+    "quota",
+  ]),
+  models: z.array(candidate).max(100),
+  limits: z
+    .array(
+      z.object({
+        name: z.string().max(100),
+        fraction: z.number().min(0).max(1),
+      }),
+    )
+    .max(32),
+  profile: z.boolean(),
+});
+export type Catalog = z.infer<typeof catalog>;
+export const preference = z.strictObject({
+  provider: modelName,
+  id: modelName,
+});
+const scope = { project: z.uuid().nullable() };
+export const taskDraft = z.strictObject({
+  ...scope,
+  goal: prompt,
+  role: roles,
+  preferred: preference.optional(),
+  graph: graphCommands.resolve_context
+    .pick({ documentId: true, revision: true, ids: true })
+    .optional(),
+});
+export type TaskDraft = z.infer<typeof taskDraft>;
+export const suggestion = z.strictObject({
+  node: z.string().max(191),
+  note: prompt,
+});
+export const task = z.strictObject({
+  id: z.uuid(),
+  project: z.string(),
+  model: candidate,
+  role: roles,
+  created: z.number(),
+  finished: z.number().optional(),
+  status: z.enum(["preview", "running", "completed", "cancelled", "failed"]),
+  digest: z.string(),
+  wire: z.string().optional(),
+  output: z.string().max(32768),
+  tokens: z.number().optional(),
+  estimate: z.number(),
+  log: z.array(z.string()).max(20),
+  failure: z.string().optional(),
+  retryGoal: prompt.optional(),
+  suggestion: suggestion.optional(),
+  saved: z.boolean().optional(),
+});
+export type Task = z.infer<typeof task>;
+export const delegation = z.strictObject({
+  catalogs: z.array(catalog),
+  tasks: z.array(task).max(8),
+});
+export const delegationCommands = {
+  agentCatalog: z.strictObject({ ...scope, provider: modelName }),
+  agentPreview: taskDraft,
+  agentDispatch: z.strictObject({
+    ...scope,
+    id: z.uuid(),
+    digest: z.string().regex(/^[0-9a-f]{64}$/),
+  }),
+  agentDismiss: z.strictObject({ ...scope, id: z.uuid() }),
+  agentRemember: z.strictObject({ ...scope, id: z.uuid() }),
+};

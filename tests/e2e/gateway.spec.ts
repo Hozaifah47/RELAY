@@ -23,7 +23,7 @@ test("reviews exact model requests, requires consent, cancels and separates usag
     const model = main.getByLabel("Model destination");
     await model.selectOption("chat");
     await expect(button("Check public model")).toBeDisabled();
-    await click("Enable anonymous requests");
+    await click("Enable external requests");
     await model.selectOption("translate");
     await app.evaluate(({ dialog }) => {
       dialog.showMessageBox = async () => ({

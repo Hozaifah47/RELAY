@@ -31,7 +31,7 @@ const proposal = scope.extend({
   }),
 });
 export type AgentEvent =
-  | { kind: "message"; text: string }
+  | { kind: "message"; text: string; replace?: boolean }
   | { kind: "usage"; tokens: number }
   | { kind: "approval"; request: string | number; name: string; text: string }
   | { kind: "end"; status: string };

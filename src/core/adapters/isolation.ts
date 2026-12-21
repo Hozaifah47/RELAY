@@ -70,10 +70,7 @@ export function stopGroup(child?: ChildProcess) {
 
 // A private loopback lets the OpenCode ACP process talk to its own server.
 // No project, home, host sockets, network interfaces or CLI configuration mounted.
-export function isolatedCli(
-  binary: string,
-  name: "codex" | "opencode" | "agy",
-) {
+export function cliSandbox(binary: string, name: "codex" | "opencode" | "agy") {
   if (
     process.platform !== "linux" ||
     process.arch !== "x64" ||
@@ -123,12 +120,6 @@ export function isolatedCli(
       "--ro-bind",
       binary,
       program,
-      program,
-      ...(name === "codex"
-        ? ["app-server", "-c", "analytics.enabled=false"]
-        : name === "agy"
-          ? ["acp", "--stdio", "--disable-telemetry", "--sandbox"]
-          : ["acp"]),
     ],
     env: {
       HOME: "/tmp",
@@ -143,5 +134,25 @@ export function isolatedCli(
             }
           : {}),
     },
+  };
+}
+
+export function isolatedCli(
+  binary: string,
+  name: "codex" | "opencode" | "agy",
+) {
+  const spec = cliSandbox(binary, name);
+  const program = "/bin/" + name;
+  return {
+    ...spec,
+    args: [
+      ...spec.args,
+      program,
+      ...(name === "codex"
+        ? ["app-server", "-c", "analytics.enabled=false"]
+        : name === "agy"
+          ? ["acp", "--stdio", "--disable-telemetry", "--sandbox"]
+          : ["acp"]),
+    ],
   };
 }

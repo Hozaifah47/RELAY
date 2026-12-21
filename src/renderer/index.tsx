@@ -679,13 +679,14 @@ export function App() {
     [],
   );
   useEffect(() => {
-    if (!project || (page !== "Memory" && !data?.graph)) return;
+    if (!project || (page !== "Memory" && page !== "Agents" && !data?.graph))
+      return;
     return api.onGraphInvalidation((id) => {
       if (id !== project || scope.current !== id) return;
       set((old) =>
         old?.project === id ? { ...old, graph: undefined, graphs: [] } : old,
       );
-      if (page === "Memory") void run(api.snapshot({}));
+      if (page === "Memory" || page === "Agents") void run(api.snapshot({}));
     });
   }, [project, page, data?.graph?.revision]);
   useEffect(() => {
@@ -703,13 +704,16 @@ export function App() {
   const cliActive = data?.cli?.some(
     (c) => c.status === "ready" || c.status === "starting",
   );
+  const delegated = data?.delegation?.tasks.some((t) => t.status === "running");
   const live = !!(
+    delegated ||
     cliActive ||
     proc?.solo ||
     proc?.group ||
     data?.gateway?.current?.status === "running"
   );
   const cliOnly =
+    !delegated &&
     !!cliActive &&
     !proc?.solo &&
     !proc?.group &&
@@ -732,6 +736,7 @@ export function App() {
                   agent: next.agent,
                   team: next.team,
                   gateway: next.gateway,
+                  delegation: next.delegation,
                   cli: next.cli,
                   permissions: next.permissions,
                 }
@@ -782,7 +787,8 @@ export function App() {
       "Thread",
     );
   function stop() {
-    if (page === "Tools" && busy) void run(api.clearTool({}));
+    if (delegated) void run(api.stop({}));
+    else if (page === "Tools" && busy) void run(api.clearTool({}));
     else if (cliActive) void run(api.stop({}));
     else if (data?.gateway?.current?.status === "running")
       void run(api.modelClear({ project: data.project }));

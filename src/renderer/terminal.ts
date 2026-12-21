@@ -85,6 +85,15 @@ export function processes(data: Snapshot) {
     ["starting", "running", "waiting", "interrupting"].includes(a.status);
   const group = !!t && ["running", "stopping"].includes(t.status);
   const rows = [
+    ...(data.delegation?.tasks ?? []).map((t) => ({
+      name: t.model.provider,
+      task: t.model.id,
+      state: t.status,
+      tokens: t.tokens,
+      started: t.created,
+      end: t.finished,
+      active: t.status === "running",
+    })),
     ...(data.graphs ?? []).flatMap((d) =>
       d.lastDelivery
         ? [
@@ -152,6 +161,11 @@ export function processes(data: Snapshot) {
 }
 export function events(data: Snapshot) {
   const list = [
+    ...(data.delegation?.tasks ?? []).map((t) => ({
+      who: t.model.provider,
+      time: t.finished ?? t.created,
+      text: t.model.id + " · " + (t.failure ?? t.status),
+    })),
     ...(data.workflows?.history ?? []).map((o) => ({
       who: "Routines",
       time: o.stamp,

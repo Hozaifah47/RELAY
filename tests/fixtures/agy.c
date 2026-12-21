@@ -1,0 +1,33 @@
+// Test-only CLI. No network, interpreter, credentials or external libraries beyond libc.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+int main(int argc, char **argv) {
+    if (argc < 2 || !getenv("HOME") || strcmp(getenv("HOME"), "/tmp/profile") ||
+        access("/bin/sh", F_OK) == 0 || access("/tmp/profile/.gemini/config/marker", F_OK) == 0)
+        return 1;
+    if (!strcmp(argv[1], "--version")) return puts("1.6.1") < 0;
+    if (!strcmp(argv[1], "login")) return argc != 3 || strcmp(argv[2], "--status");
+    if (!strcmp(argv[1], "models"))
+        return puts("gemini-helium-high\tGemini Helium (High)\ngemini-4-hydrogen-low\tGemini Hydrogen (Low)") < 0;
+    if (!strcmp(argv[1], "usage"))
+        return puts("{\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Gemini Models\",\"buckets\":[{\"name\":\"Weekly\",\"remaining_fraction\":0.7}]}]}}}") < 0;
+    const char *args[] = {"--no-server", "--sandbox", "--disable-slash-commands",
+        "--agent", "relay", "--model", NULL, "--input-format", "stream-json",
+        "--output-format", "stream-json", "--print-timeout", "90s"};
+    if (argc != 1 + sizeof(args)/sizeof(*args) ||
+        access(".agents/agents/relay.md", R_OK)) return 2;
+    for (int i = 1; i < argc; ++i)
+        if (args[i-1] && strcmp(args[i-1], argv[i])) return 3;
+    char line[8192];
+    if (!fgets(line, sizeof line, stdin) || !strstr(line, "\"event\":\"user\"") ||
+        !strstr(line, "fixture request") || getchar() != EOF) return 4;
+    printf("{\"event\":\"init\",\"init\":{\"tools\":[],\"model\":\"%s\",\"agent\":\"relay\",\"permission_mode\":\"request-review\"}}\n", argv[7]);
+    puts("{\"event\":\"step_update\",\"step_update\":{\"step_type\":\"agent_response\",\"text_delta\":\"Fixture streaming\"}}");
+    fflush(stdout);
+    if (strstr(line, "wait")) sleep(30);
+    puts("{\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"response\":\"Fixture complete\",\"usage\":{\"total_tokens\":23}}}");
+    return 0;
+}

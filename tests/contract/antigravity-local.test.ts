@@ -60,3 +60,24 @@ it("negotiates installed Antigravity ACP and requires authentication before an e
     await closed;
   }
 }, 20000);
+
+it("blocks the headless adapter in a private signed-out profile", async () => {
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { AntigravityAdapter } =
+    await import("../../src/core/adapters/antigravity");
+  const temp = mkdtempSync("/tmp/relay-empty-agy-");
+  const agent = new AntigravityAdapter(
+    join(homedir(), ".local/bin/agy"),
+    temp,
+    "gemini-helium-high",
+  );
+  try {
+    await agent.open();
+    await expect(
+      agent.runTurn("Isolated authentication check").next(),
+    ).rejects.toMatchObject({ kind: "credentials" });
+  } finally {
+    agent.close();
+    rmSync(temp, { recursive: true, force: true });
+  }
+}, 30000);
