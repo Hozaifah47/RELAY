@@ -19,7 +19,7 @@ With two checked files in Team, choose a second task under **Review with** to [r
 
 For a standalone JavaScript module, choose **Add function check**. Enter the export, arguments and expected results. [Local checks](docs/RELAY-CORE.md#check-a-javascript-function) run on the returned draft. A failed case blocks the edit. Cases stay on this computer.
 
-[Codex account tasks](docs/RELAY-CORE.md#dedicated-codex-account) are an experimental, opt-in Team feature for one reviewed text reply. The installed CLI confirmed isolated startup. The signed-in exchange has only been simulated. OpenCode account tasks, project mounts and unrestricted commands remain blocked. [Antigravity 1.6.1](docs/ANTIGRAVITY.md) supports reviewed Core chat with a dedicated account. Agent tasks remain preview-only on that version. Check the [roadmap](docs/ROADMAP.md) and [tested build](docs/STATUS.md) before relying on an integration.
+[Codex account tasks](docs/RELAY-CORE.md#dedicated-codex-account) are an experimental, opt-in Team feature for one reviewed text reply. RELAY verified isolated startup, device sign-in, model discovery and quota access. Replies have only been simulated. If offline verification times out, `npm run login:codex -- --resume --online` allows OpenAI to verify the pending workspace session without a new device code. OpenCode account tasks, project mounts and unrestricted commands remain blocked. [Antigravity 1.6.1](docs/ANTIGRAVITY.md) supports reviewed Core chat with a dedicated account. Agent tasks remain preview-only on that version. Check the [roadmap](docs/ROADMAP.md) and [tested build](docs/STATUS.md) before relying on an integration.
 
 ## Run
 

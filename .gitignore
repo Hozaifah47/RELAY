@@ -40,5 +40,6 @@ relay-agy/
 relay-agy.setup-*/
 relay-agy.backup.*/
 relay-codex/
+relay-codex.pending/
 relay-codex.setup-*/
 relay-codex.backup.*/

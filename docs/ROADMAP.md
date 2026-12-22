@@ -31,7 +31,8 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 - [x] Add isolated [JavaScript function checks](RELAY-CORE.md#check-a-javascript-function) with fixed, reviewed inputs and bounded resources. Show evidence alongside the diff and block Apply on failure.
 - [x] Verify conflict handling and recovery before enabling [two-file apply](RELAY-CORE.md#review-two-edits-together). Check both revisions, retain originals on interruption and prevent replay after restart or receipt loss.
 - [x] Add an opt-in [Codex account route](RELAY-CORE.md#dedicated-codex-account) for one explicit Team reply. Confirm tool isolation on the installed App Server and check account authorization, stream validation and cancellation with a simulated login.
-- [ ] Verify dedicated Codex device login and model discovery with a real account. Test one synthetic text turn only with separate approval and paid overages disabled.
+- [x] Verify dedicated Codex device login, recovery after an offline workspace timeout, model discovery and quota access with the installed CLI. Keep the profile private and outside Git.
+- [ ] Verify a live Codex text turn only with separate approval and paid overages disabled. The owner limited this run to sign-in and catalog access.
 - [ ] Keep native OpenCode account tasks blocked until the transport confirms effective tool restrictions. OpenCode 2.2.7 ACP exposed mode and model without this evidence. Preserve the reviewed local and API paths.
 - [x] Verify a live [Antigravity](ANTIGRAVITY.md) chat with explicit one-turn consent and owner-confirmed disabled billing. Hydrogen High replied through Core. Helium remains untested live.
 - [x] Measure Ember renderer CPU and Chromium private footprint on the 8 GB laptop under [private composited Ubuntu Xorg](EMBER-REVIEW.md#private-xorg-on-the-laptop). Exercise two virtual outputs, monitor removal, live 100% to 200% scaling and restore.

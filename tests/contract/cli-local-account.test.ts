@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { discover } from "../../src/main/discovery";
-import { copyFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, chmodSync, symlinkSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -72,6 +72,63 @@ it("verifies device login and reuses the private profile without reading a host 
   expect(run()).toContain("sign-in verified");
   expect(statSync(auth).ino).toBe(inode);
 });
+it("preserves a pending login across verification failure and activates it only after a safe retry", () => {
+  const env = {
+    HOME: home,
+    PATH:
+      dirname(process.execPath) +
+      ":" +
+      join(home, ".local/bin") +
+      ":/usr/bin:/bin",
+  };
+  const script = "scripts/login-codex.mjs";
+  const check = (...args: string[]) =>
+    spawnSync(process.execPath, [script, ...args], {
+      env,
+      encoding: "utf8",
+      timeout: 6000,
+    });
+  const pending = join(home, ".local/share/relay-codex.pending/auth.json");
+  const active = join(home, ".local/share/relay-codex");
+  expect(check("--resume").status).toBe(1);
+  const broken = join(home, "refuse");
+  execFileSync("cc", [
+    "-static",
+    "-DREFUSE_STATUS",
+    "tests/fixtures/codex-account.c",
+    "-o",
+    broken,
+  ]);
+  const saved = join(home, "original");
+  copyFileSync(installation.path, saved);
+  copyFileSync(broken, installation.path);
+  const attempt = spawnSync(
+    "/usr/bin/script",
+    ["-qec", "node " + script, "/dev/null"],
+    { env, encoding: "utf8", timeout: 6000 },
+  );
+  expect(attempt.status).toBe(1);
+  expect(attempt.stdout).toContain("--resume");
+  const inode = statSync(pending).ino;
+  expect(existsSync(active)).toBe(false);
+  expect(codexAccounts(home, installation)).toEqual([]);
+  expect(check("--status").status).toBe(1);
+  copyFileSync(saved, installation.path);
+  chmodSync(pending, 0o644);
+  expect(check("--resume").status).toBe(1);
+  chmodSync(pending, 0o600);
+  mkdirSync(active, { mode: 0o700 });
+  expect(check("--resume").status).toBe(1);
+  expect(statSync(pending).ino).toBe(inode);
+  rmSync(active, { recursive: true });
+  expect(check("--resume", "--online").status).toBe(0);
+  expect(existsSync(pending)).toBe(false);
+  expect(statSync(join(active, "auth.json")).ino).toBe(inode);
+  expect(check("--status").status).toBe(0);
+  expect(check("--status", "--online").status).toBe(0);
+  expect(check("--status", "--invalid").status).toBe(1);
+}, 15000);
+
 it.each([
   ["key", "signed out"],
   ["quota", "quota"],

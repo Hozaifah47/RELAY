@@ -4,8 +4,9 @@
 
 ### 0.1.0-alpha.16 candidate
 
+- Preserve an unverified Codex login in a separate private directory. Retry with `npm run login:codex -- --resume`. Add `--online` for workspaces that require verification with OpenAI.
 - Add dedicated Codex sign-in and an explicit Team route for a single reviewed text reply. Require ordinary usage eligibility and verified tool isolation on Codex 0.179.0.
-- Keep the account out of Core, automatic routing and file operations. Reject tool requests, model reroutes, duplicate completions, partial answers and inconsistent streamed replies. Signed-in exchanges are covered by simulated tests only.
+- Keep the account out of Core, automatic routing and file operations. Reject tool requests, model reroutes, duplicate completions, partial answers and inconsistent streamed replies. Device login, catalog and quota checks passed live. Model replies were simulated.
 - Share private setup and status checks with Antigravity. Keep providers in separate login directories.
 
 ### 0.1.0-alpha.15 candidate

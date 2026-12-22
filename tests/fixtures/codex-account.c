@@ -15,6 +15,9 @@ int main(int argc, char **argv) {
     fputs("ok",file);
     return fclose(file);
   }
+#ifdef REFUSE_STATUS
+  return 8;
+#endif
   FILE *file=fopen("/home/relay/auth.json","r");
   char mode[40], line[65536];
   if (!file || !fgets(mode,sizeof mode,file) || fopen("/home/relay/auth.json","a")) return 3;

@@ -6,9 +6,10 @@ import { codexLogin, codexAccountVersion } from "../src/shared/connections.ts";
 import {
   stopGroup,
   codexAccountSandbox,
+  codexAccountRevision,
 } from "../src/core/adapters/isolation.ts";
-// Verify without host networking. The CLI's exit status alone can accept an empty JSON object.
-async function verify(spec) {
+// CLI exit status alone can accept an empty JSON object. Require an App Server account.
+async function verify(spec, online) {
   const child = spawn(spec.command, spec.args, {
     cwd: "/tmp",
     env: spec.env,
@@ -16,7 +17,18 @@ async function verify(spec) {
     stdio: ["pipe", "pipe", "ignore"],
   });
   const done = once(child, "close").catch(() => {});
-  const timer = setTimeout(() => stopGroup(child), 15000);
+  let stage = "App Server startup";
+  const timer = setTimeout(() => stopGroup(child), 45000);
+  const failed = () => {
+    console.error(
+      "Cannot verify " +
+        stage +
+        (online
+          ? " with OpenAI."
+          : " offline. Add --online to allow a workspace check with OpenAI."),
+    );
+    return false;
+  };
   const send = (method, params, id) =>
     child.stdin.write(JSON.stringify({ method, params, id }) + "\n");
   child.stdin.on("error", () => stopGroup(child));
@@ -33,26 +45,29 @@ async function verify(spec) {
       initialized = false;
     for await (const chunk of child.stdout.setEncoding("utf8")) {
       pending += chunk;
-      if (pending.length > 1048576) return false;
+      if (pending.length > 1048576) return failed();
       let i;
       while ((i = pending.indexOf("\n")) !== -1) {
         const { id, error, result, method } = JSON.parse(pending.slice(0, i));
         pending = pending.slice(i + 1);
-        if (error || (method && id !== undefined)) return false;
+        if (error || (method && id !== undefined)) return failed();
         if (
           id === 1 &&
           !initialized &&
           result?.userAgent?.includes("/" + codexAccountVersion + " ")
         ) {
           initialized = true;
+          stage = "ChatGPT account status";
           send("initialized");
           send("account/read", { refreshToken: false }, 2);
         } else if (id === 2 && initialized)
-          return codexLogin.safeParse(result).success;
-        else if (id !== undefined) return false;
+          return codexLogin.safeParse(result).success || failed();
+        else if (id !== undefined) return failed();
       }
     }
-    return false;
+    return failed();
+  } catch {
+    return failed();
   } finally {
     clearTimeout(timer);
     stopGroup(child);
@@ -61,6 +76,7 @@ async function verify(spec) {
 }
 await setup({
   verify,
+  revision: codexAccountRevision,
   name: "Codex",
   folder: "relay-codex",
   find: () => {
@@ -74,6 +90,10 @@ await setup({
     codexAccountSandbox(
       binary,
       profile,
-      option === "login" ? "login" : "status",
+      option === "login"
+        ? "login"
+        : option === "--online"
+          ? "app-server"
+          : "status",
     ),
 });

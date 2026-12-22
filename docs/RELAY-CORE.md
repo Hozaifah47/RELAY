@@ -79,14 +79,16 @@ Use **Settings → Tool to block → Agent files** to block a provider or all pr
 
 ### Dedicated Codex account
 
-**Experimental · Ubuntu x64 · Codex 0.179.0.** The installed CLI confirmed its tool restrictions on an empty thread. A simulated App Server exercised login, limits and replies. A live signed-in generation is still unverified.
+**Experimental · Ubuntu x64 · Codex 0.179.0.** The installed CLI confirmed its tool restrictions on an empty thread. RELAY verified a dedicated device login, model discovery and quota access with the installed CLI. Reply generation was tested with a simulated account only.
 
 This optional Team route uses [Codex device authentication](https://developers.openai.com/codex/auth/). Use a trusted installation and an account with paid overages disabled. Account checks contact OpenAI. Requests can consume quota and be retained. RELAY checks eligibility for ordinary usage and cannot enforce a spending cap.
 
-1. Close RELAY. In a private terminal at the repository root with the pinned Node toolchain, run `npm run login:codex`. Follow the CLI's instructions in your browser. Never share device codes. If your account cannot use device login, leave this route disabled.
-2. Run `npm run login:codex -- --status` to check the dedicated session. On restart RELAY looks for a private profile at `~/.local/share/relay-codex`. The normal terminal login stays separate. The login file contains credentials. Keep it private and outside the workspace.
+1. Close RELAY. In a private terminal at the repository root with the pinned Node toolchain, run `npm run login:codex -- --online` to allow workspace verification with OpenAI after device login. Follow the CLI's instructions in your browser. Never share device codes. If your account cannot use device login, leave this route disabled.
+2. Run `npm run login:codex -- --status` for an offline check. Some workspaces require a connection. In that case `npm run login:codex -- --status --online` contacts OpenAI to check the dedicated session. Neither command submits a model request. On restart RELAY looks for a private profile at `~/.local/share/relay-codex`. The normal terminal login stays separate. The login file contains credentials. Keep it private and outside the workspace.
 3. Open **F2 → Model gateway → Enable external requests**. Open the provider list and choose **Check Codex-Account models**. Approve the account check. Select a listed **Codex-Account** entry under **Preferred model**. Automatic routing, Core chat and file tasks cannot use this account.
 4. Enter a text task, select any relevant, authorized World Tree context and choose **Preview agent task**. Check the model, instructions and prompt. **Review send → Allow once** authorizes one turn. Each check and send needs fresh approval even in Autopilot. The CLI receives no project mount or native tools. **Stop task** closes that process. Already submitted text cannot be recalled.
+
+**Recover an interrupted verification.** If device sign-in wrote a file but the second process could not verify it, RELAY keeps the profile inactive at `~/.local/share/relay-codex.pending`. Run `npm run login:codex -- --resume` to recheck it offline without requesting a new device code. If the workspace check times out, `npm run login:codex -- --resume --online` allows Codex to verify that same profile with OpenAI. Keep the pending directory private. The command refuses to replace an active profile or activate a login that changed during verification. If the pending login is invalid, move its directory to a secure location outside the project before starting over.
 
 RELAY clears an unfinished reply if the stream fails verification. A model reroute or an unexpected tool request stops the session. Already submitted text can still count toward your usage.
 
