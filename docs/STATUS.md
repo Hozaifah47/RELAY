@@ -1,5 +1,32 @@
 # RELAY · alpha.17
 
+## 22 December 2026 · OpenCode and local Ollama on alpha.17
+
+Phase 10 remains open. Tested checkpoint `40ffc275a76a2fc6ddf51c7a479a06ee53a83a8d` on `test/opencode-local-model` includes the [mounted package handoff](#22-december-2026--mounted-alpha17-and-offline-recovery) at `763b0c9`. Application sources remain at `e8c0df4`. This branch adds a test, an npm command and documentation. The app, dependency lockfile, launcher and personal profiles are unchanged. Local main and the cached origin/main remain at `d7d192c`. No fetch, push, external submission or Codex prompt.
+
+### Local generation and replay
+
+- `npm run test:opencode-ollama` passed in 18.4 seconds with installed OpenCode 2.2.7 and Ollama `qwen2.5-coder:3b` on loopback. The [contract](../tests/contract/opencode-ollama.test.ts) checked the request against the preview, withheld the path and private cases, checked the exact source edit and verified the file after Apply and Undo. Its first replay implementation failed to deliver a cloned response after the original session closed. The passing test records the incoming bytes in memory and replays them to a fresh isolated session.
+- The second task kept the same outgoing text and draft hash. Changing one private expectation changed the approval digest. QuickJS reported one mismatch and one pass. RELAY refused Apply, kept the original file and recorded the rejection without the source or private values. Only the first task requested generation. Running the contract directly without `RELAY_TEST_OLLAMA` skipped it.
+- The [manual workflow](RELAY-CORE.md#repeat-the-local-model-check) also passed in a one-off Playwright run using the extracted `release/desktop-alpha.17/relay-ember` on private Xvfb. A loopback relay compared the request to the preview before forwarding it to Ollama. It checked the resulting 36-character edit against the applied file and verified the original after undo. This used a separate real local generation. The mounted guest test used a simulated reply.
+- Model output varied. Both desktop attempts with the earlier task returned Markdown fences. RELAY correctly blocked Apply, so neither satisfied the successful edit test. With the example in the revised task, one run timed out and a fresh attempt passed in 1.7 minutes. The host reported 3.2 GiB of memory and substantial swap use. No application timeout or format check changed. Run this separately from builds.
+
+### Regression checks
+
+Used Node 24.24.0, npm 10.9.9 and Electron 45.8.1. The suites overlap.
+
+- `npm test -- --maxWorkers=2` passed all 316 unit tests. `node_modules/.bin/vitest run tests/contract/cli-local.test.ts -t 'opencode|OpenCode'` passed four installed OpenCode cases with simulated responses where applicable. Four Codex or combined tests were excluded.
+- `npm run bench:team` measured 240 and 197 ms. `npm run bench:og` selected 297 of 54,693 tokens for 1,204 nodes with 3/3 recall, 10/11 cache hits, a 6.76 ms warm median and 8.2 ms dispatch.
+- `npm run verify:foundation` passed Node and Electron SQLite checks, TypeScript, lint, formatting, 24 focused tests, builds and all 24 enabled desktop cases. Eleven conditional cases were skipped. The 1,000-node Yggdrasil view opened in 216 ms. No new package was built.
+
+### Offline handoff
+
+Keep the new bundle private. From its directory, run `sha256sum --check Relay-alpha.17-ollama.bundle.sha256`, then `git clone --branch test/opencode-local-model Relay-alpha.17-ollama.bundle RELAY-recovered` into a new directory. The clone's origin is the local bundle. The [earlier bundle](#recover-the-local-branch) stops at `763b0c9`.
+
+Keep work local. Physical display acceptance needs two connected monitors on a composited Xorg session. This machine showed one connected output on Wayland. Keep signed-in OpenCode tasks blocked until effective tool restrictions can be verified. A live Codex turn needs separate approval and confirmation that paid overages are disabled. Before later integration, fetch when authorized, review all branches and repeat final acceptance and packaging on the exact main revision. No stable tag.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md on test/opencode-local-model. Continue Phase 10 only. Keep work local and send no Codex prompt.” Use low GPT-6.3 Astra effort for routine review and high for remaining Phase 10 work.
+
 ## 22 December 2026 · Mounted alpha.17 and offline recovery
 
 Phase 10 remains open. The [previous local checkpoint](#22-december-2026--reviewed-opencode-session-checks) verified the extracted application. This run tested the same AppImage mounted read-only. No application code changed. The clean checkout remained at `e8c0df4c6094189c2d6adf5850ab6b04a2c1997e`. The local handoff branch `docs/alpha17-mounted` includes `85f3029` and all branch tips visible before this run. Local main and the cached origin/main remain at `d7d192c`. No fetch, push, external submission or Codex prompt.
