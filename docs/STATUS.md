@@ -1,4 +1,41 @@
-# RELAY · alpha.16
+# RELAY · alpha.17
+
+## 22 December 2026 · Reviewed OpenCode session checks
+
+Phase 10 remains open. The tested code is `e8c0df4c6094189c2d6adf5850ab6b04a2c1997e` on `fix/opencode-session-checks`. It includes the [local model checkpoint](#22-december-2026--local-opencode-function-checks-and-interrupted-writes) at `8069e0d`. The owner requested local work only. Local main and the cached origin/main remain at `d7d192c`. No network fetch, push, external model request or prompt to an installed Codex process during this run. All branch tips visible in the local repository were ancestors of the tested branch.
+
+### What changed
+
+The [OpenCode adapter](../src/core/adapters/acp.ts) verifies a single mode and model selection, allows one text turn and closes the reviewed session on unexpected ACP traffic. This applies to local and API tasks. A permission request cannot be followed by an accepted reply. A malformed update used to be logged and skipped by the SDK. RELAY now checks the decoded frame before dispatch. Read the [operator instructions](RELAY-CORE.md#local-cli-tasks) and [protocol limits](ARCHITECTURE.md#reviewed-opencode-sessions).
+
+Ten of the original twelve [protocol cases](../tests/unit/opencode-review.test.ts) failed before the fix. All 15 passed after adding coverage for conflicting mode fields, duplicate model selection and a partial response followed by a tool event. The [test peer](../tests/fixtures/opencode-review.cjs) runs locally. An independent, network-isolated startup check on installed OpenCode 2.2.7 found child session updates and steering in extension metadata and only model and mode settings for a new empty session. Nothing confirmed effective tool restrictions. Signed-in tasks remain blocked.
+
+### Local branch verification
+
+Ran the suites on the working branch and in a fresh local clone of the exact code commit. The clean clone used Node 24.24.0, npm 10.9.9, Electron 45.8.1, `npm ci --offline --no-audit --no-fund` and `npm run browser:install` with the cached browser. Suites overlap.
+
+- `node_modules/.bin/vitest run tests/contract/cli-local.test.ts -t 'opencode|OpenCode'` passed four [installed OpenCode contracts](../tests/contract/cli-local.test.ts). The empty session refused direct turns, resume and approvals. The local and API task paths used simulated replies and disposable profiles. Four Codex or combined cases were excluded.
+- `npm test` passed 316 cases. The `npm run` suites `test:workflows`, `test:tools`, `test:team`, `test:gateway`, `test:og` and `test:antigravity-local` passed 14, 13, 25, 22, 38 and five respectively. `test:ember` passed ten supplied and three integration tests.
+- In the clean clone, `bench:team` measured 233 and 185 ms. `bench:og` used 300 of 54,696 tokens for 1,204 nodes with 3/3 recall, 10/11 cache hits, a 6.57 ms warm median and 7.89 ms dispatch.
+- The initial branch run of `npm run verify:foundation` passed runtime checks, types, lint, formatting, builds, 24 focused tests and 24 desktop tests. In the clean clone, the same command passed its checks through the builds, then the verification process terminated with exit 143 after desktop case 31 of 35. The log recorded no failed assertion. The cause is unknown.
+- Reran the entire desktop suite against the same clean build with `RELAY_TEST_ACCEPTANCE=1 node_modules/.bin/playwright test`. All 24 enabled cases passed. Eleven conditional cases were skipped. No timeouts were changed. The repeat run measured 1,279 ms for first launch, 866 ms for reopening, 33 ms for indexing and 26 ms for search. Yggdrasil opened 1,000 nodes in 228 ms.
+- `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` passed four cases on both runs, including the private display resize.
+
+### Local Linux package
+
+In the clean clone, `npm run dist:linux -- "-c.electronDist=$zip"` used the cached Electron archive after checksum verification. The clean AppImage is 131,279,043 bytes, SHA-256 `e3fefdbe25109a5d9151ae37012d9b8f06b155e7711a4376677757d8c8533c58`. The production scan passed, the new peer's markers were absent and seven packaged Ember files matched the supplied runtime.
+
+With `RELAY_BINARY` set to the extracted AppRun using the [existing helper](EMBER-REVIEW.md#ubuntu-xwayland-shortcut), `RELAY_TEST_STANDALONE=1 npm run test:ember:xorg -- clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts ember-display.spec.ts objectgraph.spec.ts personal.spec.ts` passed 11 cases with three conditional skips. Startup at 125%, SQLite, FTS5 and shutdown passed. Ten startup samples detected no Chromium web requests or app-owned TCP or UDP sockets. Two virtual displays, removal and scaling from 100% to 200% and back passed. The compositor logged transient X11 warnings. The clone stayed clean.
+
+The ignored `release/Relay-0.1.0-alpha.17.AppImage` and its checksum are available on this machine. Run `./release/desktop-alpha.17/relay-ember` for the side-by-side launcher. A one-off private Xvfb test used this launcher with installed OpenCode, a disposable project and a simulated loopback reply. It verified the outgoing preview, withheld the private cases, applied the checked 36-character JavaScript answer and restored the original. The installed shortcut and earlier launchers are unchanged.
+
+### Remaining Phase 10 work
+
+Keep these commits local until synchronization is authorized. Before integration, fetch and check all branch tips again. Repeat final acceptance and packaging on the exact integrated main commit, including the mounted-image check. This candidate was tested extracted. No stable tag. Signed-in OpenCode needs a transport that confirms effective restrictions before a prompt. A live Codex reply requires separate approval and confirmed disabled overages. One physical display was connected on Wayland. The two-display composited Xorg check still needs suitable hardware.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md on local branch fix/opencode-session-checks. Continue Phase 10 only. Keep work local, preserve agent isolation and send no Codex prompt.” Use low GPT-6.3 Astra effort for routine review and high for the remaining Phase 10 engineering.
+
+## Previous checkpoint · alpha.16
 
 ## 22 December 2026 · Local OpenCode function checks and interrupted writes
 
