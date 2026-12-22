@@ -10,7 +10,11 @@ export interface AgentProvider {
   };
   readonly initial: Catalog;
   discover(signal: AbortSignal): Promise<Catalog>;
-  create(model: Candidate, recheck: () => void): AgentAdapter;
+  create(
+    model: Candidate,
+    recheck: () => void,
+    mode?: "strict-chat",
+  ): AgentAdapter;
 }
 export function canHandle(
   m: Candidate,

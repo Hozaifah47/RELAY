@@ -4,6 +4,8 @@
 
 ### 0.1.0-alpha.15 candidate
 
+- Connect Antigravity from personal chat and prepare the latest unanswered message for review. Verify strict CLI startup before sending one approved prompt. Keep agent tasks on the separate zero-tool policy.
+- Verify one live Hydrogen High reply in a disposable Core profile. No account or sample conversation ships with the app.
 - Review two checked source edits together in Team. Each task keeps its own prompt, provider, checks and undo. One approval covers the two displayed diffs.
 - Check both source revisions before writing and retain originals until both files and receipts are verified. An interruption flags the pair for inspection. RELAY never retries either edit automatically.
 

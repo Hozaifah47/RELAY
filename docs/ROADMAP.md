@@ -19,7 +19,7 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 - [x] Make [personal conversation](RELAY-CORE.md#conversation) independent of project folders. Test history, model switching, prompt edits, project retrieval and concurrent work.
 - [x] Start new profiles empty. Keep simulations and sample data out of development and production.
 - [x] Run tests, benchmarks and Linux packaging from a [clean main checkout](STATUS.md). Verify mounted sandboxed startup, private X11, virtual monitor changes and the desktop launcher.
-- [x] Verify dedicated Antigravity login, model and quota discovery. Block versions that expose native tools during text requests.
+- [x] Verify dedicated Antigravity login, model and quota discovery. Require an empty tool list for agent tasks. Check strict mode and deny tools for 1.6.1 chat.
 - [x] Verify [Antigravity startup](ANTIGRAVITY.md#startup-check) with no prompt. Confirm isolated agent discovery and recheck permissions before writing to stdin.
 - [x] Run a real local conversation and delegated text task through the packaged app. Verify continuity after switching models.
 - [x] Keep a scoped task history with interruption recovery and no automatic resubmission.
@@ -31,7 +31,7 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 - [x] Add isolated [JavaScript function checks](RELAY-CORE.md#check-a-javascript-function) with fixed, reviewed inputs and bounded resources. Show evidence alongside the diff and block Apply on failure.
 - [x] Verify conflict handling and recovery before enabling [two-file apply](RELAY-CORE.md#review-two-edits-together). Check both revisions, retain originals on interruption and prevent replay after restart or receipt loss.
 - [ ] Enable native signed-in Codex and OpenCode tasks only when each transport can enforce scoped permissions. Preserve native approvals and keep unrelated terminal sessions separate. The optional API routes do not use these logins.
-- [ ] Verify a live [Antigravity](ANTIGRAVITY.md) turn with a compatible version, fresh authorization and no billable usage.
+- [x] Verify a live [Antigravity](ANTIGRAVITY.md) chat with explicit one-turn consent and owner-confirmed disabled billing. Hydrogen High replied through Core. Helium remains untested live.
 - [x] Measure Ember renderer CPU and Chromium private footprint on the 8 GB laptop under [private composited Ubuntu Xorg](EMBER-REVIEW.md#private-xorg-on-the-laptop). Exercise two virtual outputs, monitor removal, live 100% to 200% scaling and restore.
 - [ ] Verify the same placement, scaling and restore sequence on two physical displays in a composited Xorg desktop session. Record desktop and GPU differences.
 - [ ] Repeat acceptance on the exact final main revision after any code changes. Tag only a verified stable release.

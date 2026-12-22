@@ -28,47 +28,60 @@ it.skipIf(process.env.RELAY_AGY_PREFLIGHT !== "1")(
       catalog.models.find((m) => m.role === "light") ?? catalog.models[0];
     if (!model || !catalog.profile || catalog.status !== "ready")
       throw Error("Cannot check startup. Catalog status " + catalog.status);
-    const temp = mkdtempSync(join(tmpdir(), "relay-preflight-"));
-    try {
-      const { command, args, env } = prepareAgyStream(
-        binary,
-        profile,
-        temp,
-        model.id,
-      );
-      const child = spawn(command, args, { env, cwd: temp, detached: true });
-      const closed = once(child, "close").catch(() => []);
-      child.stderr.resume();
-      const timer = setTimeout(() => stopGroup(child), 10000);
-      const accepted = new Error("Validated initialization");
-      let outcome = "no valid initialization";
+    for (const mode of catalog.strictChat
+      ? ([undefined, "strict-chat"] as const)
+      : [undefined]) {
+      const temp = mkdtempSync(join(tmpdir(), "relay-preflight-"));
       try {
-        // Leave stdin open and stop at the first validated initialization.
-        await responses(child.stdout, model.id, () => {
-          throw accepted;
-        }).next();
-      } catch (error) {
-        if (error === accepted) outcome = "empty tool list";
-        else if (error instanceof StreamPolicyError) outcome = error.check;
+        const { command, args, env } = prepareAgyStream(
+          binary,
+          profile,
+          temp,
+          model.id,
+          mode,
+        );
+        const child = spawn(command, args, { env, cwd: temp, detached: true });
+        const closed = once(child, "close").catch(() => []);
+        child.stderr.resume();
+        const timer = setTimeout(() => stopGroup(child), 10000);
+        const accepted = new Error("Validated initialization");
+        let outcome = "no valid initialization";
+        try {
+          // Leave stdin open and stop at the first validated initialization.
+          await responses(
+            child.stdout,
+            model.id,
+            () => {
+              throw accepted;
+            },
+            mode,
+          ).next();
+        } catch (error) {
+          if (error === accepted) outcome = mode ?? "empty tool list";
+          else if (error instanceof StreamPolicyError) outcome = error.check;
+        } finally {
+          clearTimeout(timer);
+          stopGroup(child);
+          await closed;
+        }
+        expect("bytesWritten" in child.stdin && child.stdin.bytesWritten).toBe(
+          0,
+        );
+        console.log(
+          "Antigravity",
+          catalog.version,
+          model.id,
+          outcome,
+          "· 0 prompt bytes",
+        );
+        expect(outcome).toBe(
+          mode ??
+            (catalog.version === "1.6.1" ? "tools-enabled" : "empty tool list"),
+        );
       } finally {
-        clearTimeout(timer);
-        stopGroup(child);
-        await closed;
+        rmSync(temp, { recursive: true, force: true });
       }
-      expect("bytesWritten" in child.stdin && child.stdin.bytesWritten).toBe(0);
-      console.log(
-        "Antigravity",
-        catalog.version,
-        model.id,
-        outcome,
-        "· 0 prompt bytes",
-      );
-      expect(outcome).toBe(
-        catalog.version === "1.6.1" ? "tools-enabled" : "empty tool list",
-      );
-    } finally {
-      rmSync(temp, { recursive: true, force: true });
     }
   },
-  80000,
+  95000,
 );

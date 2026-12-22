@@ -24,13 +24,58 @@ export function Core({
   const { settings, turns, linked } = chat;
   const providers = data.delegation?.catalogs.filter((c) => !c.cliApi) ?? [];
   const tasks = data.delegation?.tasks ?? [];
-  const options = providers.flatMap((c) => (canSend(c) ? c.models : []));
+  const options = providers.flatMap((c) => (canSend(c, true) ? c.models : []));
   const workspaceOffline = data.gateway?.localOnly !== false;
   const local = linked ? workspaceOffline : !chat.personalEnabled;
   const save = (next: Partial<CoreSettings>) =>
     run(
       api.chatSettings({ project: linked, settings: { ...settings, ...next } }),
     );
+  const agy = providers.find((c) => c.provider === "Antigravity");
+  const busy = !!checking || tasks.some((t) => t.status === "running");
+  async function checkProvider(provider: string, connect = false) {
+    check(provider);
+    try {
+      if (
+        connect &&
+        local &&
+        !(await run(
+          api.modelPrivacy({ project, personal: true, localOnly: false }),
+        ))
+      )
+        return;
+      const request = api.agentCatalog({
+        project,
+        provider,
+        personal: linked ? undefined : true,
+      });
+      if (!(await run(request))) {
+        if (connect && local)
+          await run(
+            api.modelPrivacy({ project, personal: true, localOnly: true }),
+          );
+        return;
+      }
+      if (!connect) return;
+      const snapshot = await request;
+      const catalog = snapshot.delegation?.catalogs.find(
+        (c) => c.provider === provider,
+      );
+      const chat = snapshot.conversation;
+      const last = chat?.turns[0];
+      if (
+        canSend(catalog, true) &&
+        last &&
+        !last.answer &&
+        !chat?.search &&
+        !chat?.offset &&
+        !chat?.linked
+      )
+        await run(api.chatRetry({ project: null, id: last.id }));
+    } finally {
+      check("");
+    }
+  }
   function selector(field: "primary" | "fallback") {
     const chosen = settings[field];
     const value = options.findIndex(
@@ -77,6 +122,34 @@ export function Core({
               (options.length ? "Automatic routing" : "No model connected"))}
         </small>
       </div>
+      {!linked &&
+        agy &&
+        agy.status !== "absent" &&
+        (local || !options.length) && (
+          <div className={s.row}>
+            <button
+              disabled={busy}
+              onClick={() => checkProvider(agy.provider, true)}
+            >
+              {checking === agy.provider
+                ? "Checking Antigravity…"
+                : "Connect Antigravity"}
+            </button>
+            <small>
+              {!local && agy.status !== "unchecked"
+                ? agy.status === "ready"
+                  ? catalogRestriction(agy, true)
+                  : "Antigravity · " + agy.status
+                : "Enable personal chat and check your account. Review each message before sending."}
+            </small>
+          </div>
+        )}
+      {!local && agy?.strictChat && canSend(agy, true) && (
+        <small>
+          Antigravity · strict chat · {agy.models.length} models · tool requests
+          denied
+        </small>
+      )}
       {linked && (
         <div className={s.row}>
           <strong>Project chat · {data.root.split("/").at(-1)}</strong>
@@ -143,31 +216,14 @@ export function Core({
           providers.map((c) => (
             <div className={s.providerHeader} key={c.provider}>
               <button
-                disabled={
-                  !!checking ||
-                  c.status === "absent" ||
-                  tasks.some((t) => t.status === "running")
-                }
-                onClick={async () => {
-                  check(c.provider);
-                  try {
-                    await run(
-                      api.agentCatalog({
-                        project,
-                        provider: c.provider,
-                        personal: linked ? undefined : true,
-                      }),
-                    );
-                  } finally {
-                    check("");
-                  }
-                }}
+                disabled={busy || c.status === "absent"}
+                onClick={() => checkProvider(c.provider)}
               >
                 {checking === c.provider ? "Checking…" : "Check " + c.provider}
               </button>
               <small>
-                {c.status === "ready" && !canSend(c)
-                  ? "Catalog only · " + catalogRestriction(c)
+                {c.status === "ready" && !canSend(c, true)
+                  ? "Catalog only · " + catalogRestriction(c, true)
                   : c.status}{" "}
                 {c.cli && "Local models · "}
                 {c.endpoint}
@@ -390,7 +446,7 @@ export function Core({
             <div className={s.row}>
               {task?.wire &&
                 !providers.some(
-                  (c) => c.provider === task.model.provider && canSend(c),
+                  (c) => c.provider === task.model.provider && canSend(c, true),
                 ) && (
                   <p>
                     Sending is unavailable. Check model connections or choose
@@ -402,7 +458,8 @@ export function Core({
                   className={s.primary}
                   disabled={
                     !providers.some(
-                      (c) => c.provider === task.model.provider && canSend(c),
+                      (c) =>
+                        c.provider === task.model.provider && canSend(c, true),
                     )
                   }
                   onClick={() =>
@@ -451,7 +508,9 @@ export function Core({
               </button>
               {t.intent === "execution" && (
                 <button
-                  disabled={workspaceOffline || !options.length}
+                  disabled={
+                    workspaceOffline || !providers.some((c) => canSend(c))
+                  }
                   onClick={async () => {
                     if (
                       await run(

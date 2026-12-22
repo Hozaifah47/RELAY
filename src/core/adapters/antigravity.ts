@@ -75,6 +75,23 @@ export function classify(raw: string) {
   if (/timeout|timed out/i.test(raw)) return new ModelError("timeout");
   return new ModelError("unavailable");
 }
+// These settings apply only to this process. Never persist account policy.
+const chatSettings = JSON.stringify({
+  toolPermission: "strict",
+  allowNonWorkspaceAccess: false,
+  permissions: {
+    deny: [
+      "read_file",
+      "write_file",
+      "read_url",
+      "execute_url",
+      "download_url",
+      "command",
+      "unsandboxed",
+      "mcp",
+    ].map((action) => action + "(*)"),
+  },
+});
 const agentDefinition = `---
 name: relay
 description: Review supplied text for a RELAY task.
@@ -99,9 +116,14 @@ export function prepareAgyStream(
   profile: string,
   temp: string,
   model: string,
+  mode?: "strict-chat",
 ) {
   const agent = join(temp, "relay.md");
-  writeFileSync(agent, agentDefinition, { mode: 0o600 });
+  const definition =
+    mode === "strict-chat"
+      ? agentDefinition.replace("tools: []", "mainAgent: true\ntools: []")
+      : agentDefinition;
+  writeFileSync(agent, definition, { mode: 0o600 });
   return launch(
     binary,
     profile,
@@ -109,6 +131,7 @@ export function prepareAgyStream(
       "--no-server",
       "--sandbox",
       "--disable-slash-commands",
+      ...(mode === "strict-chat" ? ["--settings", chatSettings] : []),
       "--agent",
       "relay",
       "--model",
@@ -180,6 +203,8 @@ export class AntigravityProvider implements AgentProvider {
       const version = await run(["--version"]);
       if (!/^\d+\.\d+\.\d+$/.test(version)) throw new ModelError("unavailable");
       state.version = version;
+      // Only this build has been verified to honor the session override.
+      if (profile && version === "1.6.1") state.strictChat = true;
       await run(["login", "--status"]);
       const models = parseModels(await run(["models"]));
       if (!models.length) throw new ModelError("unavailable");
@@ -218,7 +243,7 @@ export class AntigravityProvider implements AgentProvider {
       };
     }
   }
-  create(model: Candidate, recheck: () => void) {
+  create(model: Candidate, recheck: () => void, mode?: "strict-chat") {
     if (
       !this.binary ||
       model.provider !== provider ||
@@ -226,7 +251,13 @@ export class AntigravityProvider implements AgentProvider {
       findAgy(this.home) !== this.binary
     )
       throw new ModelError("policy");
-    return new AntigravityAdapter(this.binary, this.profile, model.id, recheck);
+    return new AntigravityAdapter(
+      this.binary,
+      this.profile,
+      model.id,
+      recheck,
+      mode,
+    );
   }
 }
 const frame = z.object({
@@ -240,7 +271,13 @@ const frame = z.object({
     })
     .optional(),
   step_update: z
-    .object({ step_type: z.string(), text_delta: z.string().optional() })
+    .object({
+      step_type: z.string(),
+      text_delta: z.string().optional(),
+      tool_info: z.unknown().optional(),
+      tool_name: z.unknown().optional(),
+      subagent_info: z.unknown().optional(),
+    })
     .optional(),
   result: z
     .object({
@@ -273,6 +310,7 @@ export async function* responses(
   source: AsyncIterable<Buffer>,
   model: string,
   onReady?: () => void,
+  mode?: "strict-chat",
 ): AsyncGenerator<AgentEvent> {
   let pending = "",
     bytes = 0,
@@ -295,17 +333,29 @@ export async function* responses(
         const init = data.init;
         if (initialized || !init) throw new StreamPolicyError("initialization");
         if (!init.tools) throw new StreamPolicyError("tools-missing");
-        if (init.tools.length) throw new StreamPolicyError("tools-enabled");
+        if (mode !== "strict-chat" && init.tools.length)
+          throw new StreamPolicyError("tools-enabled");
         if (init.model !== model) throw new StreamPolicyError("model");
         if (init.agent !== "relay") throw new StreamPolicyError("agent");
-        if (init.permission_mode !== "request-review")
+        if (
+          init.permission_mode !==
+          (mode === "strict-chat" ? "strict" : "request-review")
+        )
           throw new StreamPolicyError("permission-mode");
         initialized = true;
         onReady?.();
       } else if (data.event === "step_update") {
         const step = data.step_update;
         if (!initialized || !step) throw new StreamPolicyError("step-order");
-        if (step.step_type === "tool") throw new StreamPolicyError("tool-step");
+        if (
+          !["user_input", "agent_response", "checkpoint"].includes(
+            step.step_type,
+          ) ||
+          step.tool_name != null ||
+          step.tool_info != null ||
+          step.subagent_info != null
+        )
+          throw new StreamPolicyError("tool-step");
         if (step.step_type === "agent_response" && step.text_delta) {
           output += step.text_delta;
           if (output.length > 32768) throw new ModelError("invalid response");
@@ -334,6 +384,7 @@ export class AntigravityAdapter implements AgentAdapter {
     private profile: string,
     private model: string,
     private recheck: () => void,
+    private mode?: "strict-chat",
   ) {}
   probe() {
     return {
@@ -356,6 +407,7 @@ export class AntigravityAdapter implements AgentAdapter {
         this.profile,
         temp,
         this.model,
+        this.mode,
       );
       this.recheck();
       const child = (this.child = spawn(spec.command, spec.args, {
@@ -378,16 +430,21 @@ export class AntigravityAdapter implements AgentAdapter {
         stopGroup(child);
       }, 10000);
       try {
-        yield* responses(child.stdout, this.model, () => {
-          clearTimeout(timer);
-          if (expired || this.child !== child || !child.stdin.writable)
-            throw new ModelError("interrupted");
-          this.recheck();
-          child.stdin.end(
-            JSON.stringify({ event: "user", message: { content: prompt } }) +
-              "\n",
-          );
-        });
+        yield* responses(
+          child.stdout,
+          this.model,
+          () => {
+            clearTimeout(timer);
+            if (expired || this.child !== child || !child.stdin.writable)
+              throw new ModelError("interrupted");
+            this.recheck();
+            child.stdin.end(
+              JSON.stringify({ event: "user", message: { content: prompt } }) +
+                "\n",
+            );
+          },
+          this.mode,
+        );
       } catch (e) {
         if (expired) throw new StreamPolicyError("initialization");
         if (e instanceof ModelError && e.kind === "interrupted" && stderr)

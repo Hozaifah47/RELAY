@@ -281,6 +281,7 @@ async function openWindow() {
           throw Error("Workspace changed.");
         let detail: string;
         let automaticFile = false;
+        let chatRequest = false;
         let editQuestion: string | undefined;
         const deadline = Date.now() + 120000;
         let repeatable = false;
@@ -398,12 +399,14 @@ async function openWindow() {
                 state.delegation.catalogs.find(
                   (c) => c.provider === t.model.provider,
                 ),
+                !!t.turn,
               )
             )
               throw Error("Review the task and isolated profile first.");
             const catalog = state.delegation.catalogs.find(
               (c) => c.provider === t.model.provider,
             );
+            chatRequest = !!t.turn;
             const endpoint = catalog?.endpoint;
             detail = catalog?.cliApi
               ? `Start ${catalog.provider} ${catalog.version} for one task?\nModel · ${t.model.id}\nExternal service · ${endpoint}\n\nRELAY will recheck the catalog and send the text below using the configured API key. The service may retain the text and charge for use. Only proceed with an unbilled service. The isolated CLI sees the text without the key, project files or unrestricted tools. Stop cannot recall a submitted request.\n\n${t.wire}`
@@ -418,7 +421,11 @@ async function openWindow() {
                   : t.model.provider +
                     " · " +
                     t.model.id +
-                    "\nRecheck quota and send this exact request once with the isolated account. RELAY will withhold the prompt until the CLI reports zero tools. The CLI has network access. The provider can retain the request and consume quota. Cost is unknown and Relay cannot enforce a billing cap. Only proceed with a quota-only account. Stop cannot recall submitted text.\n\n" +
+                    "\nRecheck quota and send this exact request once with the isolated account. " +
+                    (t.turn && catalog?.strictChat
+                      ? "RELAY requires strict mode for chat. The CLI lists tools, but RELAY denies tool access and never approves tool calls. "
+                      : "RELAY will withhold the prompt until the CLI reports zero tools. ") +
+                    "The CLI has network access. The provider can retain the request and consume quota. Cost is unknown and Relay cannot enforce a billing cap. Only proceed with a quota-only account. Stop cannot recall submitted text.\n\n" +
                     t.wire;
             if (t.edit) {
               if (!state.root || t.project !== state.project || t.turn)
@@ -498,7 +505,9 @@ async function openWindow() {
                     ? (editQuestion ?? "Create the reviewed file?")
                     : automaticFile
                       ? "Send and create one file automatically?"
-                      : "Send this agent task?",
+                      : chatRequest
+                        ? "Send this chat message?"
+                        : "Send this agent task?",
             detail,
             buttons: [
               "Cancel",

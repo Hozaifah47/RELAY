@@ -193,7 +193,11 @@ it.each([
   ["timeout", "timeout"],
   ["unknown model", "unavailable"],
 ])("classifies %s", (text, kind) => expect(classify(text).kind).toBe(kind));
-async function frames(events: unknown[], onReady?: () => void) {
+async function frames(
+  events: unknown[],
+  onReady?: () => void,
+  mode?: "strict-chat",
+) {
   const bytes = Buffer.from(
     events.map((e) => JSON.stringify(e) + "\n").join(""),
   );
@@ -201,7 +205,7 @@ async function frames(events: unknown[], onReady?: () => void) {
     for (const byte of bytes) yield Buffer.from([byte]);
   }
   const out = [];
-  for await (const event of responses(chunks(), models[0].id, onReady))
+  for await (const event of responses(chunks(), models[0].id, onReady, mode))
     out.push(event);
   return out;
 }
@@ -214,6 +218,51 @@ const init = {
     permission_mode: "request-review",
   },
 };
+it("requires confirmed strict mode before releasing chat and never accepts tools for tasks", async () => {
+  const ready = vi.fn();
+  const start = {
+    ...init,
+    init: { ...init.init, tools: ["run_command"], permission_mode: "strict" },
+  };
+  for (const permission_mode of ["request-review", "always-proceed"]) {
+    await expect(
+      frames(
+        [{ ...init, init: { ...init.init, permission_mode } }],
+        ready,
+        "strict-chat",
+      ),
+    ).rejects.toMatchObject({ check: "permission-mode" });
+  }
+  await expect(frames([start], ready)).rejects.toMatchObject({
+    check: "tools-enabled",
+  });
+  expect(ready).not.toHaveBeenCalled();
+  await expect(
+    frames(
+      [
+        start,
+        { event: "result", result: { status: "SUCCESS", response: "OK" } },
+      ],
+      ready,
+      "strict-chat",
+    ),
+  ).resolves.toHaveLength(1);
+  expect(ready).toHaveBeenCalledOnce();
+  for (const step_update of [
+    { step_type: "tool" },
+    { step_type: "agent_response", tool_info: {} },
+    { step_type: "checkpoint", subagent_info: {} },
+    { step_type: "unrecognized" },
+  ]) {
+    await expect(
+      frames(
+        [start, { event: "step_update", step_update }],
+        undefined,
+        "strict-chat",
+      ),
+    ).rejects.toMatchObject({ check: "tool-step" });
+  }
+});
 it("decodes fragmented JSON, Unicode, streaming updates and usage", async () => {
   expect(
     await frames([
@@ -283,6 +332,21 @@ it("rejects sign-in errors and truncated output", async () => {
     ]),
   ).rejects.toMatchObject({ kind: "credentials" });
   await expect(frames([init])).rejects.toMatchObject({ kind: "interrupted" });
+});
+it("limits strict mode to Core and withholds a stale preview after capability changes", async () => {
+  info = { ...info, version: "1.6.1", strictChat: true };
+  await agents.discover("Antigravity", signal, true);
+  const job = await agents.preview(draft, signal);
+  await expect(agents.dispatch(job.id, job.digest, signal)).rejects.toThrow(
+    "enabled tools",
+  );
+  const turn = agents.chat.post("hello");
+  const chat = await agents.converse(turn, signal);
+  info = { ...info, strictChat: undefined };
+  await expect(agents.dispatch(chat.id, chat.digest, signal)).rejects.toThrow(
+    "Provider changed",
+  );
+  expect(received).toEqual([]);
 });
 it("keeps a tool-enabled CLI preview-only even with a signed-in profile", async () => {
   info = { ...info, version: "1.6.1" };

@@ -352,7 +352,7 @@ export class Delegation {
       });
     // A metadata-only account can demonstrate routing, but cannot displace a runnable provider.
     const enabled = available.filter((m) =>
-      canSend(this.catalogs.get(m.provider)),
+      canSend(this.catalogs.get(m.provider), !!turn),
     );
     let pool = enabled.length || turn ? enabled : available;
     if (turn) {
@@ -453,9 +453,9 @@ export class Delegation {
     };
     check();
     const current = this.catalogs.get(m.provider);
-    if (!canSend(current))
+    if (!canSend(current, !!t.turn))
       throw Error(
-        (current && catalogRestriction(current)) ??
+        (current && catalogRestriction(current, !!t.turn)) ??
           "Refresh the model catalog first.",
       );
     this.guard(m.provider, "probe", false, !!t.turn);
@@ -466,6 +466,9 @@ export class Delegation {
       fresh.endpoint !== current?.endpoint ||
       fresh.cli !== current?.cli ||
       fresh.cliApi !== current?.cliApi ||
+      (t.turn &&
+        fresh.strictChat !== current?.strictChat &&
+        fresh.status === "ready") ||
       (fresh.cli && fresh.version !== current?.version) ||
       fresh.models.some((x) => x.provider !== m.provider)
     )
@@ -474,11 +477,11 @@ export class Delegation {
     const selected = fresh.models.find(
       (item) => item.id === m.id && canHandle(item, t.estimate),
     );
-    if (!canSend(fresh) || !selected || selected.cost !== m.cost) {
+    if (!canSend(fresh, !!t.turn) || !selected || selected.cost !== m.cost) {
       t.status = "failed";
       t.failure =
         fresh.status === "ready"
-          ? (catalogRestriction(fresh) ?? "Model unavailable")
+          ? (catalogRestriction(fresh, !!t.turn) ?? "Model unavailable")
           : fresh.status;
       t.wire = undefined;
       t.finished = Date.now();
@@ -489,8 +492,8 @@ export class Delegation {
         return;
       }
       if (
-        (!selected || !canSend(fresh)) &&
-        [...this.catalogs.values()].some(canSend)
+        (!selected || !canSend(fresh, !!t.turn)) &&
+        [...this.catalogs.values()].some((c) => canSend(c, !!t.turn))
       ) {
         try {
           await this.preview(
@@ -557,16 +560,20 @@ export class Delegation {
         signal,
       );
     }
-    job.agent = provider.create(m, () => {
-      if (this.jobs.get(id) !== job || !job.agent)
-        throw new ModelError("cancelled");
-      if (Date.now() - t.created >= 120000) throw new ModelError("policy");
-      try {
-        checkAccess();
-      } catch {
-        throw new ModelError("policy");
-      }
-    });
+    job.agent = provider.create(
+      m,
+      () => {
+        if (this.jobs.get(id) !== job || !job.agent)
+          throw new ModelError("cancelled");
+        if (Date.now() - t.created >= 120000) throw new ModelError("policy");
+        try {
+          checkAccess();
+        } catch {
+          throw new ModelError("policy");
+        }
+      },
+      t.turn && fresh.strictChat ? "strict-chat" : undefined,
+    );
     job.started = Date.now();
     t.status = "running";
     try {

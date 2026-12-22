@@ -205,3 +205,79 @@ test("reviews a private CLI turn, displays the result and cancels a streaming ta
     await rm(home, { recursive: true, force: true });
   }
 });
+
+test("Core connects to strict Antigravity chat and reviews an offline message before sending", async ({}, info) => {
+  test.skip(process.env.RELAY_TEST_CLI !== "1", "Requires Bubblewrap and cc");
+  const home = await mkdtemp(join(tmpdir(), "relay-chat-ui-"));
+  const bin = join(home, ".local/bin");
+  const profile = join(home, ".local/share/relay-agy");
+  try {
+    await mkdir(bin, { recursive: true });
+    await mkdir(profile, { recursive: true, mode: 0o700 });
+    execFileSync("cc", [
+      "-DSTRICT_CHAT",
+      "tests/fixtures/agy.c",
+      "-o",
+      join(bin, "agy"),
+    ]);
+    await chmod(join(bin, "agy"), 0o700);
+    const { app, page, errors } = await launchDesktop(home, home);
+    try {
+      page.setDefaultTimeout(7000);
+      const main = page.locator("main");
+      const button = (name: string) =>
+        main.getByRole("button", { name, exact: true });
+      const consent = (response: number) =>
+        app.evaluate(({ dialog }, response) => {
+          dialog.showMessageBox = async (...args: unknown[]) => {
+            const box = args.at(-1) as Electron.MessageBoxOptions;
+            if (
+              box.message !== "Check account for personal chat?" &&
+              (box.message !== "Send this chat message?" ||
+                !box.detail?.includes("strict mode") ||
+                !box.detail.includes("fixture request"))
+            )
+              return { response: 0, checkboxChecked: false };
+            return { response, checkboxChecked: false };
+          };
+        }, response);
+      const input = page.getByLabel("Mission goal");
+      await input.fill("Summarize fixture request");
+      await input.press("Enter");
+      await expect(main.getByText(/Saved locally/)).toBeVisible();
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].setContentSize(360, 680),
+      );
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(360);
+      await page.screenshot({ path: info.outputPath("connect-360.png") });
+      expect(
+        await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      ).toBe(true);
+      await consent(0);
+      await button("Connect Antigravity").click();
+      await expect(main.getByText("Local only", { exact: true })).toBeVisible();
+      await consent(1);
+      await button("Connect Antigravity").click();
+      await expect(main.getByText(/strict chat · 2 models/)).toBeVisible();
+      await expect(button("Review reply request")).toBeEnabled();
+      await expect(stat(join(profile, "received"))).rejects.toThrow();
+      await consent(0);
+      await button("Review reply request").click();
+      await expect(page.getByText(/Permission denied/).first()).toBeVisible();
+      await expect(stat(join(profile, "received"))).rejects.toThrow();
+      await consent(1);
+      await button("Review reply request").click();
+      await expect(
+        main.getByText("Fixture complete", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        main.getByText(/gemini-4-hydrogen-low · 23 tokens/),
+      ).toBeVisible();
+      expect(errors).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});

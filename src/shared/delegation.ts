@@ -21,6 +21,7 @@ export const catalog = z.strictObject({
   provider: modelName,
   cli: cliName.optional(),
   cliApi: z.literal(true).optional(),
+  strictChat: z.literal(true).optional(),
   endpoint: z.string().max(300).optional(),
   version: z.string().max(40).optional(),
   checked: z.number().optional(),
@@ -45,14 +46,15 @@ export const catalog = z.strictObject({
   profile: z.boolean(),
 });
 export type Catalog = z.infer<typeof catalog>;
-export function catalogRestriction(c: Catalog) {
+export function catalogRestriction(c: Catalog, chat = false) {
+  if (chat && c.profile && c.strictChat) return;
   if (c.provider === "Antigravity" && c.version === "1.6.1")
     return "Antigravity 1.6.1 enabled tools during verification. Choose another provider for text-only requests.";
   if (!c.profile)
     return "Sign in with a dedicated CLI profile to send requests.";
 }
-export function canSend(c?: Catalog) {
-  return c?.status === "ready" && !catalogRestriction(c);
+export function canSend(c?: Catalog, chat = false) {
+  return c?.status === "ready" && !catalogRestriction(c, chat);
 }
 export const preference = z.strictObject({
   provider: modelName,

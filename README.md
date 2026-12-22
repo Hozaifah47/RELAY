@@ -8,7 +8,7 @@
 
 ## From a thought to a task
 
-1. **Talk.** Open [RELAY Core](docs/RELAY-CORE.md). Enter saves a message locally. For replies, enable connections in **Models and instructions**, check a local or compatible model, then review the compiled prompt and destination.
+1. **Talk.** Open [RELAY Core](docs/RELAY-CORE.md). Enter saves a message locally. For replies, choose **Connect Antigravity** or check another provider in **Models and instructions**. Choose **Review reply request** to confirm the prompt and destination.
 2. **Bring in context.** Attach a folder only for project work. Choose **Settings → Open project chat** to use that history and relevant [Yggdrasil](docs/OBJECTGRAPH.md) branches. Return to personal chat at any time after a reply.
 3. **Delegate.** Choose **Prepare agent task** for a reviewed text request, or **Create mission** to prepare a digest from approved notes. Review the diff before writing. Follow work in **Agents** while you chat. Minimize to let [Ember](docs/EMBER-REVIEW.md) signal when you’re needed.
 4. **Come back tomorrow.** Search the conversation, check **Team → Recent tasks**, reopen a mission or review a reminder in **Tools → Routines**. Schedules run while RELAY is open with their workspace selected.
@@ -19,7 +19,7 @@ With two checked files in Team, choose a second task under **Review with** to [r
 
 For a standalone JavaScript module, choose **Add function check**. Enter the export, arguments and expected results. [Local checks](docs/RELAY-CORE.md#check-a-javascript-function) run on the returned draft. A failed case blocks the edit. Cases stay on this computer.
 
-Native account tasks, project mounts and unrestricted commands remain blocked. [Antigravity 1.6.1](docs/ANTIGRAVITY.md) allows catalog previews only. Check the [roadmap](docs/ROADMAP.md) and [tested build](docs/STATUS.md) before relying on an integration.
+Native account tasks, project mounts and unrestricted commands remain blocked. [Antigravity 1.6.1](docs/ANTIGRAVITY.md) supports reviewed Core chat with a dedicated account. Agent tasks remain preview-only on that version. Check the [roadmap](docs/ROADMAP.md) and [tested build](docs/STATUS.md) before relying on an integration.
 
 ## Run
 
