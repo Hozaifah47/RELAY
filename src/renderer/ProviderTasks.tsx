@@ -65,6 +65,7 @@ export function ProviderTasks({
                 {r.tokens !== undefined && ` · ${r.tokens} tokens`}
                 {r.file &&
                   ` · ${r.file.name} · ${r.file.state === "staged" ? "draft only" : r.file.state}`}
+                {r.edit && ` · Source edit · ${r.edit.state}`}
               </small>
             </article>
           ))}
@@ -217,12 +218,15 @@ export function ProviderTasks({
                       ? "review"
                       : e.target.value === "automatic"
                         ? "automatic"
-                        : undefined,
+                        : e.target.value === "edit"
+                          ? "edit"
+                          : undefined,
                   )
                 }
               >
                 <option value="">Reply only</option>
                 <option value="review">Markdown · review before saving</option>
+                <option value="edit">Source edit · review changes</option>
                 {data.permissions?.mode === "Autopilot" && (
                   <option value="automatic">
                     Markdown · approve one file on send
@@ -230,6 +234,12 @@ export function ProviderTasks({
                 )}
               </select>
             </label>
+          )}
+          {project && output === "edit" && (
+            <p>
+              Choose one JS, TS or JSON file up to 8 KiB. Review its contents
+              before sending. Applying an edit always needs separate approval.
+            </p>
           )}
           {!!data.graphs?.length && (
             <label>
@@ -261,6 +271,8 @@ export function ProviderTasks({
           <button
             disabled={
               local ||
+              (output === "edit" &&
+                (!project || data.permissions?.mode === "Observe")) ||
               !!checking ||
               !goal.trim() ||
               (!!document && (!graph || !selected.length)) ||
@@ -293,7 +305,9 @@ export function ProviderTasks({
               );
             }}
           >
-            Preview agent task
+            {output === "edit"
+              ? "Choose source and preview"
+              : "Preview agent task"}
           </button>
         </>
       )}
@@ -309,9 +323,11 @@ export function ProviderTasks({
                 ? t.model.provider + " · "
                 : ""}
               {t.model.id} ·{" "}
-              {t.status === "completed" && t.file?.state === "staged"
-                ? "draft ready"
-                : t.status}
+              {t.edit?.state === "checked"
+                ? "edit ready"
+                : t.status === "completed" && t.file?.state === "staged"
+                  ? "draft ready"
+                  : t.status}
             </h3>
             <small>
               {t.id.slice(0, 8)} · {t.role} · {t.estimate} estimated input
@@ -349,8 +365,55 @@ export function ProviderTasks({
               </p>
             )}
             {t.wire && <pre>{t.wire}</pre>}
-            {t.output && <pre>{t.output}</pre>}
+            {t.edit && (
+              <>
+                <p>
+                  {t.edit.state === "uncertain"
+                    ? "Inspect the file and any .relay-edit- directory"
+                    : "Selected source"}{" "}
+                  · {t.edit.path}
+                </p>
+                {t.edit.diff && (
+                  <>
+                    <h3>
+                      {t.edit.state === "applied"
+                        ? "Undo preview"
+                        : "Proposed changes"}
+                    </h3>
+                    <pre>{t.edit.diff}</pre>
+                    <small>
+                      {t.edit.state === "applied"
+                        ? "Undo requires an unchanged file and the original snapshot. Closing RELAY or dismissing this task clears the snapshot."
+                        : "Review every change. The syntax check does not test behavior."}
+                    </small>
+                  </>
+                )}
+              </>
+            )}
+            {t.output && (!t.edit || t.status === "running") && (
+              <pre>{t.output}</pre>
+            )}
             <div className={s.row}>
+              {project &&
+                t.edit?.digest &&
+                (t.edit.state === "checked" || t.edit.state === "applied") && (
+                  <button
+                    className={
+                      t.edit.state === "checked" ? s.primary : undefined
+                    }
+                    onClick={() =>
+                      run(
+                        api.agentPublish({
+                          project,
+                          id: t.id,
+                          digest: t.edit!.digest!,
+                        }),
+                      )
+                    }
+                  >
+                    {t.edit.state === "checked" ? "Review edit" : "Review undo"}
+                  </button>
+                )}
               {project &&
                 t.status === "completed" &&
                 t.file?.state === "staged" &&

@@ -307,11 +307,14 @@ export const request = z
     folder: z.string().startsWith("/").max(4096).optional(),
   })
   .superRefine((data, ctx) => {
+    const sourcePick =
+      data.op === "agentPreview" &&
+      commands.agentPreview.safeParse(data.args).data?.file === "edit";
     if (
-      reviewedTools.has(data.op) !== !!data.review ||
+      (reviewedTools.has(data.op) || sourcePick) !== !!data.review ||
       (data.review &&
         (!data.grant ||
-          (data.op === "selectFile") !== !!data.review.file ||
+          (data.op === "selectFile" || sourcePick) !== !!data.review.file ||
           ["grantCalculator", "runScript"].includes(data.op) !==
             !!data.review.binary)) ||
       !commands[data.op].strict().safeParse(data.args).success ||
@@ -329,6 +332,7 @@ export const request = z
             "modelSend",
             "modelDiscover",
             "agentCatalog",
+            "agentPreview",
             "agentDispatch",
             "agentRemember",
             "agentPublish",
@@ -336,6 +340,7 @@ export const request = z
             "routineCreate",
           ].includes(data.op) && data.grant === "once"
         )) ||
+      (data.op === "agentPreview" && !!data.grant !== sourcePick) ||
       ([
         "research",
         "grantReview",

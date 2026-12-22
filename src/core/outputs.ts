@@ -16,8 +16,9 @@ export function atDirectory<T>(
   directory: string,
   expected: string | undefined,
   fn: (base: string, identity: string, fd: number) => T,
+  anchored = directory,
 ) {
-  const fd = openSync(directory, constants.O_DIRECTORY | constants.O_NOFOLLOW);
+  const fd = openSync(anchored, constants.O_DIRECTORY | constants.O_NOFOLLOW);
   try {
     const stat = fstatSync(fd, { bigint: true }),
       base = "/proc/self/fd/" + fd,

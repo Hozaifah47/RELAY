@@ -1,4 +1,8 @@
-import { canSend, modelAccessAllowed } from "../shared/delegation";
+import {
+  canSend,
+  modelAccessAllowed,
+  sourceExtensions,
+} from "../shared/delegation";
 import { exercises } from "../shared/build";
 import {
   app,
@@ -225,9 +229,13 @@ async function openWindow() {
       }
       checkCaller();
       const cmd = validate(op, args);
+      const pickingSource =
+        cmd.op === "agentPreview" && cmd.args.file === "edit";
       if (cmd.op === "runtimeBatch") return supervisor.batch();
       if (
         op.startsWith("policy") ||
+        pickingSource ||
+        cmd.op === "agentPublish" ||
         reviewedTools.has(op) ||
         [
           "pick",
@@ -271,6 +279,8 @@ async function openWindow() {
           throw Error("Workspace changed.");
         let detail: string;
         let automaticFile = false;
+        let editQuestion: string | undefined;
+        const deadline = Date.now() + 120000;
         let repeatable = false;
         if (cmd.op === "agentCatalog") {
           const name = cmd.args.provider;
@@ -302,7 +312,32 @@ async function openWindow() {
           const id = cmd.args.id;
           const t = state.delegation.tasks.find((t) => t.id === id);
           if (!t) throw Error("Task unavailable.");
-          if (cmd.op === "agentPublish") {
+          if (cmd.op === "agentPublish" && t.edit) {
+            if (
+              t.turn ||
+              t.file ||
+              t.project !== state.project ||
+              !state.root ||
+              t.status !== "completed" ||
+              !t.edit.diff ||
+              t.edit.digest !== cmd.args.digest ||
+              !["checked", "applied"].includes(t.edit.state)
+            )
+              throw Error("Review this edit again.");
+            const undo = t.edit.state === "applied";
+            editQuestion = undo
+              ? "Restore the original file?"
+              : "Apply this source edit?";
+            detail = [
+              t.model.provider + " · " + t.model.id,
+              JSON.stringify(join(state.root, t.edit.path)),
+              undo
+                ? "Restore the previous contents only if the applied file is unchanged."
+                : "Syntax passed. No code was executed. This replaces the selected file. Review the changes before applying.",
+              "",
+              t.edit.diff,
+            ].join("\n");
+          } else if (cmd.op === "agentPublish") {
             if (
               t.turn ||
               t.project !== state.project ||
@@ -359,6 +394,15 @@ async function openWindow() {
                     t.model.id +
                     "\nRecheck quota and send this exact request once with the isolated account. RELAY will withhold the prompt until the CLI reports zero tools. The CLI has network access. The provider can retain the request and consume quota. Cost is unknown and Relay cannot enforce a billing cap. Only proceed with a quota-only account. Stop cannot recall submitted text.\n\n" +
                     t.wire;
+            if (t.edit) {
+              if (!state.root || t.project !== state.project || t.turn)
+                throw Error("Check the selected project.");
+              detail =
+                "Share the full contents of " +
+                JSON.stringify(join(state.root, t.edit.path)) +
+                " for one proposed edit? Applying changes needs a separate review.\n\n" +
+                detail;
+            }
             if (t.file) {
               automaticFile = t.file.mode === "automatic";
               if (
@@ -420,7 +464,7 @@ async function openWindow() {
                 : cmd.op === "agentRemember"
                   ? "Save this memory note?"
                   : cmd.op === "agentPublish"
-                    ? "Create the reviewed file?"
+                    ? (editQuestion ?? "Create the reviewed file?")
                     : automaticFile
                       ? "Send and create one file automatically?"
                       : "Send this agent task?",
@@ -441,7 +485,10 @@ async function openWindow() {
           if (key && checkboxChecked)
             probeConsent = { key, expires: Date.now() + 300000 };
         }
-        if (reviewGeneration !== toolGeneration)
+        if (
+          reviewGeneration !== toolGeneration ||
+          (editQuestion && Date.now() >= deadline)
+        )
           throw Error("Review cancelled.");
         grant = "once";
       }
@@ -628,6 +675,43 @@ async function openWindow() {
         grant = "once";
       }
       let review: ToolReview | undefined;
+      if (pickingSource) {
+        const state = await supervisor.invoke({ op: "agentStatus", args: {} });
+        checkCaller();
+        if (
+          !state.root ||
+          !state.project ||
+          state.project !== cmd.args.project ||
+          state.gateway?.localOnly !== false ||
+          state.permissions?.mode === "Observe" ||
+          reviewGeneration !== toolGeneration
+        )
+          throw Error("Check the project, execution mode and gateway.");
+        const choice = await dialog.showOpenDialog(window, {
+          title: "Choose one project source for local preview",
+          defaultPath: state.root,
+          buttonLabel: "Preview source",
+          filters: [
+            {
+              name: "JavaScript, TypeScript or JSON",
+              extensions: sourceExtensions,
+            },
+          ],
+          properties: ["openFile"],
+        });
+        if (
+          choice.canceled ||
+          choice.filePaths.length !== 1 ||
+          reviewGeneration !== toolGeneration
+        )
+          throw Error("Source selection cancelled.");
+        review = {
+          project: state.project,
+          expires: Date.now() + 120000,
+          file: choice.filePaths[0],
+        };
+        grant = "once";
+      }
       if (reviewedTools.has(op)) {
         const state = await supervisor.invoke({ op: "toolStatus", args: {} });
         checkCaller();

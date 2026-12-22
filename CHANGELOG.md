@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 0.1.0-alpha.13 candidate
+
+- Choose a project source in Team, inspect the outgoing snapshot and review a checked diff. A separate approval applies the change, including in Autopilot.
+- Restore the original while the task remains available. RELAY refuses stale revisions, conflicting writes and undo after a later edit. History retains verification hashes without file contents.
+
 ### 0.1.0-alpha.12 candidate
 
 - Request a new Markdown file from Team. Verify the draft inside the isolated Codex workspace or a temporary RELAY directory before saving.

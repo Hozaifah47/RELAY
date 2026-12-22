@@ -16,6 +16,7 @@ playwright-report/
 .Xauthority*
 .profile/
 .relay-rollback-*/
+.relay-edit-*/
 .local/
 .auth/
 playwright/.auth/

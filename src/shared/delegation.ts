@@ -59,6 +59,37 @@ export const preference = z.strictObject({
 });
 const scope = { project: z.uuid().nullable() };
 const fileMode = z.enum(["review", "automatic"]);
+export const sourceExtensions = [
+  "js",
+  "mjs",
+  "cjs",
+  "jsx",
+  "ts",
+  "tsx",
+  "json",
+];
+const editReceipt = z.strictObject({
+  state: z.enum([
+    "planned",
+    "unchanged",
+    "checked",
+    "applied",
+    "restored",
+    "uncertain",
+  ]),
+  checkedHash: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
+});
+const edit = editReceipt.extend({
+  path: z.string().min(1).max(4096),
+  diff: z.string().optional(),
+  digest: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
+});
 const file = z.strictObject({
   name: z.string().regex(/^relay-[0-9a-f-]{36}\.md$/),
   mode: fileMode,
@@ -70,7 +101,7 @@ const file = z.strictObject({
 });
 export const taskDraft = z.strictObject({
   ...scope,
-  file: fileMode.optional(),
+  file: fileMode.or(z.literal("edit")).optional(),
   goal: prompt,
   role: roles,
   preferred: preference.optional(),
@@ -86,6 +117,7 @@ export const suggestion = z.strictObject({
 export const task = z.strictObject({
   id: z.uuid(),
   file: file.optional(),
+  edit: edit.optional(),
   project: z.string(),
   model: candidate,
   role: roles,
@@ -107,6 +139,7 @@ export const task = z.strictObject({
 export type Task = z.infer<typeof task>;
 export const taskReceipt = z.strictObject({
   kind: z.literal("agent"),
+  edit: editReceipt.optional(),
   file: file.pick({ name: true, state: true }).optional(),
   id: z.uuid(),
   provider: modelName,

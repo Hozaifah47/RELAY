@@ -296,6 +296,12 @@ test("reviews a Codex file before saving and explicitly authorizes one OpenCode 
     for await (const chunk of req) body += chunk;
     requests.push(body);
     res.writeHead(200, { "Content-Type": "text/event-stream" });
+    if (body.includes("sourceCheck")) {
+      res.end(
+        'data: {"choices":[{"delta":{"content":"export const sourceCheck = 2;"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+      );
+      return;
+    }
     res.end(
       'data: {"choices":[{"delta":{"content":"# Summary ✦"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
     );
@@ -410,6 +416,87 @@ test("reviews a Codex file before saving and explicitly authorizes one OpenCode 
       }
       expect(requests).toHaveLength(2);
       expect(requests.join("")).not.toContain(root);
+
+      const source = join(root, "score.ts");
+      await click("Check Codex models");
+      const initial = "export const sourceCheck = 1;";
+      await writeFile(source, initial);
+      await app.evaluate(({ dialog }, path) => {
+        dialog.showOpenDialog = async () => ({
+          canceled: false,
+          filePaths: [path],
+        });
+        let declined = false;
+        dialog.showMessageBox = async (_w, o?: Electron.MessageBoxOptions) => {
+          const detail = o?.detail ?? "";
+          let allow =
+            detail.includes(path) &&
+            detail.startsWith("Share the full contents of") &&
+            detail.includes("sourceCheck = 1") &&
+            detail.includes("Codex");
+          if (
+            detail.includes(path) &&
+            o?.message === "Apply this source edit?" &&
+            detail.includes("- export const sourceCheck = 1;") &&
+            detail.includes("+ export const sourceCheck = 2;")
+          ) {
+            allow = declined;
+            declined = true;
+          }
+          if (
+            detail.includes(path) &&
+            o?.message === "Restore the original file?" &&
+            detail.includes("+ export const sourceCheck = 1;")
+          )
+            allow = true;
+          return { response: allow ? 1 : 0, checkboxChecked: false };
+        };
+      }, source);
+      await main
+        .getByLabel("Preferred model")
+        .selectOption({ label: "Codex · writer" });
+      await main
+        .getByRole("textbox", { name: "Task", exact: true })
+        .fill("Change the count to two");
+      await main.getByLabel("Task output").selectOption("edit");
+      await click("Choose source and preview");
+      await click("Review send");
+      const action = main.getByRole("button", {
+        name: "Review edit",
+        exact: true,
+      });
+      await expect(action).toBeVisible({ timeout: 15000 });
+      await action.focus();
+      await action.press("Enter");
+      await expect(page.getByText(/Permission denied/).first()).toBeVisible();
+      expect(await readFile(source, "utf8")).toBe(initial);
+      for (const width of [1366, 1024, 360]) {
+        await page.setViewportSize({ width, height: 768 });
+        await action.scrollIntoViewIfNeeded();
+        await expect(action).toBeInViewport();
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        ).toBe(true);
+        await page.screenshot({
+          path: info.outputPath("edit-" + width + ".png"),
+        });
+      }
+      await click("Review edit");
+      await expect(main.getByText(/Edit applied and verified/)).toBeVisible();
+      expect(await readFile(source, "utf8")).toBe(
+        "export const sourceCheck = 2;",
+      );
+      await click("Review undo");
+      await expect(
+        main.getByText(/Original restored and verified/),
+      ).toBeVisible();
+      expect(await readFile(source, "utf8")).toBe(initial);
+      expect(requests).toHaveLength(3);
+      expect(requests[2]).toContain("sourceCheck = 1");
+      expect(requests[2]).not.toContain("score.ts");
+      expect(requests[2]).not.toContain(root);
       expect(errors).toEqual([]);
     } finally {
       await app.close();

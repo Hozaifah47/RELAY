@@ -26,7 +26,7 @@ export type Intent = {
 const actions: Record<Tool, readonly string[]> = {
   routine: ["schedule"],
   relay_note: ["create"],
-  agent_file: ["create"],
+  agent_file: ["create", "edit", "rollback"],
   digest: ["create"],
   context: ["send"],
   team: ["exercise", "apply", "rollback"],

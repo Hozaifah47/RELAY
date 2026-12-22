@@ -343,7 +343,12 @@ function start() {
             if (cmd.args.project !== (core.active?.id ?? null))
               throw Error("Workspace changed.");
             if (cmd.op === "agentPreview")
-              await agents.preview(cmd.args, controller.signal);
+              await agents.preview(
+                cmd.args,
+                controller.signal,
+                undefined,
+                r.review,
+              );
             else if (r.grant === "once") {
               if (cmd.op === "agentCatalog")
                 await agents.discover(

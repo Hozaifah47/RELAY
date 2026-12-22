@@ -12,6 +12,9 @@ import {
   chmodSync,
   symlinkSync,
   renameSync,
+  linkSync,
+  statSync,
+  readdirSync,
 } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -563,6 +566,258 @@ async function fileWorkspace() {
   await agents.discover(provider.initial.provider, signal);
   return root;
 }
+
+const original = "export const count: number = 1;\n";
+async function editWorkspace(name = "count.ts") {
+  const root = await fileWorkspace();
+  mkdirSync(join(root, "src"));
+  const file = join(root, "src", name);
+  writeFileSync(file, original, { mode: 0o640 });
+  draft.file = "edit";
+  answer = "export const count: number = 2;\n";
+  const review = { file, project: draft.project!, expires: Date.now() + 60000 };
+  const preview = () => agents.preview(draft, signal, undefined, review);
+  const run = async () => {
+    const t = await preview();
+    await agents.dispatch(t.id, t.digest, signal);
+    await vi.waitFor(() => expect(t.status).not.toBe("running"));
+    return t;
+  };
+  return { root, file, review, preview, run };
+}
+
+it("requires a fresh native picker envelope and excludes renderer paths", async () => {
+  const { review, file, preview } = await editWorkspace();
+  const cmd = {
+    op: "agentPreview",
+    args: draft,
+    id: draft.project,
+    grant: "once",
+    review,
+  };
+  expect(request.safeParse(cmd).success).toBe(true);
+  for (const changed of [
+    { grant: undefined },
+    { review: undefined },
+    { args: { ...draft, path: file } },
+    { args: { ...draft, file: "review" } },
+  ])
+    expect(request.safeParse({ ...cmd, ...changed }).success).toBe(false);
+  await expect(agents.preview(draft, signal)).rejects.toThrow();
+  review.expires = Date.now();
+  await expect(preview()).rejects.toThrow();
+  expect(received).toEqual([]);
+});
+
+it("checks a selected source without executing it and requires review even in Autopilot", async () => {
+  const { file, run } = await editWorkspace();
+  core.authority.setMode("Autopilot");
+  answer += "throw Error('must never execute');\n";
+  const task = await run();
+  expect(JSON.parse(received[0]).source).toEqual({
+    extension: ".ts",
+    text: original,
+  });
+  expect(received[0]).not.toContain("count.ts");
+  expect(task.edit?.state).toBe("checked");
+  expect(task.edit?.diff).toContain("- export const count: number = 1;");
+  expect(task.edit?.diff).toContain("+ export const count: number = 2;");
+  const digest = task.edit!.digest!;
+  await expect(
+    agents.publish(task.id, digest, AbortSignal.abort()),
+  ).rejects.toThrow();
+  task.output += " ";
+  await expect(agents.publish(task.id, digest, signal)).rejects.toThrow();
+  task.output = answer;
+  expect(readFileSync(file, "utf8")).toBe(original);
+  await agents.publish(task.id, digest, signal);
+  expect(task.edit?.state).toBe("applied");
+  expect(statSync(file).mode & 0o777).toBe(0o640);
+  expect(readFileSync(file, "utf8")).toBe(answer);
+  await expect(agents.publish(task.id, digest, signal)).rejects.toThrow();
+  const undo = task.edit!.digest!;
+  expect(undo).not.toBe(digest);
+  await agents.publish(task.id, undo, signal);
+  expect(task.edit?.state).toBe("restored");
+  await expect(agents.publish(task.id, undo, signal)).rejects.toThrow();
+  expect(readFileSync(file, "utf8")).toBe(original);
+  expect(readdirSync(join(file, ".."))).toEqual(["count.ts"]);
+  expect(core.rows("SELECT state FROM tool_runs")).toEqual([
+    { state: "verified" },
+    { state: "verified" },
+  ]);
+  expect(JSON.stringify(agents.state.history)).not.toMatch(/count|execute/);
+  expect(agents.state.history[0].edit?.state).toBe("restored");
+});
+
+it.each([
+  "outside",
+  "link",
+  "alias",
+  "ignored",
+  "hidden",
+  "hardlink",
+  "sensitive",
+  "oversize",
+  "protected",
+  "executable",
+  "graph",
+  "nested ignore",
+  "rules link",
+])("refuses %s source input", async (kind) => {
+  const { root, file, review, preview } = await editWorkspace();
+  if (kind === "outside") {
+    review.file = join(home, "x.ts");
+    writeFileSync(review.file, original);
+  }
+  if (kind === "link") {
+    review.file = join(root, "link.ts");
+    symlinkSync(file, review.file);
+  }
+  if (kind === "alias") {
+    symlinkSync(join(root, "src"), join(root, "alias"));
+    review.file = join(root, "alias/count.ts");
+  }
+  if (kind === "ignored") writeFileSync(join(root, ".gitignore"), "src/");
+  if (kind === "nested ignore")
+    writeFileSync(join(root, "src/.ignore"), "*.ts");
+  if (kind === "rules link") symlinkSync(file, join(root, ".ignore"));
+  if (kind === "hidden" || kind === "graph") {
+    review.file = join(root, kind === "hidden" ? ".x.ts" : "x.og");
+    writeFileSync(review.file, original);
+  }
+  if (kind === "hardlink") linkSync(file, join(root, "second.ts"));
+  if (kind === "sensitive") writeFileSync(file, "const token = 'private';");
+  if (kind === "oversize") writeFileSync(file, "a".repeat(8193));
+  if (kind === "protected") chmodSync(file, 0o400);
+  if (kind === "executable") chmodSync(file, 0o700);
+  await expect(preview()).rejects.toThrow();
+  expect(received).toEqual([]);
+});
+
+it.each(["agent_file", "context"] as const)(
+  "rechecks %s blocks before sending and applying",
+  async (tool) => {
+    const { file, run, preview } = await editWorkspace();
+    const first = await run();
+    const second = await preview();
+    core.authority.block(draft.project!, tool, info.provider);
+    await expect(
+      agents.dispatch(second.id, second.digest, signal),
+    ).rejects.toThrow();
+    await expect(
+      agents.publish(first.id, first.edit!.digest!, signal),
+    ).rejects.toThrow();
+    expect(received).toHaveLength(1);
+    expect(readFileSync(file, "utf8")).toBe(original);
+  },
+);
+
+it("checks inode changes and ignore rules before transmission", async () => {
+  const { file, root, preview } = await editWorkspace();
+  const task = await preview();
+  renameSync(file, file + ".old");
+  writeFileSync(file, original);
+  await expect(agents.dispatch(task.id, task.digest, signal)).rejects.toThrow(
+    "changed",
+  );
+  const task2 = await preview();
+  writeFileSync(join(root, ".ignore"), "*.ts");
+  await expect(
+    agents.dispatch(task2.id, task2.digest, signal),
+  ).rejects.toThrow();
+  expect(received).toEqual([]);
+});
+
+it("blocks a competing edit and refuses undo after an external change", async () => {
+  const { file, run } = await editWorkspace();
+  const [first, second] = await Promise.all([run(), run()]);
+  await agents.publish(first.id, first.edit!.digest!, signal);
+  await expect(
+    agents.publish(second.id, second.edit!.digest!, signal),
+  ).rejects.toThrow("changed");
+  expect(readFileSync(file, "utf8")).toBe(answer);
+  writeFileSync(file, "other work");
+  await expect(
+    agents.publish(first.id, first.edit!.digest!, signal),
+  ).rejects.toThrow("changed");
+  expect(readFileSync(file, "utf8")).toBe("other work");
+});
+
+it.each(["x.js", "x.ts", "x.tsx", "x.jsx", "x.json", "x.cjs", "x.mjs"])(
+  "blocks invalid %s before review",
+  async (name) => {
+    const { file, run } = await editWorkspace(name);
+    answer = "export const x = {";
+    const t = await run();
+    expect(t.failure).toBe("invalid response");
+    expect(t.edit?.digest).toBeUndefined();
+    expect(readFileSync(file, "utf8")).toBe(original);
+  },
+);
+
+it("refuses to publish without the checked receipt", async () => {
+  const { file, run } = await editWorkspace();
+  const t = await run();
+  core.run("DELETE FROM model_receipts");
+  await expect(agents.publish(t.id, t.edit!.digest!, signal)).rejects.toThrow(
+    "record",
+  );
+  expect(readFileSync(file, "utf8")).toBe(original);
+});
+
+it("keeps an interrupted edit uncertain after restart without resubmitting it", async () => {
+  const { file, run } = await editWorkspace();
+  const task = await run();
+  const digest = task.edit!.digest!;
+  core.run(
+    "CREATE TRIGGER drop_apply BEFORE UPDATE ON model_receipts WHEN json_extract(NEW.payload,'$.edit.state')='applied' BEGIN SELECT RAISE(ABORT,'full'); END",
+  );
+  await expect(agents.publish(task.id, digest, signal)).rejects.toThrow();
+  expect(readFileSync(file, "utf8")).toBe(answer);
+  core.db.close();
+  core = new Relay(home, "migrations");
+  agents = new Delegation(core, [provider]);
+  expect(agents.state.history[0].edit?.state).toBe("uncertain");
+  await expect(agents.publish(task.id, digest, signal)).rejects.toThrow();
+  expect(received).toHaveLength(1);
+  expect(core.rows("SELECT * FROM tool_runs")).toHaveLength(1);
+});
+
+it("offers no write for unchanged output or Observe mode", async () => {
+  const { run, preview } = await editWorkspace();
+  answer = original;
+  const t = await run();
+  expect(t.edit?.state).toBe("unchanged");
+  expect(t.edit?.digest).toBeUndefined();
+  core.authority.setMode("Observe");
+  await expect(preview()).rejects.toThrow();
+  expect(core.rows("SELECT * FROM tool_runs")).toHaveLength(0);
+});
+
+it("blocks sending an edit if the source changes during model discovery", async () => {
+  const { file, preview } = await editWorkspace();
+  const t = await preview();
+  provider.discover = async () => {
+    writeFileSync(file, "export const n=3;");
+    return info;
+  };
+  await expect(agents.dispatch(t.id, t.digest, signal)).rejects.toThrow(
+    "changed",
+  );
+  expect(received).toEqual([]);
+});
+
+it("cancels an edit in flight without a proposal or write", async () => {
+  const { file, preview } = await editWorkspace();
+  hold = true;
+  const task = await preview();
+  await agents.dispatch(task.id, task.digest, signal);
+  agents.cancel(task.id);
+  expect(task.status).toBe("cancelled");
+  expect(task.edit?.digest).toBeUndefined();
+  expect(readFileSync(file, "utf8")).toBe(original);
+});
 
 it("requires an approved project and explicit Autopilot consent for automatic files", async () => {
   await expect(
