@@ -1,5 +1,32 @@
 # RELAY · alpha.17
 
+## 23 December 2026 · Clean main verification for alpha.17
+
+**Phase 10 remains open.** The owner resumed GitHub synchronization. The six pending commits from four branches reached main at `b6d236973b35ad76d8a4ed0bfc3c28c851ce5bba`. All 59 local and 59 remote branch tips were ancestors of that revision. The GitHub pull request connector returned 404. Git accepted the fast-forward push and a fresh fetch confirmed the match. This follow-up on `docs/alpha17-main-verification` records the results separately. The local-only Git instructions in older checkpoints no longer apply.
+
+### Clean checkout results
+
+The candidate passed the regression suites before integration. A fresh clone of the exact main revision repeated the checks with Node 24.24.0, Electron 45.8.1, `npm ci --offline --no-audit --no-fund` and `npm run browser:install` from cache. The checkout stayed clean. Counts overlap.
+
+- `npm test` passed 316 tests. The npm scripts `test:workflows`, `test:tools`, `test:team`, `test:gateway`, `test:og`, `test:antigravity-local` and `test:ember` passed.
+- `node_modules/.bin/vitest run tests/contract/cli-local-account.test.ts` passed 23 offline account cases. The [OpenCode filter](../README.md#from-a-thought-to-a-task) passed four installed CLI cases with four Codex or combined cases excluded. No live account prompt was sent.
+- `npm run test:opencode-ollama` passed before integration and again in 5.00 seconds on clean main. Installed OpenCode and loopback Ollama produced a real edit with synthetic input. The [test](../tests/contract/opencode-ollama.test.ts) verified the preview, Apply and Undo, then replayed the response against a changed private check. The second write was blocked.
+- `npm run bench:team` measured 203 and 168 ms. `npm run bench:og` selected 301 of 54,697 tokens for 1,204 nodes with 3/3 recall, 10/11 cache hits, 5.79 ms warm median and 6.49 ms dispatch.
+- `npm run verify:foundation` passed SQLite checks, type checking, lint, formatting, builds, 24 focused tests and 24 desktop cases. Eleven conditional cases skipped. Yggdrasil opened 1,000 nodes in 136 ms. `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` passed four cases and skipped the Xorg-specific case.
+
+### Linux package
+
+`npm run dist:linux` used a checksum-verified Electron archive. The clean build and checksum are local under `release/main-b6d2369/`. SHA-256 for `Relay-0.1.0-alpha.17.AppImage` is `0f160d6ad60ee80ecbf961282efd730614a79d0969de392cd3450901669f450e`. The [earlier alpha.17 image](#22-december-2026--mounted-alpha17-and-offline-recovery) has a different hash. The extracted files, original sandbox helper and application archive matched byte for byte. The difference in the image container remains unexplained. The previous build and desktop launcher are unchanged.
+
+- `npm run test:ember:xorg` passed 11 packaged cases with private composited Xorg. Three conditional cases skipped. The virtual secondary display, removal, live 100% to 200% scaling and restore passed. The private X11 run covered the separate 125% resize case. X11 logged transient window and drawable warnings.
+- Two disposable KVM guests with networking disabled verified the new hash, read-only FUSE mount, renderer sandbox and [offline startup](../scripts/check-offline.mjs). The first repeated virtual display removal and scaling and passed six desktop cases. The second used OpenCode 2.2.7 and a simulated loopback reply. It checked the request against the preview, applied the exact 36-character edit and restored the original. The guest harnesses were local.
+
+### Resume Phase 10
+
+The laptop had one connected panel on Wayland. The next [physical check](EMBER-REVIEW.md#private-xorg-on-the-laptop) requires two monitors on composited Xorg. Signed-in OpenCode remains blocked until the [transport confirms tool restrictions](ARCHITECTURE.md#reviewed-opencode-sessions). Keep live Codex access limited to sign-in and catalog verification. A live turn requires separate approval and disabled paid overages. Repeat clean main acceptance and packaging after any code change. No stable tag.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md on main. Continue Phase 10 only. Keep live Codex checks to sign-in and catalog access.” Use low GPT-6.3 Astra effort for review and high for the remaining isolation and display work.
+
 ## 22 December 2026 · OpenCode and local Ollama on alpha.17
 
 Phase 10 remains open. Tested checkpoint `40ffc275a76a2fc6ddf51c7a479a06ee53a83a8d` on `test/opencode-local-model` includes the [mounted package handoff](#22-december-2026--mounted-alpha17-and-offline-recovery) at `763b0c9`. Application sources remain at `e8c0df4`. This branch adds a test, an npm command and documentation. The app, dependency lockfile, launcher and personal profiles are unchanged. Local main and the cached origin/main remain at `d7d192c`. No fetch, push, external submission or Codex prompt.
