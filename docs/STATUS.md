@@ -1,5 +1,37 @@
 # RELAY · alpha.17
 
+## 22 December 2026 · Mounted alpha.17 and offline recovery
+
+Phase 10 remains open. The [previous local checkpoint](#22-december-2026--reviewed-opencode-session-checks) verified the extracted application. This run tested the same AppImage mounted read-only. No application code changed. The clean checkout remained at `e8c0df4c6094189c2d6adf5850ab6b04a2c1997e`. The local handoff branch `docs/alpha17-mounted` includes `85f3029` and all branch tips visible before this run. Local main and the cached origin/main remain at `d7d192c`. No fetch, push, external submission or Codex prompt.
+
+### Mounted package results
+
+The image in `release/` matched the clean build byte for byte. Both disposable KVM guests checked SHA-256 `e3fefdbe25109a5d9151ae37012d9b8f06b155e7711a4376677757d8c8533c58` before launching. Each guest ran Linux 7.0.0-48-generic with 1,792 MiB RAM, two virtual CPUs and no network adapter. Only guest loopback was available. No host project, account or desktop session was mounted.
+
+- Both runs passed `RELAY_TEST_MOUNTED=1 node /test/check-offline.mjs` on private X11 with the AppImage selected as `RELAY_BINARY`. The [check](../scripts/check-offline.mjs) verified the live executable's read-only FUSE mount, renderer sandbox, 125% launch, SQLite integrity, FTS5 and normal exit. Neither startup showed Chromium web requests or app-owned TCP or UDP sockets in ten samples.
+- The first guest verified [secondary placement, removal, scaling and restore](EMBER-REVIEW.md#mounted-alpha17-on-virtual-displays). Running `node node_modules/playwright/cli.js test companion.spec.ts clean.spec.ts core.spec.ts --timeout=100000 --output=/tmp/results --reporter=list` in the guest passed all six cases in 44.5 seconds. The [empty-profile test](../tests/e2e/clean.spec.ts) found no exercise bridges or sample content.
+- The second guest used the installed OpenCode 2.2.7 executable, Bubblewrap 0.11.1 and Python 3.14.4. A one-off Playwright test adapted the [CLI desktop flow](../tests/e2e/cli.spec.ts) to OpenCode alone. A loopback server accepted one request matching the preview and rejected paths and distinctive private case values. Its simulated 36-character JavaScript reply passed both QuickJS cases. The test compared the applied file with that reply and verified undo against the original. One case passed in 7.7 seconds. The [earlier real local model result](#22-december-2026--local-opencode-function-checks-and-interrupted-writes) used alpha.16.
+
+The guest setup and additional probes were local harnesses. The [packaging guide](../README.md#linux-packaging) covers the standard mounted check. This run reused the tested image and did not repeat the full source suites.
+
+### Recover the local branch
+
+Keep the local recovery bundle private. It carries Git history. The AppImage, dependency caches and disposable guests are separate. From the directory containing the bundle and its checksum, use a new destination directory.
+
+```sh
+sha256sum --check Relay-alpha.17-local.bundle.sha256
+git clone --branch docs/alpha17-mounted Relay-alpha.17-local.bundle RELAY-recovered
+git -C RELAY-recovered fsck --full
+```
+
+A clone from this file has the local bundle as its origin. Check remotes before any later synchronization. The GitHub repository alone does not contain these local checkpoints.
+
+### Remaining Phase 10 work
+
+Keep the branch local until synchronization is authorized. Before integration, fetch and check all branches again. Repeat final acceptance and packaging on the exact integrated main revision. No stable tag. The host had one connected output on Wayland. Physical two-monitor verification still needs a composited Xorg session. Signed-in OpenCode stays blocked pending effective tool restrictions. A live Codex turn needs separate approval and confirmation that paid overages are disabled.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md on docs/alpha17-mounted. Continue Phase 10 only. Keep work local and send no Codex prompt.” Use low GPT-6.3 Astra effort for routine review and high for remaining Phase 10 work.
+
 ## 22 December 2026 · Reviewed OpenCode session checks
 
 Phase 10 remains open. The tested code is `e8c0df4c6094189c2d6adf5850ab6b04a2c1997e` on `fix/opencode-session-checks`. It includes the [local model checkpoint](#22-december-2026--local-opencode-function-checks-and-interrupted-writes) at `8069e0d`. The owner requested local work only. Local main and the cached origin/main remain at `d7d192c`. No network fetch, push, external model request or prompt to an installed Codex process during this run. All branch tips visible in the local repository were ancestors of the tested branch.

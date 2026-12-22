@@ -67,4 +67,17 @@ Verified 20 December 2026 on Ubuntu 26.04.1 x64 with Electron 45.8.1. See the [p
 - RELAY pauses renderer polling while hidden. Worker events continue without polling. Perch uses a 125 ms redraw timer and Roam uses 33 ms. Reduced motion schedules no animation loop. Restoring Relay leaves no idle Ember window.
 
 
-See the [current package checks](STATUS.md#desktop) for the mounted AppImage and virtual monitor results.
+## Mounted alpha.17 on virtual displays
+
+The [mounted package check](STATUS.md#22-december-2026--mounted-alpha17-and-offline-recovery) ran in an offline KVM guest with Xorg 21.1.22, the dummy driver, Fluxbox and xcompmgr. The guest ran the AppImage as a regular user. The [offline check](../scripts/check-offline.mjs) confirmed a read-only FUSE mount and active renderer sandbox. The separate startup check used 125% scale.
+
+With both virtual displays at 100%, the test moved RELAY to the right display and minimized it. It disabled the right output, changed the live scale through the guest's private settings daemon, then restored RELAY. These are the physical pixel measurements from the guest's X server, with coordinates relative to its desktop origin.
+
+| Step | Active display | Overlay width × height | Left, top |
+| --- | --- | --- | --- |
+| Minimize on right | 1280 × 800 | 1280 × 224 | 1600, 576 |
+| Remove right display | 1600 × 950 | 1600 × 224 | 0, 726 |
+| Switch to 200% | 1600 × 950 | 1600 × 448 | 0, 502 |
+| Return to 100% | 1600 × 950 | 1600 × 224 | 0, 726 |
+
+The lower edge matched the display in each measurement. Restore removed the overlay. The main window returned at (500, 20) with size 1100 × 720. The guest logged transient X11 compositor warnings. The [physical monitor check](#private-xorg-on-the-laptop) remains open.

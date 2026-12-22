@@ -35,6 +35,7 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 - [x] Verify dedicated Codex device login, recovery after an offline workspace timeout, model discovery and quota access with the installed CLI. Keep the profile private and outside Git.
 - [ ] Verify a live Codex text turn only with separate approval and paid overages disabled. The owner requested local testing only for the latest checkpoint.
 - [x] Restrict each [reviewed OpenCode session](ARCHITECTURE.md#reviewed-opencode-sessions) to one text turn. Test conflicting settings, permission requests, unexpected messages, cancellation and the installed CLI's empty-session boundary.
+- [x] Verify the [mounted alpha.17 candidate](STATUS.md#22-december-2026--mounted-alpha17-and-offline-recovery) in offline guests. Check the renderer sandbox, virtual monitor removal, live scaling and an isolated OpenCode edit with a simulated reply.
 - [ ] Keep native OpenCode account tasks blocked until the transport confirms effective tool restrictions. OpenCode 2.2.7 ACP exposed mode and model without this evidence. Preserve the reviewed local and API paths.
 - [x] Verify a live [Antigravity](ANTIGRAVITY.md) chat with explicit one-turn consent and owner-confirmed disabled billing. Hydrogen High replied through Core. Helium remains untested live.
 - [x] Measure Ember renderer CPU and Chromium private footprint on the 8 GB laptop under [private composited Ubuntu Xorg](EMBER-REVIEW.md#private-xorg-on-the-laptop). Exercise two virtual outputs, monitor removal, live 100% to 200% scaling and restore.
