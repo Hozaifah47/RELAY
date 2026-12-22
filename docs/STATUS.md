@@ -1,4 +1,43 @@
-# RELAY · alpha.14
+# RELAY · alpha.15
+
+## 22 December 2026 · Antigravity chat and paired edits
+
+Tested main [`0ea66a6`](https://github.com/Hozaifah47/RELAY/commit/0ea66a644a5bd5d5e46e615c89edb9146d45e696) includes [`e5d173e`](https://github.com/Hozaifah47/RELAY/commit/e5d173e98091cd0dcaff63bbf7a081b3305b70f6) and all branch tips checked at integration. Phase 10 remains open.
+
+### Replying through Antigravity
+
+**Connect Antigravity** checks the dedicated account from personal chat and prepares the latest unanswered message for review. **Review reply request → Allow once** sends one inspected prompt. User-selected models take precedence. Connections start offline on restart. Project chat uses its own connection. See [setup and limits](ANTIGRAVITY.md) and the [provider boundary](ARCHITECTURE.md#installed-cli-sessions).
+
+- The updated `npm run test:antigravity-preflight` passed with the dedicated account after an interrupted first run. Both CLI 1.6.1 checks wrote zero prompt bytes. A delegated task stopped at `tools-enabled`. Core verified `strict-chat`. The CLI still lists tools. This route relies on native strict approvals, explicit deny rules and isolation. RELAY closes stdin after one user frame, never approves tools and rejects unexpected steps.
+- With owner-confirmed disabled billing and explicit consent for one synthetic message, a disposable Core database received **READY** from `gemini-4-hydrogen-high`. The provider reported 642 total tokens. The one-off check verified the default identity, empty history, preferences and project context before dispatch and checked the saved answer. No user conversation was sent. No live Helium turn or autonomous work was tested. Any further external test requires fresh authorization.
+- The [desktop test](../tests/e2e/provider.spec.ts) uses a simulated private executable to check cancellation, the saved message, native review and the streamed reply. A group-writable test binary was rejected during development. The fixture now uses owner-only permissions. No production permission check was relaxed for the test.
+
+### Two-file review
+
+[Choose a second checked edit](RELAY-CORE.md#review-two-edits-together) in Team. One native decision covers both diffs. RELAY rechecks both originals, keeps recoverable copies until verification and gives each edit a separate undo. An interruption between writes can leave a partial result. Inspect both files before continuing. The [desktop case](../tests/e2e/cli.spec.ts) uses installed Codex and OpenCode with simulated model replies. See [wide](screenshots/pair-1366.png) and [narrow](screenshots/pair-360.png) reviews and the [recovery tests](../tests/unit/delegation.test.ts).
+
+### Clean checkout
+
+After the feature branch passed, a fresh clone of the exact main revision used Node 24.24.0, npm 10.9.9 and Electron 45.8.1. Ran `npm ci --prefer-offline --no-audit --no-fund` and `npm run browser:install`. Suites overlap.
+
+- `npm test` passed 301 cases. The `npm run` suites `test:workflows`, `test:tools`, `test:team`, `test:gateway` and `test:og` passed 14, 13, 25, 22 and 38 cases. `test:cli-local` passed seven, `test:antigravity-local` five and `test:ember` ten supplied plus three integration tests.
+- `bench:team` measured 232 and 175 ms. `bench:og` selected 299 of 54,695 tokens across 1,204 nodes with 3/3 recall, 10/11 cache hits, a 7.11 ms warm median and 9.71 ms dispatch.
+- `RELAY_TEST_CLI=1 npm run verify:foundation` passed runtime checks, types, lint, formatting, builds, 24 focused cases and 29 desktop cases. Five conditional cases ran in other configurations. `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` passed four cases on Xvfb, including the separate 125% resize test.
+- First and repeat launch measured 1,246 and 984 ms. Indexing took 41 ms and search took 29 ms. Process-tree RSS measured 881,204 KiB idle and peaked at 1,102,636 KiB across six two-worker samples. Shared pages can count more than once. The 1,000-node Yggdrasil view opened in 213 ms. Median and p95 focus frame intervals were 16.7 and 16.8 ms.
+
+### Package and launcher
+
+`npm run dist:linux -- "-c.electronDist=$zip"` used the checksum-verified cached Electron archive. The clean `release/Relay-0.1.0-alpha.15.AppImage` is 131,274,962 bytes with SHA-256 `1d2ee55666e9ba0ae8e97cf219097b97810868658d610d8de972e1e79f82a597`. The AppImage hashes differed between builds, but both contained identical `app.asar` files. The production content scan passed. Seven bundled Ember files matched the supplied runtime.
+
+With `RELAY_BINARY` pointing to the extracted AppRun and the [existing sandbox helper](EMBER-REVIEW.md#ubuntu-xwayland-shortcut), `RELAY_TEST_CLI=1 RELAY_TEST_STANDALONE=1 npm run test:ember:xorg -- clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts ember-display.spec.ts objectgraph.spec.ts cli.spec.ts personal.spec.ts` passed 16 cases, including virtual display removal and live scaling. Xvfb covered the separate resize case. The compositor logged transient X11 warnings.
+
+An offline KVM guest with 1,792 MiB of memory and Linux 7.0.0-48-generic passed the read-only FUSE mount, renderer sandbox, virtual secondary display removal, restore and six desktop cases. Both standalone checks passed 125% launch, SQLite, FTS5 and clean shutdown. Neither observed Chromium web requests or app-owned TCP or UDP sockets in ten samples. The clean checkout remained unchanged.
+
+With `RELAY_BINARY` set to `release/desktop-alpha.15/relay-ember`, `RELAY_TEST_CLI=1 bash scripts/test-ember-x11.sh clean.spec.ts core.spec.ts companion.spec.ts cli.spec.ts provider.spec.ts` passed 12 cases. The authorized desktop shortcut now targets this launcher. Desktop file validation and its trust flag passed. Previous launchers and the existing profile were preserved. Quit an older running instance before launching the update.
+
+### Remaining Phase 10 work
+
+Review [native CLI boundaries](ARCHITECTURE.md#installed-cli-sessions) for signed-in Codex and OpenCode without sharing host profiles or weakening approvals. A live model passing the isolated JavaScript function checks and a two-physical-display Xorg session remain unverified. No stable tag. Repeat clean acceptance after code changes. Use high GPT-6.3 Astra effort for isolation work and low for routine review.
 
 ## 22 December 2026 · Local checks for agent edits
 
