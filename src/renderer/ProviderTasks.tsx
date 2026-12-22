@@ -3,6 +3,8 @@ import { checkLines } from "../shared/source-check";
 import { SourceChecks, parseCheck, type CheckForm } from "./SourceChecks";
 import {
   roles,
+  codexBase,
+  codexInstructions,
   canSend,
   catalogRestriction,
   type Catalog,
@@ -116,6 +118,9 @@ export function ProviderTasks({
   const preferred = models.find(
     (m) => JSON.stringify([m.provider, m.id]) === choice,
   );
+  const account = state.catalogs.some(
+    (c) => c.cliAccount && c.provider === preferred?.provider,
+  );
   return (
     <details open={expanded} onToggle={(e) => expand(e.currentTarget.open)}>
       <summary>
@@ -202,11 +207,19 @@ export function ProviderTasks({
             >
               {checking === c.provider
                 ? "Checking account…"
-                : c.endpoint
+                : c.endpoint || c.cliAccount
                   ? "Check " + c.provider + " models"
                   : "Check models and quota"}
             </button>
           </div>
+          {c.cliAccount && (
+            <small>
+              Dedicated ChatGPT login · Select a model below for one text reply.
+              Every check and send requires approval.
+              {c.status === "unavailable" &&
+                " Check the dedicated login, CLI version and account limits."}
+            </small>
+          )}
           {c.cliApi && (
             <small>
               Choose this route under Preferred model. Each check and send
@@ -229,7 +242,11 @@ export function ProviderTasks({
             <p>{catalogRestriction(c)}</p>
           )}
           {c.status === "signed out" && (
-            <p>Sign in through the CLI, then check again.</p>
+            <p>
+              {c.cliAccount
+                ? "Check the dedicated login with npm run login:codex -- --status."
+                : "Sign in through the CLI, then check again."}
+            </p>
           )}
           {c.status !== "absent" && (
             <button
@@ -297,7 +314,10 @@ export function ProviderTasks({
               </select>
             </label>
           </div>
-          {project && (
+          {account && (
+            <small>Codex account · Reply only · No native tools</small>
+          )}
+          {project && !account && (
             <label>
               Task output
               <select
@@ -326,7 +346,7 @@ export function ProviderTasks({
               </select>
             </label>
           )}
-          {project && output === "edit" && (
+          {project && !account && output === "edit" && (
             <>
               <p>
                 Choose one JS, TS or JSON file up to 8 KiB. Review its contents
@@ -365,7 +385,8 @@ export function ProviderTasks({
           <button
             disabled={
               local ||
-              (output === "edit" &&
+              (!account &&
+                output === "edit" &&
                 (!project ||
                   data.permissions?.mode === "Observe" ||
                   (!!form && !checkPlan))) ||
@@ -376,6 +397,7 @@ export function ProviderTasks({
             }
             onClick={() => {
               const file =
+                !account &&
                 project &&
                 (output !== "automatic" ||
                   data.permissions?.mode === "Autopilot")
@@ -403,7 +425,7 @@ export function ProviderTasks({
               );
             }}
           >
-            {output === "edit"
+            {!account && output === "edit"
               ? "Choose source and preview"
               : "Preview agent task"}
           </button>
@@ -462,6 +484,15 @@ export function ProviderTasks({
                 text task. Clear any current gateway request to use it.
               </p>
             )}
+            {t.wire &&
+              state.catalogs.some(
+                (c) => c.cliAccount && c.provider === t.model.provider,
+              ) && (
+                <p>
+                  OpenAI · Dedicated ChatGPT login · Uses account quota.{" "}
+                  {codexBase} {codexInstructions}
+                </p>
+              )}
             {t.wire && <pre>{t.wire}</pre>}
             {t.edit && (
               <>

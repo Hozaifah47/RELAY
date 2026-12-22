@@ -1,4 +1,12 @@
 import { z } from "zod";
+export const codexAccountVersion = "0.179.0";
+export const codexLogin = z.object({
+  account: z.object({
+    type: z.literal("chatgpt"),
+    planType: z.string().min(1),
+  }),
+  requiresOpenaiAuth: z.literal(true),
+});
 export const modelName = z.string().regex(/^[A-Za-z0-9][\w./:-]{0,120}$/);
 export const catalogModel = z.object({
   model: modelName,

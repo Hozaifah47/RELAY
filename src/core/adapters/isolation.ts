@@ -177,6 +177,89 @@ export function profileReady(path: string) {
   }
 }
 // Login data is owned by the CLI. Never bind the desktop user's home or a project.
+const networkFiles = [
+  "/etc/ssl/certs",
+  "/etc/resolv.conf",
+  "/etc/hosts",
+].flatMap((file) => ["--ro-bind", file, file]);
+
+// Keep the login file opaque. A changed login requires restarting RELAY.
+export function codexLoginRevision(profile: string) {
+  if (!profileReady(profile)) return;
+  const file = join(profile, "auth.json");
+  try {
+    const s = statSync(file, { bigint: true });
+    if (
+      realpathSync(file) !== file ||
+      !s.isFile() ||
+      s.nlink !== 1n ||
+      Number(s.uid) !== process.getuid!() ||
+      (s.mode & 0o077n) !== 0n ||
+      !s.size
+    )
+      return;
+    return [s.dev, s.ino, s.ctimeNs].join("/");
+  } catch {
+    return;
+  }
+}
+
+export function codexAccountRevision(binary: string, profile: string) {
+  const login = codexLoginRevision(profile);
+  if (!login) return;
+  try {
+    const s = statSync(binary, { bigint: true });
+    if (
+      realpathSync(binary) !== binary ||
+      !s.isFile() ||
+      !(s.mode & 0o111n) ||
+      s.mode & 0o002n ||
+      ![0, process.getuid!()].includes(Number(s.uid)) ||
+      (s.mode & 0o020n && Number(s.gid) !== process.getgid!())
+    )
+      return;
+    return [login, s.dev, s.ino, s.ctimeNs].join("/");
+  } catch {
+    return;
+  }
+}
+
+export function codexAccountSandbox(
+  binary: string,
+  profile: string,
+  operation: "login" | "status" | "app-server",
+) {
+  if (
+    !profileReady(profile) ||
+    (operation !== "login" && !codexLoginRevision(profile))
+  )
+    return;
+  const spec = cliSandbox(binary, "codex");
+  const flags = [
+    "-c",
+    "analytics.enabled=false",
+    "-c",
+    'cli_auth_credentials_store="file"',
+  ];
+  return {
+    command: spec.command,
+    env: { ...spec.env, HOME: "/home/relay", CODEX_HOME: "/home/relay" },
+    args: [
+      ...spec.args,
+      "--tmpfs",
+      "/home",
+      "--dir",
+      "/home/relay",
+      ...(operation === "status" ? [] : ["--share-net", ...networkFiles]),
+      ...(operation === "login"
+        ? ["--bind", profile, "/home/relay"]
+        : ["--ro-bind", join(profile, "auth.json"), "/home/relay/auth.json"]),
+      "/bin/codex",
+      ...flags,
+      ...(operation === "login" ? ["login", "--device-auth"] : ["app-server"]),
+    ],
+  };
+}
 export function agySandbox(
   binary: string,
   profile: string,
@@ -194,15 +277,7 @@ export function agySandbox(
       "--bind",
       profile,
       "/tmp/profile",
-      "--ro-bind",
-      "/etc/ssl/certs",
-      "/etc/ssl/certs",
-      "--ro-bind",
-      "/etc/resolv.conf",
-      "/etc/resolv.conf",
-      "--ro-bind",
-      "/etc/hosts",
-      "/etc/hosts",
+      ...networkFiles,
       "--tmpfs",
       "/tmp/profile/.gemini/config",
       ...(agent

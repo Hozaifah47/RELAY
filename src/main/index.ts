@@ -1,5 +1,8 @@
 import {
   canSend,
+  manualCli,
+  codexBase,
+  codexInstructions,
   modelAccessAllowed,
   sourceExtensions,
   type Task,
@@ -297,20 +300,22 @@ async function openWindow() {
             (c) => c.provider === name,
           );
           const endpoint = catalog?.endpoint;
-          repeatable = !catalog?.cliApi;
-          if (catalog?.cliApi && cmd.args.personal)
-            throw Error("API-backed CLI tasks are available in Team only.");
-          detail = catalog?.cliApi
-            ? `Read models from ${endpoint} for ${name} ${catalog.version}? RELAY will send the configured API key to this service. No prompt or project data will be sent.`
-            : catalog?.cli
-              ? `Read the local model catalog at ${endpoint} for ${name} ${catalog.version}? No CLI account or task will be sent. Each task needs a separate review.`
-              : endpoint
-                ? "Check the model catalog at " +
-                  endpoint +
-                  " with its configured credentials? No prompt will be sent."
-                : "Check " +
-                  name +
-                  " CLI sign-in, models and quota using its configured account. This contacts the provider. No project or task is sent.";
+          repeatable = !manualCli(catalog);
+          if (manualCli(catalog) && cmd.args.personal)
+            throw Error("This CLI connection is available in Team only.");
+          detail = catalog?.cliAccount
+            ? `Check models and usage limits with Codex ${catalog.version} and your dedicated ChatGPT login? This contacts OpenAI. No task or project data will be sent.`
+            : catalog?.cliApi
+              ? `Read models from ${endpoint} for ${name} ${catalog.version}? RELAY will send the configured API key to this service. No prompt or project data will be sent.`
+              : catalog?.cli
+                ? `Read the local model catalog at ${endpoint} for ${name} ${catalog.version}? No CLI account or task will be sent. Each task needs a separate review.`
+                : endpoint
+                  ? "Check the model catalog at " +
+                    endpoint +
+                    " with its configured credentials? No prompt will be sent."
+                  : "Check " +
+                    name +
+                    " CLI sign-in, models and quota using its configured account. This contacts the provider. No project or task is sent.";
         } else {
           const id = cmd.args.id;
           const t = state.delegation.tasks.find((t) => t.id === id);
@@ -408,25 +413,36 @@ async function openWindow() {
             );
             chatRequest = !!t.turn;
             const endpoint = catalog?.endpoint;
-            detail = catalog?.cliApi
-              ? `Start ${catalog.provider} ${catalog.version} for one task?\nModel · ${t.model.id}\nExternal service · ${endpoint}\n\nRELAY will recheck the catalog and send the text below using the configured API key. The service may retain the text and charge for use. Only proceed with an unbilled service. The isolated CLI sees the text without the key, project files or unrestricted tools. Stop cannot recall a submitted request.\n\n${t.wire}`
-              : catalog?.cli
-                ? `Start ${catalog.provider} ${catalog.version} for one task?\nLocal model · ${t.model.id} at ${endpoint}\n\nThe isolated CLI and the local endpoint receive the prompt below. No project mount, CLI account or unrestricted tools. Only use a trusted, unbilled endpoint. Stop cannot recall a sent prompt.\n\n${t.wire}`
-                : endpoint
-                  ? t.model.id +
-                    " at " +
-                    endpoint +
-                    "\nSend this prompt once with the configured credentials? This endpoint can store data and charge for usage. Only use a trusted, unbilled service. No tools.\n\n" +
-                    t.wire
-                  : t.model.provider +
-                    " · " +
-                    t.model.id +
-                    "\nRecheck quota and send this exact request once with the isolated account. " +
-                    (t.turn && catalog?.strictChat
-                      ? "RELAY requires strict mode for chat. The CLI lists tools, but RELAY denies tool access and never approves tool calls. "
-                      : "RELAY will withhold the prompt until the CLI reports zero tools. ") +
-                    "The CLI has network access. The provider can retain the request and consume quota. Cost is unknown and Relay cannot enforce a billing cap. Only proceed with a quota-only account. Stop cannot recall submitted text.\n\n" +
-                    t.wire;
+            detail = catalog?.cliAccount
+              ? `Send one text task to OpenAI through Codex ${catalog.version} with your dedicated ChatGPT login?
+Model · ${t.model.id}
+
+RELAY requires an isolated thread without native tools. The CLI has network access. OpenAI may retain data and count usage. Only proceed with paid overages disabled. Stop cannot recall submitted text.
+
+Instructions
+${codexBase}
+${codexInstructions}
+
+${t.wire}`
+              : catalog?.cliApi
+                ? `Start ${catalog.provider} ${catalog.version} for one task?\nModel · ${t.model.id}\nExternal service · ${endpoint}\n\nRELAY will recheck the catalog and send the text below using the configured API key. The service may retain the text and charge for use. Only proceed with an unbilled service. The isolated CLI sees the text without the key, project files or unrestricted tools. Stop cannot recall a submitted request.\n\n${t.wire}`
+                : catalog?.cli
+                  ? `Start ${catalog.provider} ${catalog.version} for one task?\nLocal model · ${t.model.id} at ${endpoint}\n\nThe isolated CLI and the local endpoint receive the prompt below. No project mount, CLI account or unrestricted tools. Only use a trusted, unbilled endpoint. Stop cannot recall a sent prompt.\n\n${t.wire}`
+                  : endpoint
+                    ? t.model.id +
+                      " at " +
+                      endpoint +
+                      "\nSend this prompt once with the configured credentials? This endpoint can store data and charge for usage. Only use a trusted, unbilled service. No tools.\n\n" +
+                      t.wire
+                    : t.model.provider +
+                      " · " +
+                      t.model.id +
+                      "\nRecheck quota and send this exact request once with the isolated account. " +
+                      (t.turn && catalog?.strictChat
+                        ? "RELAY requires strict mode for chat. The CLI lists tools, but RELAY denies tool access and never approves tool calls. "
+                        : "RELAY will withhold the prompt until the CLI reports zero tools. ") +
+                      "The CLI has network access. The provider can retain the request and consume quota. Cost is unknown and Relay cannot enforce a billing cap. Only proceed with a quota-only account. Stop cannot recall submitted text.\n\n" +
+                      t.wire;
             if (t.edit) {
               if (!state.root || t.project !== state.project || t.turn)
                 throw Error("Check the selected project.");

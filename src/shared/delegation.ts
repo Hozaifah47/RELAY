@@ -21,6 +21,7 @@ export const catalog = z.strictObject({
   provider: modelName,
   cli: cliName.optional(),
   cliApi: z.literal(true).optional(),
+  cliAccount: z.literal(true).optional(),
   strictChat: z.literal(true).optional(),
   endpoint: z.string().max(300).optional(),
   version: z.string().max(40).optional(),
@@ -46,7 +47,14 @@ export const catalog = z.strictObject({
   profile: z.boolean(),
 });
 export type Catalog = z.infer<typeof catalog>;
+export function manualCli(c?: Catalog) {
+  return !!(c?.cliApi || c?.cliAccount);
+}
+export const codexBase = "Answer only the approved request as text.";
+export const codexInstructions = "Do not use tools.";
 export function catalogRestriction(c: Catalog, chat = false) {
+  if (chat && manualCli(c))
+    return "Choose this CLI explicitly for a Team task.";
   if (chat && c.profile && c.strictChat) return;
   if (c.provider === "Antigravity" && c.version === "1.6.1")
     return "Antigravity 1.6.1 enabled tools during verification. Choose another provider for text-only requests.";

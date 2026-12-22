@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
-import { installation } from "../shared/connections";
+import { installation } from "../shared/connections.ts";
 
 // Desktop launchers may not inherit nvm's shell initialization. Read only a
 // numeric default and consider the newest matching installation, never a script.

@@ -1,3 +1,4 @@
+import { codexAccounts } from "./adapters/codex-account";
 import { cliProviders } from "./adapters/cli-provider";
 import { modelAccessAllowed } from "../shared/delegation";
 import { exercises } from "../shared/build";
@@ -50,6 +51,7 @@ function start() {
     ...(process.argv[6] ? [new AntigravityProvider(process.argv[6])] : []),
     ...models,
     ...cliProviders(installed, models, process.env.RELAY_CLI_API === "1"),
+    ...codexAccounts(process.argv[6], runtime),
   ]);
   const personal = new PersonalTools(core);
   const team = exercises

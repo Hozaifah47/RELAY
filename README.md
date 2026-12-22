@@ -13,13 +13,13 @@
 3. **Delegate.** Choose **Prepare agent task** for a reviewed text request, or **Create mission** to prepare a digest from approved notes. Review the diff before writing. Follow work in **Agents** while you chat. Minimize to let [Ember](docs/EMBER-REVIEW.md) signal when you’re needed.
 4. **Come back tomorrow.** Search the conversation, check **Team → Recent tasks**, reopen a mission or review a reminder in **Tools → Routines**. Schedules run while RELAY is open with their workspace selected.
 
-**Alpha.15** · Installed Codex and OpenCode can run [local tasks](docs/RELAY-CORE.md#local-cli-tasks). Team also offers [optional API tasks](docs/RELAY-CORE.md#api-tasks-through-an-installed-cli) with a separately configured service key. Each turn starts in isolation. In a selected project, [review a source edit](docs/RELAY-CORE.md#review-a-source-edit) or [delegate a Markdown file](docs/RELAY-CORE.md#delegate-a-markdown-file). Source edits require a syntax check and a separate decision before applying, even in Autopilot.
+**Alpha.16** · Installed Codex and OpenCode can run [local tasks](docs/RELAY-CORE.md#local-cli-tasks). Team also offers [optional API tasks](docs/RELAY-CORE.md#api-tasks-through-an-installed-cli) with a separately configured service key. Each turn starts in isolation. In a selected project, [review a source edit](docs/RELAY-CORE.md#review-a-source-edit) or [delegate a Markdown file](docs/RELAY-CORE.md#delegate-a-markdown-file). Source edits require a syntax check and a separate decision before applying, even in Autopilot.
 
 With two checked files in Team, choose a second task under **Review with** to [review both edits](docs/RELAY-CORE.md#review-two-edits-together). RELAY checks both originals before writing. An interruption can leave a partial change. Inspect both files before continuing.
 
 For a standalone JavaScript module, choose **Add function check**. Enter the export, arguments and expected results. [Local checks](docs/RELAY-CORE.md#check-a-javascript-function) run on the returned draft. A failed case blocks the edit. Cases stay on this computer.
 
-Native account tasks, project mounts and unrestricted commands remain blocked. [Antigravity 1.6.1](docs/ANTIGRAVITY.md) supports reviewed Core chat with a dedicated account. Agent tasks remain preview-only on that version. Check the [roadmap](docs/ROADMAP.md) and [tested build](docs/STATUS.md) before relying on an integration.
+[Codex account tasks](docs/RELAY-CORE.md#dedicated-codex-account) are an experimental, opt-in Team feature for one reviewed text reply. The installed CLI confirmed isolated startup. The signed-in exchange has only been simulated. OpenCode account tasks, project mounts and unrestricted commands remain blocked. [Antigravity 1.6.1](docs/ANTIGRAVITY.md) supports reviewed Core chat with a dedicated account. Agent tasks remain preview-only on that version. Check the [roadmap](docs/ROADMAP.md) and [tested build](docs/STATUS.md) before relying on an integration.
 
 ## Run
 
@@ -71,7 +71,7 @@ For a [two-monitor Xorg test](docs/EMBER-REVIEW.md#private-xorg-on-the-laptop), 
 
 Use `RELAY_TEST_SUSTAINED=1` for 30 seconds per motion setting and two Chromium private-footprint samples per setting. The normal build exercises a real local digest review. After `npm run verify:foundation`, `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` exercises simulated agent transitions in the separate acceptance build. See [Ember measurement details](docs/EMBER-REVIEW.md#sandboxed-measurements).
 
-Optional checks require additional resources. Run `npm run test:cli-local` with Codex, OpenCode, Bubblewrap and Ubuntu's system Python 3. The tests run both installed CLIs with synthetic requests and simulated local and authenticated API responses. Set `RELAY_TEST_CLI=1` for the corresponding desktop scenarios during foundation verification. The suite checks refusal with a generated test key and copies the executables into a disposable profile under `.cache`. Run `npm run test:catalog` only for an authorized public metadata check. It performs anonymous GETs with no message or generation.
+Optional checks require additional resources. Run `npm run test:cli-local` with Codex, OpenCode, Bubblewrap and Ubuntu's system Python 3. The tests run both installed CLIs with synthetic requests and simulated local and authenticated API responses. The dedicated Codex tests need a C compiler with static libc and util-linux `script`. A disposable App Server double covers sign-in and account turns. Set `RELAY_TEST_CLI=1` for the corresponding desktop scenarios during foundation verification. The suite checks refusal with a generated test key and copies the executables into a disposable profile under `.cache`. Run `npm run test:catalog` only for an authorized public metadata check. It performs anonymous GETs with no message or generation.
 
 ## Permissions and test isolation
 
@@ -89,7 +89,7 @@ The first build downloads packaging tools. Relay checks the AppImage launcher, d
 npm run dist:linux
 root="$PWD"
 work=$(mktemp -d)
-(cd "$work" && "$root/release/Relay-0.1.0-alpha.15.AppImage" --appimage-extract)
+(cd "$work" && "$root/release/Relay-0.1.0-alpha.16.AppImage" --appimage-extract)
 RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts ember-display.spec.ts objectgraph.spec.ts
 ```
@@ -97,7 +97,7 @@ RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
 To test the mounted image on a compatible Linux desktop, run the following command as a regular user. The test checks the running executable's read-only FUSE mount, renderer sandbox flags, SQLite, FTS5, network activity and shutdown. It rejects the extracted app and the unsandboxed test option.
 
 ```sh
-RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.15.AppImage" \
+RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.16.AppImage" \
   RELAY_TEST_STANDALONE=1 RELAY_TEST_MOUNTED=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts companion.spec.ts
 ```

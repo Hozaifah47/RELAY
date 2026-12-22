@@ -17,6 +17,7 @@ import { randomUUID } from "node:crypto";
 import {
   catalog,
   canSend,
+  manualCli,
   catalogRestriction,
   suggestion,
   taskDraft,
@@ -166,7 +167,10 @@ export class Delegation {
         ? [runtime.name === "codex" ? "Codex" : "OpenCode"]
         : []),
     ]) {
-      if (runtime && action === "send")
+      if (
+        runtime &&
+        (action === "send" || this.providers.get(provider)?.initial.cliAccount)
+      )
         policy.guard(runtime.name, "session", policy.project, worker, personal);
       policy.guard("model", action, policy.project, worker, personal);
       if (context)
@@ -175,7 +179,7 @@ export class Delegation {
   }
   async discover(name: string, signal: AbortSignal, personal = false) {
     const p = this.providers.get(name);
-    if (!p || this.running || (personal && p.initial.cliApi))
+    if (!p || this.running || (personal && manualCli(p.initial)))
       throw Error("Provider unavailable or active.");
     this.guard(name, "probe", false, personal);
     this.core.authority.reviewed(
@@ -197,6 +201,7 @@ export class Delegation {
       info.provider !== name ||
       info.cli !== p.initial.cli ||
       info.cliApi !== p.initial.cliApi ||
+      info.cliAccount !== p.initial.cliAccount ||
       info.endpoint !== p.initial.endpoint ||
       info.models.some((m) => m.provider !== name)
     )
@@ -296,6 +301,12 @@ export class Delegation {
     const draft = taskDraft.parse(input);
     if (
       draft.file &&
+      draft.preferred &&
+      this.providers.get(draft.preferred.provider)?.initial.cliAccount
+    )
+      throw Error("Codex account tasks support replies only.");
+    if (
+      draft.file &&
       (turn || !draft.project || draft.project !== this.core.active?.id)
     )
       throw Error("Choose an approved folder for this file.");
@@ -324,18 +335,19 @@ export class Delegation {
     source?: Snapshot,
   ) {
     const requested = draft.preferred;
-    const apiTask =
-      requested && this.providers.get(requested.provider)?.initial.cliApi;
+    const target = requested && this.providers.get(requested.provider)?.initial;
+    const manual = requested && manualCli(target);
+
     const available = [...this.catalogs.values()]
       .filter(
         (c) =>
           c.status === "ready" && c.checked && Date.now() - c.checked < 300000,
       )
       .filter((c) =>
-        apiTask ? !turn && c.provider === requested.provider : !c.cliApi,
+        manual ? !turn && c.provider === requested.provider : !manualCli(c),
       )
       .flatMap((c) => c.models)
-      .filter((m) => !apiTask || m.id === requested.id)
+      .filter((m) => !manual || m.id === requested.id)
       .filter((m) => {
         try {
           this.guard(
@@ -466,6 +478,7 @@ export class Delegation {
       fresh.endpoint !== current?.endpoint ||
       fresh.cli !== current?.cli ||
       fresh.cliApi !== current?.cliApi ||
+      fresh.cliAccount !== current?.cliAccount ||
       (t.turn &&
         fresh.strictChat !== current?.strictChat &&
         fresh.status === "ready") ||

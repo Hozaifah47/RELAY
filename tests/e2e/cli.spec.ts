@@ -11,8 +11,10 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { discover } from "../../src/main/discovery";
+import { accountProfile, accountRuntime } from "../fixtures/account-runtime";
 import { launchDesktop } from "./harness";
 
 async function installClis(home: string, desktop = false) {
@@ -425,6 +427,10 @@ test("reviews a Codex file, authorizes one OpenCode file and applies two checked
 
       const source = join(root, "score.ts");
       await click("Check Codex models");
+      // Finish the account check before replacing its native approval handler.
+      await main
+        .getByLabel("Preferred model")
+        .selectOption({ label: "Codex · writer" });
       const initial = "export const sourceCheck = 1;";
       await writeFile(source, initial);
       await app.evaluate(({ dialog }, path) => {
@@ -458,9 +464,6 @@ test("reviews a Codex file, authorizes one OpenCode file and applies two checked
           return { response: allow ? 1 : 0, checkboxChecked: false };
         };
       }, source);
-      await main
-        .getByLabel("Preferred model")
-        .selectOption({ label: "Codex · writer" });
       await main
         .getByRole("textbox", { name: "Task", exact: true })
         .fill("Change the count to two");
@@ -687,6 +690,98 @@ test("reviews a Codex file, authorizes one OpenCode file and applies two checked
   } finally {
     server.close();
     server.closeAllConnections();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("reviews a dedicated Codex account task in Team and keeps it out of Core", async ({}, info) => {
+  test.skip(process.env.RELAY_TEST_CLI !== "1", "Requires Bubblewrap and cc");
+  const home = await mkdtemp(join(tmpdir(), "relay-native-"));
+  try {
+    accountRuntime(home);
+    accountProfile(home);
+    const { app, page, errors } = await launchDesktop(home, home, true);
+    try {
+      const main = page.locator("main");
+      const button = (name: string) =>
+        main.getByRole("button", { name, exact: true });
+      await main
+        .locator("summary")
+        .filter({ hasText: "Models and instructions" })
+        .click();
+      await button("Enable model connections").click();
+      await expect(
+        main.getByRole("button", { name: /Check Codex-Account/ }),
+      ).toHaveCount(0);
+      await page.keyboard.press("F2");
+      await main.getByText("Model gateway · Local only").click();
+      await button("Enable external requests").click();
+      await main.getByText("Model gateway · External requests enabled").click();
+      await main
+        .locator("summary")
+        .filter({ hasText: "Codex-Account · unchecked" })
+        .click();
+      const consent = (send: boolean) =>
+        app.evaluate(({ dialog }, send) => {
+          dialog.showMessageBox = async (...args: unknown[]) => {
+            const detail =
+              (args.at(-1) as Electron.MessageBoxOptions).detail ?? "";
+            const accept =
+              detail.includes("dedicated ChatGPT login") &&
+              (detail.includes("Check models and usage limits") ||
+                (send &&
+                  detail.includes("Model · reviewed") &&
+                  detail.includes("approved text") &&
+                  detail.includes("Do not use tools.")));
+            return { response: accept ? 1 : 0, checkboxChecked: false };
+          };
+        }, send);
+      await consent(false);
+      await button("Check Codex-Account models").click();
+      await expect(main.getByText(/Primary 70%/)).toBeVisible();
+      await main
+        .getByLabel("Preferred model")
+        .selectOption({ label: "Codex-Account · Listed model" });
+      await main
+        .getByRole("textbox", { name: "Task", exact: true })
+        .fill("approved text");
+      await button("Preview agent task").click();
+      await expect(
+        main.getByText(/Codex-Account · reviewed · preview/),
+      ).toBeVisible();
+      for (const width of [1366, 360]) {
+        await app.evaluate(
+          ({ BrowserWindow }, width) =>
+            BrowserWindow.getAllWindows()[0].setContentSize(width, 720),
+          width,
+        );
+        await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+        await main
+          .getByText(/OpenAI · Dedicated ChatGPT login/)
+          .scrollIntoViewIfNeeded();
+        expect(
+          await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+        ).toBe(true);
+        await page.screenshot({
+          path: info.outputPath("account-" + width + ".png"),
+        });
+      }
+      await button("Review send").click();
+      await expect(page.getByText(/Permission denied/).first()).toBeVisible();
+      await expect(
+        main.getByText(/Codex-Account · reviewed · preview/),
+      ).toBeVisible();
+      await consent(true);
+      await button("Review send").click();
+      await expect(
+        main.getByText("Reviewed reply", { exact: true }),
+      ).toBeVisible();
+      await expect(main.getByText(/reported total 41/)).toBeVisible();
+      expect(errors).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  } finally {
     await rm(home, { recursive: true, force: true });
   }
 });

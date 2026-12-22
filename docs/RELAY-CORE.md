@@ -75,7 +75,22 @@ Use **Settings → Tool to block → Agent files** to block a provider or all pr
 | [Antigravity](ANTIGRAVITY.md) | Select a listed Helium or Hydrogen variant for chat. Hydrogen High returned a verified live reply. | Version 1.6.1 requires a dedicated login, strict mode and fresh approval per message. Agent tasks on this version are preview-only. Other versions must confirm zero tools before receiving text. |
 | Local | The default endpoint is `http://127.0.0.1:11434/v1`. Start a compatible server separately and select **Check Local**. | No model installation, scanning or background probing. Loopback also requires explicit connection and send approvals. |
 | Compatible API | Launch with `RELAY_COMPATIBLE_URL` set to a trusted HTTPS endpoint ending in `/v1`. An optional `RELAY_COMPATIBLE_KEY` is used only with the configured endpoint. | Only use a trusted, unbilled service. Relay cannot impose a billing cap or guarantee provider retention practices. No automatic retry or credential forwarding on redirects. |
-| Codex and OpenCode | Choose a local model or an [explicit API route](#api-tasks-through-an-installed-cli) for a reviewed turn through App Server or ACP. **Installed CLI sessions** separately starts and stops empty sessions. | No native account access, terminal takeover or project mounts. Codex stages requested drafts inside a private sandbox. RELAY stages OpenCode drafts. Each turn starts fresh. |
+| Codex and OpenCode | Choose a local model or an [explicit API route](#api-tasks-through-an-installed-cli) for a reviewed turn through App Server or ACP. **Installed CLI sessions** separately starts and stops empty sessions. | These local and API routes do not use terminal logins or mount a project. Codex stages requested drafts inside a private sandbox. RELAY stages OpenCode drafts. Each turn starts fresh. |
+
+### Dedicated Codex account
+
+**Experimental · Ubuntu x64 · Codex 0.179.0.** The installed CLI confirmed its tool restrictions on an empty thread. A simulated App Server exercised login, limits and replies. A live signed-in generation is still unverified.
+
+This optional Team route uses [Codex device authentication](https://developers.openai.com/codex/auth/). Use a trusted installation and an account with paid overages disabled. Account checks contact OpenAI. Requests can consume quota and be retained. RELAY checks eligibility for ordinary usage and cannot enforce a spending cap.
+
+1. Close RELAY. In a private terminal at the repository root with the pinned Node toolchain, run `npm run login:codex`. Follow the CLI's instructions in your browser. Never share device codes. If your account cannot use device login, leave this route disabled.
+2. Run `npm run login:codex -- --status` to check the dedicated session. On restart RELAY looks for a private profile at `~/.local/share/relay-codex`. The normal terminal login stays separate. The login file contains credentials. Keep it private and outside the workspace.
+3. Open **F2 → Model gateway → Enable external requests**. Open the provider list and choose **Check Codex-Account models**. Approve the account check. Select a listed **Codex-Account** entry under **Preferred model**. Automatic routing, Core chat and file tasks cannot use this account.
+4. Enter a text task, select any relevant, authorized World Tree context and choose **Preview agent task**. Check the model, instructions and prompt. **Review send → Allow once** authorizes one turn. Each check and send needs fresh approval even in Autopilot. The CLI receives no project mount or native tools. **Stop task** closes that process. Already submitted text cannot be recalled.
+
+RELAY clears an unfinished reply if the stream fails verification. A model reroute or an unexpected tool request stops the session. Already submitted text can still count toward your usage.
+
+Missing usage authorization, an exhausted limit, an API key login, an unsupported version or a failed isolation check blocks the turn. The CLI has read-only access to its dedicated login file during a task. A login that needs a persistent refresh can fail. If you replace or upgrade the CLI, restart RELAY. To disconnect, quit RELAY and move the dedicated directory to a private location outside the workspace. The setup command never overwrites an existing profile. Use it again for a fresh device login if needed.
 
 ### Local CLI tasks
 
@@ -148,7 +163,7 @@ Press **F2 → Installed CLI sessions**. Launch Codex or OpenCode, review the na
 
 On Linux x64, RELAY checks supported npm installations on PATH first. If a desktop launch misses a CLI, RELAY reads a numeric default from `~/.nvm/alias/default`. For example, `22` selects the newest installed Node 22 version. Both the CLI and the package metadata must be in that installation. RELAY skips named aliases such as `lts/*`, redirected alias files and unrelated versions. It never sources shell startup files. If you use a named alias, start RELAY with the intended Node bin directory on PATH. Restart after installing or moving a CLI.
 
-Each CLI needs Bubblewrap at `/usr/bin/bwrap` and permission to create private namespaces. OpenCode also needs the standard Ubuntu x64 runtime libraries. Missing support blocks launch. No home profile, project files or external network enter these sessions. Native account sessions, unrestricted tools and restoring existing terminal sessions are unavailable.
+Each CLI needs Bubblewrap at `/usr/bin/bwrap` and permission to create private namespaces. OpenCode also needs the standard Ubuntu x64 runtime libraries. Missing support blocks launch. No home profile, project files or external network enter these sessions. Unrestricted tools and restoring existing terminal sessions are unavailable. The separate [dedicated Codex account](#dedicated-codex-account) route creates a new thread for each approved Team task.
 
 **F2 → Model gateway** starts in local-only mode. Anonymous model checks and submissions require separate reviews. The [Core provider guide](RELAY-CORE.md#providers) describes supported text turns and endpoint configuration.
 

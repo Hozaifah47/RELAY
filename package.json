@@ -1,7 +1,7 @@
 {
   "name": "relay-desktop",
   "productName": "Relay",
-  "version": "0.1.0-alpha.15",
+  "version": "0.1.0-alpha.16",
   "desktopName": "org.relay.desktop",
   "private": true,
   "main": "out/main/index.js",
@@ -33,6 +33,7 @@
     "test:ember": ". ./scripts/node-path.sh && node --test --test-isolation=none Ember-Terminal-v3/ember-companion/tests/*.test.cjs && vitest run tests/unit/companion.test.ts",
     "test:team": ". ./scripts/node-path.sh && vitest run tests/unit/team --reporter=verbose",
     "test:cli-local": ". ./scripts/node-path.sh && vitest run tests/contract/cli-local --reporter=verbose --silent=false",
+    "login:codex": ". ./scripts/node-path.sh && node scripts/login-codex.mjs",
     "login:antigravity": ". ./scripts/node-path.sh && node scripts/login-antigravity.mjs",
     "test:antigravity-catalog": ". ./scripts/node-path.sh && RELAY_AGY_METADATA=1 vitest run tests/contract/agy-catalog --reporter=verbose --silent=false",
     "test:antigravity-preflight": ". ./scripts/node-path.sh && RELAY_AGY_PREFLIGHT=1 vitest run tests/contract/agy-preflight --reporter=verbose --silent=false",

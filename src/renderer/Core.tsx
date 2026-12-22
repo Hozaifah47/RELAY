@@ -1,5 +1,5 @@
 import { CliPanel } from "./CliPanel";
-import { canSend, catalogRestriction } from "../shared/delegation";
+import { canSend, catalogRestriction, manualCli } from "../shared/delegation";
 import { useState } from "react";
 import type { Controls } from "./Permissions";
 import type { CoreSettings } from "../shared/conversation";
@@ -22,7 +22,8 @@ export function Core({
   const [checking, check] = useState("");
   if (!chat) return null;
   const { settings, turns, linked } = chat;
-  const providers = data.delegation?.catalogs.filter((c) => !c.cliApi) ?? [];
+  const providers =
+    data.delegation?.catalogs.filter((c) => !manualCli(c)) ?? [];
   const tasks = data.delegation?.tasks ?? [];
   const options = providers.flatMap((c) => (canSend(c, true) ? c.models : []));
   const workspaceOffline = data.gateway?.localOnly !== false;

@@ -1,15 +1,39 @@
+import { codexBase, codexInstructions } from "../../shared/delegation";
 import type { CliBridge } from "./cli-bridge";
 import { exercises } from "../../shared/build";
 import type { AgentAdapter, AgentEvent } from "./agent";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { z } from "zod";
 import { sensitive } from "../files";
-import { isolatedCli, restrictedArgs, stopGroup } from "./isolation";
+import { ModelError } from "./model";
+import {
+  codexAccountRevision,
+  codexAccountSandbox,
+  isolatedCli,
+  restrictedArgs,
+  stopGroup,
+} from "./isolation";
 import {
   modelName,
+  codexLogin,
+  codexAccountVersion,
   catalogModel,
   type Connection,
 } from "../../shared/connections";
+
+const windowUsage = z
+  .object({ usedPercent: z.number().min(0).max(100) })
+  .nullable();
+const quota = z.object({
+  ordinaryUsageAllowed: z.boolean().nullable(),
+  rateLimits: z.object({
+    primary: windowUsage,
+    secondary: windowUsage,
+    spendControlReached: z.boolean().nullable(),
+    rateLimitReachedType: z.string().nullable(),
+  }),
+});
+type Account = { profile: string; revision: string; recheck: () => void };
 const rpcId = z.union([z.string(), z.number().int()]);
 const frame = z
   .object({
@@ -25,6 +49,16 @@ const frame = z
       (r.id !== undefined && ("result" in r || "error" in r)),
   );
 const scope = z.object({ threadId: z.string(), turnId: z.string() });
+const accountItem = z.object({
+  id: z.string().min(1),
+  type: z.enum(["userMessage", "agentMessage", "reasoning"]),
+});
+const accountReply = accountItem.extend({
+  type: z.literal("agentMessage"),
+  text: z.string().max(8192),
+  phase: z.enum(["commentary", "partial_answer", "final_answer"]).nullish(),
+  moderation: z.object({ moderated: z.literal(false) }).nullish(),
+});
 const proposal = scope.extend({
   tool: z.literal("relay_note"),
   callId: z.string(),
@@ -52,7 +86,7 @@ export class Codex implements AgentAdapter {
     private cwd: string,
     private launch:
       | { executable: string; fixture: string }
-      | { binary: string; fixture?: never },
+      | { binary: string; fixture?: never; account?: Account },
     private local?: { bridge: CliBridge; version: string },
   ) {
     if (!exercises && !("binary" in launch))
@@ -108,13 +142,34 @@ export class Codex implements AgentAdapter {
       }
     });
   }
-  private async initialize(onExit?: () => void) {
+  private get account() {
+    return "binary" in this.launch ? this.launch.account : undefined;
+  }
+  private verifyAccount() {
+    const account = this.account;
+    if (
+      !account ||
+      !("binary" in this.launch) ||
+      codexAccountRevision(this.launch.binary, account.profile) !==
+        account.revision
+    )
+      throw new ModelError("policy");
+    account.recheck();
+  }
+  private async initialize(onExit?: () => void, experimental = false) {
     if (this.child || this.closed) throw Error("Connection closed.");
     const { fixture } = this.launch;
-    const sandbox =
-      onExit && "binary" in this.launch
-        ? isolatedCli(this.launch.binary, "codex")
-        : undefined;
+    let sandbox;
+    if (this.account && "binary" in this.launch) {
+      this.verifyAccount();
+      sandbox = codexAccountSandbox(
+        this.launch.binary,
+        this.account.profile,
+        "app-server",
+      );
+      if (!sandbox || this.local) throw new ModelError("policy");
+    } else if (onExit && "binary" in this.launch)
+      sandbox = isolatedCli(this.launch.binary, "codex");
     const child = (this.child =
       this.local && "binary" in this.launch
         ? this.local.bridge.start(this.launch.binary)
@@ -157,6 +212,10 @@ export class Codex implements AgentAdapter {
           input = input.slice(index + 1);
           if (!line.trim()) continue;
           const r = frame.parse(JSON.parse(line));
+          if (this.account && r.method && r.id !== undefined) {
+            this.fail("Native CLI actions unavailable.");
+            return;
+          }
           if (!r.method) {
             if (typeof r.id !== "number") throw Error();
             const task = this.pending.get(r.id);
@@ -178,15 +237,107 @@ export class Codex implements AgentAdapter {
     });
     const hello = await this.call("initialize", {
       clientInfo: { name: "relay", version: "0.1.0" },
+      ...(experimental ? { capabilities: { experimentalApi: true } } : {}),
     });
     this.send({ method: "initialized" });
     return z.object({ userAgent: z.string() }).parse(hello).userAgent;
   }
+  private async isolatedThread(model?: string) {
+    const info = z
+      .object({
+        isolatedDynamicTools: z.literal(true),
+        thread: z.object({
+          id: z.uuid(),
+          ephemeral: z.literal(true),
+          cwd: z.literal("/tmp/work"),
+          turns: z.tuple([]),
+        }),
+        model: modelName,
+        modelProvider: z.literal("openai"),
+        cwd: z.literal("/tmp/work"),
+        runtimeWorkspaceRoots: z.tuple([]),
+        instructionSources: z.tuple([]),
+        approvalPolicy: z.literal("on-request"),
+        approvalsReviewer: z.literal("user"),
+        sandbox: z.object({
+          type: z.literal("readOnly"),
+          networkAccess: z.literal(false),
+        }),
+      })
+      .safeParse(
+        await this.call("thread/start", {
+          cwd: "/tmp/work",
+          model,
+          modelProvider: "openai",
+          ephemeral: true,
+          sandbox: "read-only",
+          approvalPolicy: "on-request",
+          approvalsReviewer: "user",
+          isolatedDynamicTools: true,
+          dynamicTools: [],
+          environments: [],
+          baseInstructions: codexBase,
+          developerInstructions: codexInstructions,
+        }),
+      );
+    if (!info.success || (model && info.data.model !== model))
+      throw new ModelError("policy");
+    return { session: info.data.thread.id, model: info.data.model };
+  }
+  async accountCatalog() {
+    this.verifyAccount();
+    const hello = await this.initialize(undefined, true);
+    if (!hello.includes("/" + codexAccountVersion + " "))
+      throw new ModelError("policy");
+    const status = codexLogin.safeParse(
+      await this.call("account/read", { refreshToken: false }).catch(
+        () => null,
+      ),
+    );
+    if (!status.success) throw new ModelError("credentials");
+    this.verifyAccount();
+    const usage = quota.parse(await this.call("account/rateLimits/read", {}));
+    if (usage.ordinaryUsageAllowed === null)
+      throw new ModelError("unavailable");
+    const { primary, secondary, spendControlReached, rateLimitReachedType } =
+      usage.rateLimits;
+    if (
+      !usage.ordinaryUsageAllowed ||
+      spendControlReached ||
+      rateLimitReachedType
+    )
+      throw new ModelError("quota");
+    const limits = [primary, secondary].flatMap((w, i) =>
+      w
+        ? [
+            {
+              name: i ? "Secondary" : "Primary",
+              fraction: (100 - w.usedPercent) / 100,
+            },
+          ]
+        : [],
+    );
+    if (limits.some((l) => !l.fraction)) throw new ModelError("quota");
+    this.verifyAccount();
+    return { limits, models: await this.listModels() };
+  }
+  async openAccount(model: string) {
+    const { models } = await this.accountCatalog();
+    if (!models.some((m) => m.model === model))
+      throw new ModelError("unavailable");
+    this.verifyAccount();
+    const info = await this.isolatedThread(model);
+    this.thread = info.session;
+    return this.thread;
+  }
   async openEmpty(version: string, onExit: () => void, model?: string) {
     if (!("binary" in this.launch)) throw Error("Installation required.");
-    const hello = await this.initialize(onExit);
+    if (this.account) throw new ModelError("policy");
+    const isolated = version === codexAccountVersion;
+    const hello = await this.initialize(onExit, isolated);
     if (!hello.includes("/" + version + " "))
       throw Error("Unexpected runtime version.");
+    if (isolated) return this.isolatedThread(model);
     const result = await this.call("thread/start", {
       cwd: "/tmp/work",
       model,
@@ -218,6 +369,9 @@ export class Codex implements AgentAdapter {
       : account.requiresOpenaiAuth
         ? "signed out"
         : "not required";
+    return { authentication, models: await this.listModels() };
+  }
+  private async listModels() {
     const models: Connection["models"] = [];
     let cursor: string | null = null;
     for (let page = 0; page < 10; page++) {
@@ -240,7 +394,7 @@ export class Codex implements AgentAdapter {
           !models.some((m) => m.model === item.model)
         )
           models.push(catalogModel.parse(item));
-      if (!result.nextCursor) return { authentication, models };
+      if (!result.nextCursor) return models;
       cursor = result.nextCursor;
     }
     throw Error("Model catalog is too large.");
@@ -301,12 +455,13 @@ export class Codex implements AgentAdapter {
   }
   async *runTurn(prompt: string): AsyncGenerator<AgentEvent> {
     if (
-      (!this.launch.fixture && !this.local) ||
+      (!this.launch.fixture && !this.local && !this.account) ||
       !this.thread ||
       this.turn ||
       sensitive.test(prompt)
     )
       throw Error("Turn unavailable.");
+    if (this.account) this.verifyAccount();
     const result = await this.call("turn/start", {
       threadId: this.thread,
       input: [{ type: "text", text: prompt, text_elements: [] }],
@@ -315,6 +470,8 @@ export class Codex implements AgentAdapter {
       .object({ turn: z.object({ id: z.string().min(1) }) })
       .parse(result).turn.id;
     const messages = new Map<string, string>();
+    const completed = new Set<string>();
+    let answered = false;
     while (true) {
       if (this.failure) throw this.failure;
       if (!this.frames.length)
@@ -332,7 +489,8 @@ export class Codex implements AgentAdapter {
       if (!r) continue;
       const { method, params, id } = r;
       if (id !== undefined) {
-        if (this.local) throw Error("Native CLI actions unavailable.");
+        if (this.local || this.account)
+          throw Error("Native CLI actions unavailable.");
         if (this.requests.has(id)) continue;
         this.requests.add(id);
         const parsed = proposal.safeParse(params);
@@ -369,36 +527,85 @@ export class Codex implements AgentAdapter {
             }),
           })
           .parse(params);
-        if (c.threadId !== this.thread || c.turn.id !== this.turn) continue;
+        if (c.threadId !== this.thread || c.turn.id !== this.turn) {
+          if (this.account) throw new ModelError("invalid response");
+          continue;
+        }
         this.turn = "";
         this.awaiting.clear();
+        if (
+          this.account &&
+          (messages.size || (c.turn.status === "completed" && !answered))
+        )
+          throw new ModelError("invalid response");
         for (const text of messages.values()) yield { kind: "message", text };
         yield { kind: "end", status: c.turn.status };
         return;
       }
+      if (this.account && (method === "model/rerouted" || method === "error"))
+        throw new ModelError("policy");
       const at = scope.safeParse(params);
       if (
         !at.success ||
         at.data.threadId !== this.thread ||
         at.data.turnId !== this.turn
-      )
+      ) {
+        if (this.account && method?.startsWith("item/"))
+          throw new ModelError("invalid response");
         continue;
+      }
+      if (this.account && method?.startsWith("item/")) {
+        if (method === "item/started" || method === "item/completed") {
+          const { item } = z.object({ item: accountItem }).parse(params);
+          if (completed.has(item.id) || completed.size >= 128)
+            throw new ModelError("invalid response");
+          if (method === "item/completed") {
+            completed.add(item.id);
+            if (item.type === "agentMessage") {
+              const final = z.object({ item: accountReply }).parse(params).item;
+              const streamed = messages.get(final.id);
+              if (
+                sensitive.test(final.text) ||
+                (streamed !== undefined && streamed !== final.text)
+              )
+                throw new ModelError("invalid response");
+              answered =
+                (!final.phase || final.phase === "final_answer") &&
+                !!final.text.trim();
+              if (streamed === undefined && final.text)
+                yield { kind: "message", text: final.text };
+            }
+          }
+        } else if (
+          method !== "item/agentMessage/delta" &&
+          !method.startsWith("item/reasoning/")
+        ) {
+          throw new ModelError("policy");
+        }
+      }
       if (method === "item/agentMessage/delta") {
         const { delta, itemId } = scope
           .extend({ delta: z.string(), itemId: z.string() })
           .parse(params);
+        if (this.account && (!itemId || completed.has(itemId)))
+          throw new ModelError("invalid response");
         const text = (messages.get(itemId) ?? "") + delta;
         if (sensitive.test(text) || text.length > 8192 || messages.size > 64)
           throw Error("Unsafe provider message.");
         messages.set(itemId, text);
+        if (this.account && delta) yield { kind: "message", text: delta };
       }
       if (method === "item/completed") {
         const { item } = z
-          .object({ item: z.object({ id: z.string() }) })
+          .object({
+            item: z.object({ id: z.string(), type: z.string().optional() }),
+          })
           .parse(params);
         const text = messages.get(item.id);
+        if (this.account && text !== undefined && item.type !== "agentMessage")
+          throw new ModelError("invalid response");
         messages.delete(item.id);
-        if (text) yield { kind: "message", text };
+        if (text && !this.account) yield { kind: "message", text };
       }
       if (method === "thread/tokenUsage/updated") {
         const { tokenUsage } = scope
