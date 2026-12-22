@@ -580,11 +580,135 @@ async function editWorkspace(name = "count.ts") {
   const run = async () => {
     const t = await preview();
     await agents.dispatch(t.id, t.digest, signal);
-    await vi.waitFor(() => expect(t.status).not.toBe("running"));
+    await vi.waitFor(() => expect(t.status).not.toBe("running"), {
+      timeout: 4000,
+    });
     return t;
   };
   return { root, file, review, preview, run };
 }
+
+async function checkedWorkspace() {
+  const workspace = await editWorkspace("step.mjs");
+  writeFileSync(workspace.file, "export function step(x){ return x }");
+  draft.check = {
+    name: "step",
+    cases: [
+      { args: ["private case"], expected: "private case!" },
+      { args: [""], expected: "!" },
+    ],
+  };
+  answer = 'export function step(x){ return x + "!" }';
+  return workspace;
+}
+
+it("binds passing checks to the draft and keeps cases out of prompts and receipts", async () => {
+  const { run, file } = await checkedWorkspace();
+  core.authority.setMode("Autopilot");
+  const before = readFileSync(file, "utf8");
+  const t = await run();
+  expect(t.edit?.results).toEqual(["passed", "passed"]);
+  expect(received).toHaveLength(1);
+  expect(received[0]).not.toContain("private case");
+  expect(readFileSync(file, "utf8")).toBe(before);
+  const digest = t.edit!.digest!;
+  t.edit!.check!.name = "other";
+  await expect(agents.publish(t.id, digest, signal)).rejects.toThrow();
+  t.edit!.check!.name = "step";
+  await agents.publish(t.id, digest, signal);
+  expect(readFileSync(file, "utf8")).toBe(answer);
+  await agents.publish(t.id, t.edit!.digest!, signal);
+  expect(readFileSync(file, "utf8")).toBe(before);
+  core.db.close();
+  core = new Relay(home, "migrations");
+  agents = new Delegation(core, [provider]);
+  expect(agents.state.history[0].edit).toMatchObject({
+    state: "restored",
+    results: ["passed", "passed"],
+  });
+  expect(JSON.stringify(core.rows("SELECT * FROM model_receipts"))).not.toMatch(
+    /private case|step|function/,
+  );
+  expect(agents.state.tasks).toEqual([]);
+  expect(received).toHaveLength(1);
+});
+
+it("keeps a failed diff available without a write grant or an apply digest", async () => {
+  const { run, file } = await checkedWorkspace();
+  const before = readFileSync(file, "utf8");
+  answer = 'export function step(x){ return x ? x : "!" }';
+  const t = await run();
+  expect(t.edit).toMatchObject({
+    state: "rejected",
+    results: ["mismatch", "passed"],
+  });
+  expect(t.edit?.diff).toContain(answer);
+  expect(t.edit?.digest).toBeUndefined();
+  expect(agents.state.history[0].edit?.results).toEqual(["mismatch", "passed"]);
+  await expect(agents.publish(t.id, t.digest, signal)).rejects.toThrow();
+  expect(readFileSync(file, "utf8")).toBe(before);
+  expect(core.authority.summary().rules).toEqual([]);
+});
+
+it("never repairs missing check evidence by retrying an apply", async () => {
+  const { run, file } = await checkedWorkspace();
+  const before = readFileSync(file, "utf8");
+  const t = await run();
+  core.run(
+    "UPDATE model_receipts SET payload=json_remove(payload,'$.edit.results')",
+  );
+  for (let attempt = 0; attempt < 2; attempt++)
+    await expect(agents.publish(t.id, t.edit!.digest!, signal)).rejects.toThrow(
+      "record",
+    );
+  expect(readFileSync(file, "utf8")).toBe(before);
+});
+
+it("blocks mismatched inputs and script revocation before dispatch", async () => {
+  const { preview } = await checkedWorkspace();
+  const t = await preview();
+  t.edit!.check!.cases[0].args = [];
+  await expect(agents.dispatch(t.id, t.digest, signal)).rejects.toThrow();
+  const next = await preview();
+  core.authority.block(draft.project!, "script");
+  await expect(agents.dispatch(next.id, next.digest, signal)).rejects.toThrow();
+  await expect(preview()).rejects.toThrow();
+  expect(received).toEqual([]);
+});
+
+it("restricts checks to JavaScript module edits", async () => {
+  const { preview } = await editWorkspace();
+  draft.check = { name: "f", cases: [{ args: [], expected: 1 }] };
+  await expect(preview()).rejects.toThrow(".js");
+  for (const file of [undefined, "review", "automatic"] as const)
+    await expect(agents.preview({ ...draft, file }, signal)).rejects.toThrow();
+  expect(received).toEqual([]);
+});
+
+it.each(["cancel", "change", "revoke"])(
+  "withholds results on %s during a check",
+  async (reason) => {
+    const { preview, file } = await checkedWorkspace();
+    answer = "export function step(x){ while(true){} }";
+    const t = await preview();
+    await agents.dispatch(t.id, t.digest, signal);
+    await vi.waitFor(
+      () => expect(t.log.join(" ")).toContain("Checking the isolated draft"),
+      { interval: 5 },
+    );
+    if (reason === "change") writeFileSync(file, "changed");
+    if (reason === "cancel") agents.cancel(t.id);
+    if (reason === "revoke")
+      core.authority.block(draft.project!, "script", t.model.provider);
+    await vi.waitFor(
+      () => expect(t.status).toBe(reason === "cancel" ? "cancelled" : "failed"),
+      { timeout: 4000 },
+    );
+    expect(t.edit?.digest).toBeUndefined();
+    expect(t.edit?.results).toBeUndefined();
+    expect(core.rows("SELECT * FROM tool_runs")).toEqual([]);
+  },
+);
 
 it("requires a fresh native picker envelope and excludes renderer paths", async () => {
   const { review, file, preview } = await editWorkspace();

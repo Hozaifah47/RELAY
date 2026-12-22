@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 0.1.0-alpha.14 candidate
+
+- Check a JavaScript draft against up to six local cases. Review the exact inputs at send time and read each outcome beside the proposed changes. Failed checks block applying the edit.
+- Run each case in a fresh QuickJS runtime with time, memory and stack limits. Keep the arguments and expected results out of provider requests and saved receipts.
+
 ### 0.1.0-alpha.13 candidate
 
 - Choose a project source in Team, inspect the outgoing snapshot and review a checked diff. A separate approval applies the change, including in Autopilot.

@@ -219,6 +219,8 @@ export function editReview(t: Task, current: Snapshot, next: string) {
         t.model.provider,
         t.model.id,
         t.digest,
+        t.edit?.check,
+        t.edit?.results,
         current.path,
         current.parent,
         current.revision,
@@ -309,6 +311,9 @@ export async function publishEdit(
     edit.state !== (job.applied ? "applied" : "checked") ||
     edit.path !== current.path ||
     edit.checkedHash !== hash(t.output) ||
+    (edit.check &&
+      (edit.results?.length !== edit.check.cases.length ||
+        edit.results.some((item) => item !== "passed"))) ||
     edit.digest !== digest ||
     editReview(t, current, next).digest !== digest
   )
@@ -330,11 +335,12 @@ export async function publishEdit(
   );
   if (
     !core.run(
-      "UPDATE model_receipts SET payload=json_set(payload,'$.edit.state','uncertain') WHERE turn=? AND project=? AND json_extract(payload,'$.edit.state')=? AND json_extract(payload,'$.edit.checkedHash')=?",
+      "UPDATE model_receipts SET payload=json_set(payload,'$.edit.state','uncertain') WHERE turn=? AND project=? AND json_extract(payload,'$.edit.state')=? AND json_extract(payload,'$.edit.checkedHash')=? AND json_extract(payload,'$.edit.results') IS ?",
       t.id,
       t.project,
       edit.state,
       edit.checkedHash,
+      edit.results ? JSON.stringify(edit.results) : null,
     ).changes
   )
     throw Error("Missing edit record. Nothing changed.");

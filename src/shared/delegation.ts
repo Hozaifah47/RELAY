@@ -2,6 +2,7 @@ import { z } from "zod";
 import { modelName, cliName } from "./connections";
 import { failures, prompt } from "./gateway";
 import { graphCommands } from "./graph";
+import { sourceCheck, outcomes } from "./source-check";
 
 export const roles = z.enum(["auto", "reasoning", "light"]);
 export const candidate = z.strictObject({
@@ -72,17 +73,20 @@ const editReceipt = z.strictObject({
   state: z.enum([
     "planned",
     "unchanged",
+    "rejected",
     "checked",
     "applied",
     "restored",
     "uncertain",
   ]),
+  results: outcomes.optional(),
   checkedHash: z
     .string()
     .regex(/^[0-9a-f]{64}$/)
     .optional(),
 });
 const edit = editReceipt.extend({
+  check: sourceCheck.optional(),
   path: z.string().min(1).max(4096),
   diff: z.string().optional(),
   digest: z
@@ -99,16 +103,19 @@ const file = z.strictObject({
     .regex(/^[0-9a-f]{64}$/)
     .optional(),
 });
-export const taskDraft = z.strictObject({
-  ...scope,
-  file: fileMode.or(z.literal("edit")).optional(),
-  goal: prompt,
-  role: roles,
-  preferred: preference.optional(),
-  graph: graphCommands.resolve_context
-    .pick({ documentId: true, revision: true, ids: true })
-    .optional(),
-});
+export const taskDraft = z
+  .strictObject({
+    ...scope,
+    check: sourceCheck.optional(),
+    file: fileMode.or(z.literal("edit")).optional(),
+    goal: prompt,
+    role: roles,
+    preferred: preference.optional(),
+    graph: graphCommands.resolve_context
+      .pick({ documentId: true, revision: true, ids: true })
+      .optional(),
+  })
+  .refine((d) => !d.check || d.file === "edit");
 export type TaskDraft = z.infer<typeof taskDraft>;
 export const suggestion = z.strictObject({
   node: z.string().max(191),

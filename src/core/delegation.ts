@@ -1,4 +1,5 @@
 import { ConversationService } from "./conversation";
+import { checkBehavior } from "./source-check";
 import { fileIntent, stageFile, publishFile } from "./agent-file";
 import {
   checkSyntax,
@@ -32,6 +33,7 @@ import type { AgentAdapter } from "./adapters/agent";
 import type { Relay } from "./relay";
 
 type Job = {
+  checking?: AbortController;
   edit?: EditJob;
   task: Task;
   draft: TaskDraft;
@@ -41,6 +43,11 @@ type Job = {
   started?: number;
   timer?: ReturnType<typeof setTimeout>;
 };
+
+function requestDigest(wire: string, check: TaskDraft["check"]) {
+  return hash(check ? JSON.stringify([wire, check]) : wire);
+}
+
 export class Delegation {
   private providers = new Map<string, AgentProvider>();
   private catalogs = new Map<string, Catalog>();
@@ -80,7 +87,11 @@ export class Delegation {
     if (t.turn) return;
     const receipt = taskReceipt.parse({
       kind: "agent",
-      edit: t.edit && { state: t.edit.state, checkedHash: t.edit.checkedHash },
+      edit: t.edit && {
+        state: t.edit.state,
+        checkedHash: t.edit.checkedHash,
+        results: t.edit.results,
+      },
       file: t.file && { name: t.file.name, state: t.file.state },
       id: t.id,
       provider: t.model.provider,
@@ -123,6 +134,19 @@ export class Delegation {
   }
   get running() {
     return [...this.jobs.values()].filter((j) => j.agent).length;
+  }
+  private guardEdit(draft: TaskDraft, provider: string) {
+    if (!draft.project) throw new ModelError("policy");
+    for (const principal of ["owner", provider]) {
+      this.core.authority.guard("agent_file", "edit", draft.project, principal);
+      if (draft.check)
+        this.core.authority.guard(
+          "script",
+          "execute",
+          draft.project,
+          principal,
+        );
+    }
   }
   private guard(
     provider: string,
@@ -278,6 +302,8 @@ export class Delegation {
       draft.file === "edit"
         ? selectSource(this.core, draft.project, review)
         : undefined;
+    if (draft.check && (!source || !/\.m?js$/.test(source.path)))
+      throw Error("Function checks require a .js or .mjs source.");
     const { wire, estimate, nodes } = await this.packet(
       draft,
       signal,
@@ -316,13 +342,7 @@ export class Delegation {
             !!draft.graph || !!turn || !!source,
             !!turn,
           );
-          if (source)
-            this.core.authority.guard(
-              "agent_file",
-              "edit",
-              draft.project!,
-              m.provider,
-            );
+          if (source) this.guardEdit(draft, m.provider);
           return true;
         } catch {
           return false;
@@ -360,7 +380,7 @@ export class Delegation {
       role,
       wire,
       estimate,
-      digest: hash(wire),
+      digest: requestDigest(wire, draft.check),
       created: Date.now(),
       status: "preview",
       output: "",
@@ -372,7 +392,7 @@ export class Delegation {
     };
     if (draft.file === "edit") {
       if (!source) throw Error("Choose a source file again.");
-      task.edit = { state: "planned", path: source.path };
+      task.edit = { state: "planned", path: source.path, check: draft.check };
     } else if (draft.file) {
       task.file = {
         name: "relay-" + task.id + ".md",
@@ -410,8 +430,7 @@ export class Delegation {
         !!t.turn,
       );
       if (job.edit) {
-        for (const principal of ["owner", m.provider])
-          this.core.authority.guard("agent_file", "edit", t.project, principal);
+        this.guardEdit(draft, m.provider);
         recheckSource(this.core, job.edit.original);
       }
     };
@@ -496,7 +515,11 @@ export class Delegation {
       JSON.stringify(this.chat.compile(t.turn)) !== JSON.stringify(job.dialogue)
     )
       throw Error("Conversation changed. Rebuild the prompt.");
-    if (hash(wire) !== digest) throw Error("Context changed. Preview again.");
+    if (
+      requestDigest(wire, draft.check) !== digest ||
+      requestDigest(wire, t.edit?.check) !== digest
+    )
+      throw Error("Context changed. Preview again.");
     for (const tool of (draft.graph || t.turn || job.edit
       ? ["context", "model"]
       : ["model"]) as ("model" | "context")[]) {
@@ -618,14 +641,60 @@ export class Delegation {
             if (!job.agent) return;
             const checkedHash = await stageFile(agent, t.output);
             if (!job.agent) return;
-            this.guard(t.model.provider, "send", true);
-            try {
-              recheckSource(this.core, base);
-            } catch {
-              t.log.push(
-                "Source changed or became unavailable. Preview again.",
+            const recheck = () => {
+              try {
+                this.guard(t.model.provider, "send", true);
+                this.guardEdit(job.draft, t.model.provider);
+                recheckSource(this.core, base);
+                if (
+                  checkedHash !== hash(t.output) ||
+                  requestDigest(wire, job.draft.check) !== t.digest ||
+                  requestDigest(wire, t.edit?.check) !== t.digest
+                )
+                  throw Error();
+              } catch {
+                t.log.push("Source or permissions changed. Preview again.");
+                throw new ModelError("policy");
+              }
+            };
+            recheck();
+            const check = job.draft.check;
+            if (check) {
+              if (Date.now() - t.created >= 120000) {
+                t.log.push("Check approval expired. Start a new task.");
+                throw new ModelError("policy");
+              }
+              this.core.authority.reviewed({
+                project: t.project,
+                task: t.id,
+                worker: "owner",
+                delegate: t.model.provider,
+                tool: "script",
+                action: "execute",
+                destination: "QuickJS",
+                revision: hash(
+                  JSON.stringify([t.digest, base.revision, checkedHash]),
+                ),
+              });
+              job.checking = new AbortController();
+              t.log.push("Syntax passed. Checking the isolated draft.");
+              const results = await checkBehavior(
+                t.output,
+                check,
+                job.checking.signal,
               );
-              throw new ModelError("policy");
+              if (!job.agent) return;
+              recheck();
+              t.edit.results = results;
+              if (results.some((r) => r !== "passed")) {
+                t.edit.state = "rejected";
+                t.edit.checkedHash = checkedHash;
+                t.edit.diff = editReview(t, base, t.output).diff;
+                t.log.push(
+                  "Function check failed. Apply blocked. Review the cases and start a new task.",
+                );
+                throw new ModelError("invalid response");
+              }
             }
             Object.assign(
               t.edit,
@@ -633,7 +702,9 @@ export class Delegation {
               editReview(t, base, t.output),
             );
             t.log.push(
-              "Isolated draft verified. Syntax passed. No code executed.",
+              check
+                ? "All function checks passed."
+                : "Isolated draft verified. Syntax passed. No code executed.",
             );
           } else if (t.file) {
             fileIntent(this.core, t);
@@ -696,6 +767,7 @@ export class Delegation {
     const { task: t, agent } = job;
     if (!agent) return;
     job.agent = undefined;
+    job.checking?.abort();
     if (t.file) this.core.authority.finish(t.id);
     clearTimeout(job.timer);
     if (failure) void agent.interrupt().catch(() => {});
@@ -762,6 +834,7 @@ export class Delegation {
       "send",
       !!job.draft.graph || !!job.edit,
     );
+    const previous = job.task.edit?.state;
     try {
       if (job.edit)
         await publishEdit(this.core, job.edit, job.task, digest, signal);
@@ -771,7 +844,7 @@ export class Delegation {
       );
       this.core.activity?.("done");
     } finally {
-      this.record(job);
+      if (!job.edit || job.task.edit?.state !== previous) this.record(job);
     }
   }
   async remember(id: string, signal: AbortSignal) {

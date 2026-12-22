@@ -28,7 +28,8 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 - [x] Discover Codex and OpenCode under the numeric nvm default even when the desktop omits their directory from PATH. Verify both sessions and reviewed local tasks with a minimal desktop environment.
 - [x] Support [one scoped Markdown file](RELAY-CORE.md#delegate-a-markdown-file) per delegated task. Verify native Codex sandbox staging, RELAY staging for OpenCode, operator review, one-use Autopilot grants, per-provider blocks and recovery without replay.
 - [x] Support [reviewed single-file edits](RELAY-CORE.md#review-a-source-edit) for JavaScript, TypeScript and JSON. Verify syntax and isolated draft bytes, check conflicts at send, apply and undo, and keep source contents out of persistent receipts.
-- [ ] Add isolated behavioral checks with fixed, reviewed inputs and bounded resources. Show evidence alongside the diff. Extend to coordinated changes across files only after verifying conflict handling and recovery.
+- [x] Add isolated [JavaScript function checks](RELAY-CORE.md#check-a-javascript-function) with fixed, reviewed inputs and bounded resources. Show evidence alongside the diff and block Apply on failure.
+- [ ] Verify conflict handling and recovery for coordinated changes across files before enabling multi-file apply.
 - [ ] Enable native signed-in Codex and OpenCode tasks only when each transport can enforce scoped permissions. Preserve native approvals and keep unrelated terminal sessions separate. The optional API routes do not use these logins.
 - [ ] Verify a live [Antigravity](ANTIGRAVITY.md) turn with a compatible version, fresh authorization and no billable usage.
 - [x] Measure Ember renderer CPU and Chromium private footprint on the 8 GB laptop under [private composited Ubuntu Xorg](EMBER-REVIEW.md#private-xorg-on-the-laptop). Exercise two virtual outputs, monitor removal, live 100% to 200% scaling and restore.

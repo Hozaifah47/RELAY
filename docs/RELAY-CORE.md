@@ -29,10 +29,22 @@ Use this for a small change in one file, such as fixing an off-by-one error in a
 1. Select the project with **New mission → Choose folder**. Open **F2 → Model gateway**, enable requests, check the provider and choose a model in Team. See [local CLI tasks](#local-cli-tasks) to run through Codex or OpenCode.
 2. Enter the change. Select **Task output → Source edit · review changes**, then **Choose source and preview**. Choose one owned, writable, non-executable UTF-8 file under the approved root. Supported extensions are `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.tsx` and `.json`. The original and replacement must each fit 8 KiB. Source and selected graph context share your workspace token budget.
 3. Check **Review send**. The selected provider receives the full snapshot, extension, instructions and any approved graph excerpts. RELAY keeps the target path local. Check the contents for secrets and personal data yourself. Automated filtering cannot recognize every secret. No folder is mounted for the agent.
-4. Read **Proposed changes**. Minus lines leave the file and plus lines replace them. RELAY checks syntax and verifies the isolated draft. It does not run generated code, type-check the project or test behavior. **Review edit** opens a separate native prompt, including in Autopilot. Cancel leaves the original untouched. Approval replaces the file and verifies it by reading it back.
+4. Read **Proposed changes**. Minus lines leave the file and plus lines replace them. RELAY checks syntax and verifies the isolated draft. By default it leaves the code unexecuted. You can [test a JavaScript function](#check-a-javascript-function) by adding cases before preview. **Review edit** opens a separate native prompt, including in Autopilot. Cancel leaves the original untouched. Approval replaces the file and verifies it by reading it back.
 5. **Review undo** restores the previous contents after another confirmation. Both actions require an unchanged target. A conflict means you must inspect the local file and start with a new snapshot. Undo ends when the task leaves the active list, the project or permissions change, or RELAY closes. Keep separate version history.
 
 Observe blocks this workflow. **Settings → Tool to block → Agent files** also covers source edits. A failed check leaves no edit to approve. After interruption, inspect the target and any adjacent hidden `.relay-edit-*` directory before continuing. It can contain the original and replacement. RELAY never replays an edit automatically.
+
+### Check a JavaScript function
+
+Use this for one standalone `.js` or `.mjs` ES module with a synchronous export. For example, if `toMillis` should convert seconds to milliseconds, enter `toMillis`, `[1.25]` and `1250`. Add a second case for zero if that matters to the change.
+
+1. Choose **Source edit · review changes** and **Add function check**. Enter an export name or `default`. Use a JSON array for arguments and one JSON value for the result. Each case takes up to six numbers, booleans, quoted strings or null. Keep strings within 128 characters. **Add case** allows up to six cases. **Remove last case** or **Remove check** changes the plan before preview.
+2. **Choose source and preview**. Review the outgoing message and the local cases separately. The cases are excluded from the message. Anything you type into the task itself is part of the message. **Review send** asks for one send and permission to run the returned draft locally in QuickJS. Cancel to change the plan.
+3. Check **Draft results · QuickJS** beside the diff. For each input, RELAY loads the draft in a fresh runtime and compares the return value with the expected value using strict equality. Imports, host APIs and asynchronous results are unsupported. The original file and project tests never run. Passing only covers these inputs. Review every change before applying.
+
+A mismatch, missing function, exception, timeout or unavailable worker blocks Apply. Correct the request or cases and start a new task. Blocking **Reviewed scripts** disables function checks. Recent tasks retain the outcomes without arguments, expected values or returned data. Dismissing the task clears the active comparison and undo snapshot. See [execution limits](ARCHITECTURE.md#local-function-checks).
+
+The [desktop test](../tests/e2e/cli.spec.ts) uses a disposable project and a simulated model response. See its [case editor at 1024 px](screenshots/cases-1024.png) and results at [1366 px](screenshots/behavior-1366.png) and [360 px](screenshots/behavior-360.png).
 
 ### Delegate a Markdown file
 

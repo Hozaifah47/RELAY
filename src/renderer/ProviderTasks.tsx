@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { checkLines } from "../shared/source-check";
+import { SourceChecks, parseCheck, type CheckForm } from "./SourceChecks";
 import {
   roles,
   canSend,
@@ -21,6 +23,8 @@ export function ProviderTasks({
   const [role, chooseRole] = useState<TaskDraft["role"]>("auto");
   const [choice, choose] = useState("");
   const [output, setOutput] = useState<TaskDraft["file"]>();
+  const [form, setForm] = useState<CheckForm>();
+  const checkPlan = form && parseCheck(form);
   const [document, select] = useState("");
   const [ids, edit] = useState("");
   const state = data.delegation;
@@ -66,6 +70,8 @@ export function ProviderTasks({
                 {r.file &&
                   ` · ${r.file.name} · ${r.file.state === "staged" ? "draft only" : r.file.state}`}
                 {r.edit && ` · Source edit · ${r.edit.state}`}
+                {r.edit?.results &&
+                  ` · Function checks ${r.edit.results.filter((r) => r === "passed").length}/${r.edit.results.length} passed`}
               </small>
             </article>
           ))}
@@ -212,7 +218,8 @@ export function ProviderTasks({
               Task output
               <select
                 value={output ?? ""}
-                onChange={(e) =>
+                onChange={(e) => {
+                  setForm(undefined);
                   setOutput(
                     e.target.value === "review"
                       ? "review"
@@ -221,8 +228,8 @@ export function ProviderTasks({
                         : e.target.value === "edit"
                           ? "edit"
                           : undefined,
-                  )
-                }
+                  );
+                }}
               >
                 <option value="">Reply only</option>
                 <option value="review">Markdown · review before saving</option>
@@ -236,10 +243,13 @@ export function ProviderTasks({
             </label>
           )}
           {project && output === "edit" && (
-            <p>
-              Choose one JS, TS or JSON file up to 8 KiB. Review its contents
-              before sending. Applying an edit always needs separate approval.
-            </p>
+            <>
+              <p>
+                Choose one JS, TS or JSON file up to 8 KiB. Review its contents
+                before sending. Applying an edit always needs separate approval.
+              </p>
+              <SourceChecks form={form} update={setForm} />
+            </>
           )}
           {!!data.graphs?.length && (
             <label>
@@ -272,7 +282,9 @@ export function ProviderTasks({
             disabled={
               local ||
               (output === "edit" &&
-                (!project || data.permissions?.mode === "Observe")) ||
+                (!project ||
+                  data.permissions?.mode === "Observe" ||
+                  (!!form && !checkPlan))) ||
               !!checking ||
               !goal.trim() ||
               (!!document && (!graph || !selected.length)) ||
@@ -286,10 +298,12 @@ export function ProviderTasks({
                   ? output
                   : undefined;
               setOutput(undefined);
+              setForm(undefined);
               run(
                 api.agentPreview({
                   project,
                   file,
+                  check: file === "edit" ? checkPlan : undefined,
                   goal,
                   role,
                   preferred: preferred && {
@@ -373,6 +387,25 @@ export function ProviderTasks({
                     : "Selected source"}{" "}
                   · {t.edit.path}
                 </p>
+                {t.edit.check && (
+                  <>
+                    <h3>
+                      {t.edit.results
+                        ? "Draft results · QuickJS"
+                        : "Local cases · QuickJS"}
+                    </h3>
+                    <pre>{checkLines(t.edit.check, t.edit.results)}</pre>
+                    {!t.edit.results && (
+                      <small>
+                        {t.status === "preview"
+                          ? "Send approval also runs these cases locally on the returned draft."
+                          : t.status === "running"
+                            ? "Waiting for results."
+                            : "No results recorded."}
+                      </small>
+                    )}
+                  </>
+                )}
                 {t.edit.diff && (
                   <>
                     <h3>
@@ -384,7 +417,11 @@ export function ProviderTasks({
                     <small>
                       {t.edit.state === "applied"
                         ? "Undo requires an unchanged file and the original snapshot. Closing RELAY or dismissing this task clears the snapshot."
-                        : "Review every change. The syntax check does not test behavior."}
+                        : t.edit.state === "rejected"
+                          ? "The original file is unchanged."
+                          : t.edit.check
+                            ? "Review the diff. These cases cover only the listed inputs."
+                            : "Review every change. The syntax check does not test behavior."}
                     </small>
                   </>
                 )}

@@ -14,7 +14,11 @@ export default defineConfig(({ mode }) => {
         license,
         externalizeDeps: false,
         rollupOptions: {
-          input: { index: "src/main/index.ts", worker: "src/core/worker.ts" },
+          input: {
+            index: "src/main/index.ts",
+            worker: "src/core/worker.ts",
+            behavior: "src/core/behavior.ts",
+          },
         },
       },
     },

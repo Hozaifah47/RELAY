@@ -4,6 +4,7 @@ import {
   sourceExtensions,
 } from "../shared/delegation";
 import { exercises } from "../shared/build";
+import { checkLines } from "../shared/source-check";
 import {
   app,
   BrowserWindow,
@@ -333,7 +334,11 @@ async function openWindow() {
               JSON.stringify(join(state.root, t.edit.path)),
               undo
                 ? "Restore the previous contents only if the applied file is unchanged."
-                : "Syntax passed. No code was executed. This replaces the selected file. Review the changes before applying.",
+                : (t.edit.check
+                    ? "Syntax passed. Local QuickJS results for this draft\n" +
+                      checkLines(t.edit.check, t.edit.results)
+                    : "Syntax passed. No code was executed.") +
+                  "\nThis replaces the selected file. Review the changes before applying.",
               "",
               t.edit.diff,
             ].join("\n");
@@ -401,6 +406,11 @@ async function openWindow() {
                 "Share the full contents of " +
                 JSON.stringify(join(state.root, t.edit.path)) +
                 " for one proposed edit? Applying changes needs a separate review.\n\n" +
+                (t.edit.check
+                  ? "Also run the returned JavaScript module locally in QuickJS for each case below? No host files or network. Each case has 8 MiB and 100 ms. These cases stay local. A failed check blocks Apply.\n" +
+                    checkLines(t.edit.check) +
+                    "\n\n"
+                  : "") +
                 detail;
             }
             if (t.file) {

@@ -278,7 +278,7 @@ test("reviews each API catalog in Team and keeps both out of chat", async ({}, i
   }
 });
 
-test("reviews a Codex file before saving and explicitly authorizes one OpenCode file", async ({}, info) => {
+test("reviews a Codex file, authorizes one OpenCode file and checks an isolated edit", async ({}, info) => {
   test.skip(process.env.RELAY_TEST_CLI !== "1", "Requires installed CLIs");
   const home = await mkdtemp(resolve(".cache/relay-file-"));
   const root = join(home, "notes");
@@ -296,6 +296,12 @@ test("reviews a Codex file before saving and explicitly authorizes one OpenCode 
     for await (const chunk of req) body += chunk;
     requests.push(body);
     res.writeHead(200, { "Content-Type": "text/event-stream" });
+    if (body.includes("adjustScore")) {
+      res.end(
+        'data: {"choices":[{"delta":{"content":"export const adjustScore = x => x + 1;"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+      );
+      return;
+    }
     if (body.includes("sourceCheck")) {
       res.end(
         'data: {"choices":[{"delta":{"content":"export const sourceCheck = 2;"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
@@ -497,6 +503,98 @@ test("reviews a Codex file before saving and explicitly authorizes one OpenCode 
       expect(requests[2]).toContain("sourceCheck = 1");
       expect(requests[2]).not.toContain("score.ts");
       expect(requests[2]).not.toContain(root);
+      await click("Dismiss task");
+      const modulePath = join(root, "adjust.mjs");
+      const base = "export const adjustScore = x => x - 1;";
+      await writeFile(modulePath, base);
+      await app.evaluate(({ dialog }, path) => {
+        dialog.showOpenDialog = async () => ({
+          canceled: false,
+          filePaths: [path],
+        });
+        dialog.showMessageBox = async (
+          _w,
+          options?: Electron.MessageBoxOptions,
+        ) => {
+          const detail = options?.detail ?? "";
+          const allow =
+            detail.includes(path) &&
+            detail.includes("QuickJS") &&
+            detail.includes("adjustScore(937) expects 938") &&
+            (detail.startsWith("Share the full contents of") ||
+              (options?.message === "Apply this source edit?" &&
+                detail.includes("passed · adjustScore(-1) expects 0") &&
+                detail.includes("+ export const adjustScore = x => x + 1;")));
+          return { response: allow ? 1 : 0, checkboxChecked: false };
+        };
+      }, modulePath);
+      await main
+        .getByLabel("Preferred model")
+        .selectOption({ label: "OpenCode · writer" });
+      await main
+        .getByRole("textbox", { name: "Task", exact: true })
+        .fill("Increment the score.");
+      await main.getByLabel("Task output").selectOption("edit");
+      await click("Add function check");
+      await click("Remove check");
+      await click("Add function check");
+      await main.getByLabel("Export name").fill("adjustScore");
+      await main.getByLabel("Arguments 1").fill("[937]");
+      await main.getByLabel("Expected result 1").fill("wrong");
+      await expect(
+        main.getByRole("button", { name: "Choose source and preview" }),
+      ).toBeDisabled();
+      await main.getByLabel("Expected result 1").fill("938");
+      await click("Add case");
+      await click("Remove last case");
+      await click("Add case");
+      await main.getByLabel("Arguments 2").fill("[-1]");
+      await main.getByLabel("Expected result 2").fill("0");
+      for (const width of [1366, 1024, 360]) {
+        await page.setViewportSize({ width, height: 768 });
+        await main
+          .getByText("Local function check", { exact: true })
+          .evaluate((el) => el.scrollIntoView({ block: "start" }));
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        ).toBe(true);
+        await page.screenshot({
+          path: info.outputPath("cases-" + width + ".png"),
+        });
+      }
+      await click("Choose source and preview");
+      await expect(
+        main.getByText(/adjustScore\(937\) expects 938/),
+      ).toBeVisible();
+      await click("Review send");
+      await expect(
+        main.getByText(/passed · adjustScore\(-1\) expects 0/),
+      ).toBeVisible({ timeout: 15000 });
+      expect(requests).toHaveLength(4);
+      expect(requests[3]).not.toMatch(/937|938|adjust\.mjs/);
+      expect(await readFile(modulePath, "utf8")).toBe(base);
+      for (const width of [1366, 1024, 360]) {
+        await page.setViewportSize({ width, height: 768 });
+        await action.focus();
+        const evidence = main.getByText("Draft results · QuickJS");
+        await evidence.evaluate((el) => el.scrollIntoView({ block: "start" }));
+        await expect(evidence).toBeInViewport();
+        await expect(action).toBeInViewport();
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        ).toBe(true);
+        await page.screenshot({
+          path: info.outputPath("behavior-" + width + ".png"),
+        });
+      }
+      await action.press("Enter");
+      await expect
+        .poll(() => readFile(modulePath, "utf8"))
+        .toBe("export const adjustScore = x => x + 1;");
       expect(errors).toEqual([]);
     } finally {
       await app.close();
