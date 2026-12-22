@@ -1,5 +1,33 @@
 # RELAY · alpha.16
 
+## 22 December 2026 · Verified Codex device login and catalog
+
+Phase 10 remains open. Tested main [`46083ca`](https://github.com/Hozaifah47/RELAY/commit/46083ca9a4ade9924605902df783775281d44577) includes the isolated account route and the login recovery fix. The GitHub PR connector returned 404. A guarded fast-forward and fetch confirmed integration before testing. This record supersedes the earlier pending sign-in result.
+
+### What ran live
+
+The owner authorized [dedicated Codex sign-in](RELAY-CORE.md#dedicated-codex-account), catalog and quota checks only. Codex 0.179.0 completed device authentication. The original setup discarded its temporary directory when verification failed. The updated helper kept the subsequent login inactive until verification. With the same private login, the offline App Server timed out checking the workspace after 15 seconds. An authorized networked `account/read` succeeded. `npm run login:codex -- --resume --online` activates a pending profile after rechecking the login file and executable revisions. The successful recovery used the underlying `scripts/login-codex.mjs` command directly.
+
+The [account adapter](../src/core/adapters/codex-account.ts) then returned a ready catalog with nine models and two quota windows. No Codex prompt, project context or conversation history was submitted. A live signed-in reply remains unverified by the owner's choice. The ordinary terminal profile was left separate. The dedicated login lives on the original computer. Git carries the source, tests and instructions only.
+
+For a future status check, `npm run login:codex -- --status` stays offline. If the workspace needs online verification, `npm run login:codex -- --status --online` contacts OpenAI with the dedicated login. Never put a code, account identifier, credential or quota balance in the repository.
+
+### Regression checks
+
+The [recovery test](../tests/contract/cli-local-account.test.ts) simulates a failed check, verifies that the pending profile stays hidden from Team, rejects unsafe permissions and an existing destination, and checks that recovery preserves the original file. A clean clone ran `npm ci --prefer-offline --no-audit --no-fund`, `npm run browser:install` and the [verification commands](../README.md#verify) with disposable profiles. Suites overlap.
+
+- `npm test` passed 301 cases. The `npm run` suites `test:cli-local` and `test:antigravity-local` passed 30 and five. `test:ember` passed ten supplied tests and three integration cases. Workflows, tools, team, gateway and ObjectGraph passed 14, 13, 25, 22 and 38 cases respectively.
+- `bench:team` measured 217 and 201 ms. `bench:og` selected 300 of 54,696 tokens across 1,204 nodes with 3/3 recall, 10/11 cache hits, a 6.87 ms warm median and 6.42 ms dispatch.
+- `RELAY_TEST_CLI=1 npm run verify:foundation` passed runtime, types, lint, formatting, builds, 24 focused and 30 desktop tests. Five conditional tests ran in other configurations. `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` passed four Xvfb cases. The 102-file profile opened in 1,246 ms and reopened in 979 ms. Yggdrasil opened 1,000 nodes in 209 ms.
+- `npm run dist:linux -- "-c.electronDist=$zip"` used the verified Electron cache. The clean AppImage was 131,279,093 bytes with SHA-256 `a9edffe6e28296e4e67613606ad4631a346913098ce62a4252fd272a8e3aa89e`. Its container checksum differs from the prior build. The extracted files, application archive and original Chromium helper matched the [earlier alpha.16 build](#22-december-2026--isolated-codex-account-replies). The fix updates repository login scripts outside the packaged application. Use `./release/desktop-alpha.16/relay-ember` on this machine. The installed desktop shortcut still targets alpha.15.
+- The [packaged Xorg command](#linux-packaging) passed 17 cases. The network-disabled KVM guest passed a read-only FUSE mount check, renderer sandboxing, secondary display removal, restore and six desktop cases. Standalone checks verified 125% startup, SQLite, FTS5 and clean exit. The independent checkout ended unchanged.
+
+### Remaining Phase 10 work
+
+Native signed-in OpenCode stays blocked pending effective tool restrictions. Live Codex generation and a real model passing isolated JavaScript checks remain unverified. The owner limited the latest live check to Codex sign-in and metadata. Do not send a prompt without separate approval. The physical multi-monitor Xorg check needs suitable hardware. Repeat clean verification after code changes. No stable tag.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md. Continue Phase 10 only from main. Keep the dedicated Codex login separate, preserve agent file boundaries and require fresh authorization before external submissions.” Use low GPT-6.3 Astra effort for routine review and high for remaining Phase 10 engineering.
+
 ## 22 December 2026 · Isolated Codex account replies
 
 Phase 10 remains open. Tested main [`f505edb`](https://github.com/Hozaifah47/RELAY/commit/f505edbc063bc3c5541f7fd07aa10a2eff290d7a) contained all local and remote branch tips at integration. The GitHub PR connector returned 404. A guarded fast-forward and a fresh fetch confirmed the revision.
