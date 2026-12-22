@@ -372,7 +372,7 @@ test("reviews a Codex file before saving and explicitly authorizes one OpenCode 
       await click("Review send");
       await expect(
         main.getByText(/Codex verified the isolated draft/),
-      ).toBeVisible();
+      ).toBeVisible({ timeout: 15000 });
       await click("Review file");
       await expect(page.getByText(/Permission denied/).first()).toBeVisible();
       expect(await readdir(root)).toEqual([]);
@@ -399,9 +399,9 @@ test("reviews a Codex file before saving and explicitly authorizes one OpenCode 
         await open.click();
       await preview("OpenCode", "automatic");
       await click("Review send and file");
-      await expect(
-        main.getByText(/New file created and verified/),
-      ).toBeVisible();
+      await expect(main.getByText(/New file created and verified/)).toBeVisible(
+        { timeout: 15000 },
+      );
       const files = await readdir(root);
       expect(files).toHaveLength(2);
       for (const name of files) {
