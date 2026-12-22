@@ -1,5 +1,32 @@
 # RELAY · alpha.17
 
+## 23 December 2026 · Reproducible Linux packages
+
+**Phase 10 remains open.** Main reached `fd3108002c2fb636a6e12e2fa3d32508fe2e9198` from `build/reproducible-appimage`. The GitHub pull request connector returned 404. A fast-forward push and fresh fetch confirmed all 61 branch tips were included. This separate handoff records the clean checkout results. Application code, the dependency lockfile, installed launcher and personal profiles are unchanged.
+
+### Reproduce the verified image
+
+After the [clean setup](../README.md#run) at `fd31080`, run `SOURCE_DATE_EPOCH=1797970277 npm run dist:linux:repro`. This is the timestamp used for the comparison, taken from the preceding commit. The default follows HEAD. See the [Linux build instructions](../README.md#reproduce-a-linux-appimage) for prerequisites and the optional cached Electron archive. The two builds in the GitHub checkout and two builds in a fresh local clone produced the same result. A byte comparison across checkouts also passed.
+
+- SHA-256 for `Relay-0.1.0-alpha.17.AppImage` was `bad481735530784724a02135c0b2559915faffda430f83a8ac5e51cc286a1ec3`. The image and checksum are local in `release/repro-SJw0jD/`. Run `sha256sum --check *.sha256` there. No binary was published.
+- The [previous builds](#23-december-2026--clean-main-verification-for-alpha17) used different SquashFS creation times and timestamps on all 133 entries. The [new command](../scripts/reproduce-appimage.mjs) fixes both before electron-builder generates the embedded block map. The launcher, extracted contents, modes and symlink targets matched the earlier main package. The regular Linux command still uses the bundled compressor.
+- A checkout with a GitHub remote also introduced `app-update.yml` during the first comparison. Linux builds now disable inferred publishing configuration. The [package check](../scripts/check-package.mjs) rejected the earlier test image containing this file. Invalid timestamps and unsupported arguments were rejected. This verifies repeatability with the same Linux x64 toolchain and permissions on one host. It does not establish cross-platform reproducibility.
+
+### Clean main results
+
+Used Node 24.24.0, Electron 45.8.1, electron-builder 26.18.0 and squashfs-tools 4.7.5. Repeated acceptance after `npm ci --offline --no-audit --no-fund` and `npm run browser:install` with cached dependencies. Suites overlap.
+
+- `npm test` passed 316 tests. The workflow, tools, team, gateway, ObjectGraph, local Antigravity and Ember suites passed. The offline account suite passed 23 cases. The installed OpenCode filter passed four cases and excluded four Codex or combined cases. No live provider prompt was sent.
+- `npm run bench:team` measured 210 and 182 ms. `npm run bench:og` retrieved all three expected items from 1,204 nodes with 295 of 54,691 tokens, 10/11 cache hits, 5.45 ms warm median and 7.48 ms dispatch.
+- `npm run verify:foundation` passed SQLite checks, type checking, lint, formatting, builds, 24 focused tests and 24 desktop cases. Eleven conditional cases skipped. Yggdrasil opened 1,000 nodes in 194 ms. The private X11 run passed four cases with one skip. The extracted image passed 11 packaged cases under `npm run test:ember:xorg` with three skips.
+- Two KVM guests with networking disabled verified the digest, read-only FUSE mount, renderer sandbox, SQLite, FTS5 and offline startup. The first passed six desktop cases and the virtual monitor removal, 100% to 200% scaling and restore sequence. The second passed one OpenCode edit and undo case using a simulated loopback reply. The guest harnesses were local.
+
+### Next verification
+
+The host still reported one panel on Wayland. Run the [physical monitor check](EMBER-REVIEW.md#private-xorg-on-the-laptop) when two displays are connected on composited Xorg. OpenCode 2.2.7 still lacks [proof of native tool restrictions](ARCHITECTURE.md#reviewed-opencode-sessions). Keep signed-in tasks blocked. Live Codex approval covers sign-in and catalog verification only. A text turn needs separate approval and disabled paid overages. Repeat clean main checks if code changes. No stable tag.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md on main. Continue Phase 10 only. Keep live Codex checks to sign-in and catalog access.” Use low GPT-6.3 Astra effort for routine review and high for remaining display and isolation work.
+
 ## 23 December 2026 · Clean main verification for alpha.17
 
 **Phase 10 remains open.** The owner resumed GitHub synchronization. The six pending commits from four branches reached main at `b6d236973b35ad76d8a4ed0bfc3c28c851ce5bba`. All 59 local and 59 remote branch tips were ancestors of that revision. The GitHub pull request connector returned 404. Git accepted the fast-forward push and a fresh fetch confirmed the match. This follow-up on `docs/alpha17-main-verification` records the results separately. The local-only Git instructions in older checkpoints no longer apply.
