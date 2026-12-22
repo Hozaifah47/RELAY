@@ -34,6 +34,10 @@ export default async function checkPackage({ artifactPaths }) {
         accessSync(packaged(entry), constants.X_OK);
       same("build/AppRun", "AppRun");
       same("build/relay.svg", ".DirIcon");
+      assert(
+        !existsSync(packaged("resources/app-update.yml")),
+        "Unexpected update configuration in local AppImage",
+      );
       const desktop = readFileSync(packaged("org.relay.desktop"), "utf8");
       assert.match(desktop, /^Exec=AppRun %U$/m);
       assert.match(desktop, /^Icon=relay$/m);

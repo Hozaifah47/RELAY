@@ -107,3 +107,16 @@ RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.17.AppImage" \
 ```
 
 Builds stay in `release/`. The package script disables publishing. The extraction in `$work` can be discarded after testing. See [architecture and limits](docs/ARCHITECTURE.md).
+
+### Reproduce a Linux AppImage
+
+On Linux x64, run `npm run dist:linux:repro` to build twice in separate directories. The [build check](scripts/reproduce-appimage.mjs) compares both filenames and SHA-256 digests, including the embedded block map. On success it prints a fresh `release/repro-*` directory containing the AppImage and its checksum. In that directory run `sha256sum --check *.AppImage.sha256`. Keep previous builds for comparison.
+
+This optional check needs `/usr/bin/mksquashfs` with `-mkfs-time` and `-all-time` support (tested with squashfs-tools 4.7.5). It uses electron-builder's pinned FUSE runtime and the latest Git commit time. To compare separate checkouts, use the same source, lockfile, tool versions, file permissions and timestamp. Set the timestamp explicitly when building from a source archive.
+
+```sh
+export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+npm run dist:linux:repro
+```
+
+For a cached Electron archive, append `-- -c.electronDist=/absolute/path/to/electron.zip` after verifying the archive against Electron's checksums. Both Linux commands reject packaged update configuration inferred from the checkout's remote. The regular `dist:linux` command still uses the bundled compressor and can produce different hashes at different times.

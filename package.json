@@ -23,6 +23,7 @@
     "test:e2e": ". ./scripts/node-path.sh && npm run build && electron-vite build --mode acceptance && RELAY_TEST_ACCEPTANCE=1 playwright test",
     "test:production": ". ./scripts/node-path.sh && playwright test clean.spec.ts core.spec.ts provider.spec.ts",
     "dist:linux": ". ./scripts/node-path.sh && npm run build && electron-builder --linux AppImage --publish never",
+    "dist:linux:repro": ". ./scripts/node-path.sh && node scripts/reproduce-appimage.mjs",
     "format": ". ./scripts/node-path.sh && prettier --write src tests scripts *.ts *.mjs package.json tsconfig.json",
     "format:check": ". ./scripts/node-path.sh && prettier --check src tests scripts *.ts *.mjs package.json tsconfig.json",
     "test:codex-local": ". ./scripts/node-path.sh && vitest run tests/contract/codex-local --reporter=verbose",
@@ -96,6 +97,7 @@
       "output": "release"
     },
     "linux": {
+      "publish": null,
       "icon": "build/relay.svg",
       "syncDesktopName": true,
       "category": "Utility",
