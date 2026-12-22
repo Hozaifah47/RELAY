@@ -55,6 +55,20 @@ A mismatch, missing function, exception, timeout or unavailable worker blocks Ap
 
 The [desktop test](../tests/e2e/cli.spec.ts) uses a disposable project and a simulated model response. See its [case editor at 1024 px](screenshots/cases-1024.png) and results at [1366 px](screenshots/behavior-1366.png) and [360 px](screenshots/behavior-360.png).
 
+### Repeat the local model check
+
+Use a disposable project and the [local OpenCode route](#local-cli-tasks) with Ollama and an already installed `qwen2.5-coder:3b`. Select **OpenCode · qwen2.5-coder:3b** explicitly. Check that the model server address points to your machine. This exercise needs no account. Run it separately from builds and other model tests on machines with limited memory.
+
+1. Save `counter.js` with one line, `export const increment = x => x - 1;`. In Team, choose **Source edit · review changes** and enter the following task.
+
+   > Act as a plain text substitution filter. In source.text substitute + for the minus sign to fix increment. Emit the resulting string itself on one line. The first word MUST be export, never a backtick. The final character MUST be a semicolon. My parser rejects all backticks, quotes and labels.
+
+2. Choose **Add function check**. Enter `increment` and add two cases. Use `[7741]` with expected result `7742` and `[-1]` with expected result `0`. Keep these values out of the task.
+3. Choose the file. Verify that the outgoing preview contains only the synthetic request, source and standard instructions. Check the cases separately in the send review.
+4. Check that both cases pass and the diff changes only `-` to `+`. Review the edit, check the saved file, then use **Review undo** and compare with the saved original.
+
+Model output varies. A fenced answer should fail formatting. Leave the original alone if the response fails or the diff changes anything unexpected. For a negative check, use a fresh task with `9948` as the first expected result. A correct increment should now show a mismatch and offer no Apply action.
+
 ### Delegate a Markdown file
 
 For example, ask for a meeting agenda or a release checklist. RELAY gives the model the approved prompt and optional graph excerpts. It keeps the destination local.

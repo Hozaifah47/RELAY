@@ -1,5 +1,37 @@
 # RELAY · alpha.16
 
+## 22 December 2026 · Local OpenCode function checks and interrupted writes
+
+Phase 10 remains open. This documentation checkpoint on `docs/local-function-verification` stays local at the owner's request. Main and the fetched `origin/main` matched at [`d7d192c`](https://github.com/Hozaifah47/RELAY/commit/d7d192ce2f7c3d2b1792d0cbb45520e3b9cf7da8). All existing branch tips were integrated before the documentation branch was created. The only change from [tested code `46083ca`](https://github.com/Hozaifah47/RELAY/commit/46083ca9a4ade9924605902df783775281d44577) to that main revision was the previous status record. No application code, credentials, installed shortcut or user profiles changed in this run.
+
+### Live local model
+
+The [reproduction steps](RELAY-CORE.md#repeat-the-local-model-check) use installed OpenCode 2.2.7 and local Ollama `qwen2.5-coder:3b`. The temporary project contained a synthetic one-line JavaScript file. The loopback check required one user message matching the preview and rejected the project path, filename and distinctive private case values. No Codex prompt, signed-in generation or external model request was sent.
+
+- The first packaged run timed out during generation. The machine had 3.2 GiB of RAM and used about 3 GiB of swap during the test. Product limits stayed unchanged.
+- A Node 24.24.0 run through the [OpenCode adapter](../src/core/adapters/cli-provider.ts) received raw JavaScript. The [isolated checks](ARCHITECTURE.md#local-function-checks) passed for `increment(7741) = 7742` and `increment(-1) = 0`. Applying matched the exact reply. Undo restored the original and the receipt excluded the source, path and private cases.
+- The packaged retry passed in 44.3 seconds on private Xvfb with the model warm. The launcher was `release/desktop-alpha.16/relay-ember`. Its application archive matched the clean build of `46083ca` byte for byte. A disposable Team profile with automated native dialogs verified both cases, exact application of the 36-character reply `export const increment = x => x + 1;` and undo.
+- A negative run with a deliberately wrong private expectation returned fenced JavaScript. RELAY rejected the format before running cases. A new request produced valid JavaScript, one mismatch and one pass. The headless test verified a rejected receipt, no apply digest, refusal of a direct apply attempt, no file tool run and unchanged source. No response was rewritten.
+
+### Recovery and regression checks
+
+An isolated Node process used simulated replies for [two-file recovery](ARCHITECTURE.md#two-file-recovery). It exited with status 73 on the first permission recheck after the first replacement, before the second write. Two successive fresh processes opened the same disposable profile. Both saw two uncertain receipts, one uncertain tool record, the changed first file with its original retained, the untouched second file and no active task or replay.
+
+The live and process-exit checks used one-off local harnesses. The following tracked regression tests passed on the same source revision.
+
+```sh
+node_modules/.bin/vitest run tests/unit/source-check.test.ts
+node_modules/.bin/vitest run tests/unit/delegation.test.ts -t 'pair|two checked|passing checks|failed diff|missing check evidence|mismatched inputs|withholds results|interrupted edit'
+```
+
+All 16 [worker tests](../tests/unit/source-check.test.ts) and 19 selected [delegation tests](../tests/unit/delegation.test.ts) passed. The [desktop regression](../tests/e2e/cli.spec.ts) uses simulated model replies. See the [previous clean verification](#22-december-2026--verified-codex-device-login-and-catalog) for the full suites and package checks. Those suites were not repeated for this documentation-only checkpoint.
+
+### Remaining Phase 10 work
+
+The owner requested local work only. Keep the docs branch unpushed until synchronization is authorized. Keep signed-in OpenCode blocked pending effective tool restrictions. A live Codex reply needs separate approval and confirmation that paid overages are disabled. One display was connected on Wayland. Two physical displays on composited Xorg remain unverified. Repeat clean acceptance and packaging after code changes. No stable tag.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md on the local docs/local-function-verification branch. Continue Phase 10 only. Keep work local, preserve the separate CLI profiles and send no Codex prompt.” Use low GPT-6.3 Astra effort for routine review and high for remaining Phase 10 work.
+
 ## 22 December 2026 · Verified Codex device login and catalog
 
 Phase 10 remains open. Tested main [`46083ca`](https://github.com/Hozaifah47/RELAY/commit/46083ca9a4ade9924605902df783775281d44577) includes the isolated account route and the login recovery fix. The GitHub PR connector returned 404. A guarded fast-forward and fetch confirmed integration before testing. This record supersedes the earlier pending sign-in result.
