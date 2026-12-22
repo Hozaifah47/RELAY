@@ -1,4 +1,51 @@
-# RELAY · alpha.15
+# RELAY · alpha.16
+
+## 22 December 2026 · Isolated Codex account replies
+
+Phase 10 remains open. Tested main [`f505edb`](https://github.com/Hozaifah47/RELAY/commit/f505edbc063bc3c5541f7fd07aa10a2eff290d7a) contained all local and remote branch tips at integration. The GitHub PR connector returned 404. A guarded fast-forward and a fresh fetch confirmed the revision.
+
+### Account boundary
+
+The [dedicated Codex account](RELAY-CORE.md#dedicated-codex-account) is an experimental Team option for a single reviewed text reply on Codex 0.179.0. Select a model explicitly. A fresh approval is required for each catalog check and each send, including in Autopilot. The installed terminal login, Core chat, file tasks and automatic routing stay separate. See [isolation and permission checks](ARCHITECTURE.md#isolated-codex-account-tasks).
+
+- The installed App Server confirmed a fresh, ephemeral, read-only thread with isolated dynamic tools. It rejected an empty JSON login in the offline status test. The networked CLI must enforce the confirmed thread restrictions. RELAY cannot cap charges.
+- The [account contracts](../tests/contract/cli-local-account.test.ts) use a disposable CLI double for signed-in replies. Seven new negative cases reproduced acceptance of duplicate, malformed, wrong-turn, rerouted, tool-output, partial-only and moderated replies before the fix. All 22 account cases passed after the fix, including cancellation, quota rejection and grant revocation.
+- The [desktop review](../tests/e2e/cli.spec.ts) showed the destination, instructions and quota warning at 1366 and 360 pixels. Denial preserved the preview. A separate approval received the simulated reply and token count. No account route appeared in Core.
+
+### Clean verification
+
+Node 24.24.0, npm 10.9.9 and Electron 45.8.1. The independent clone ran `npm ci --prefer-offline --no-audit --no-fund` and `npm run browser:install`. Suites overlap.
+
+- `npm test` passed 301 cases. The `npm run` suites `test:workflows`, `test:tools`, `test:team`, `test:gateway` and `test:og` passed 14, 13, 25, 22 and 38 cases. `test:cli-local` passed 29 cases, `test:antigravity-local` five and `test:ember` ten supplied plus three integration cases.
+- `bench:team` measured 216 and 169 ms. `bench:og` selected 297 of 54,693 tokens with 1,204 nodes, 3/3 recall, 10/11 cache hits, a 6.13 ms warm median and 7.48 ms dispatch.
+
+### Dedicated sign-in
+
+Device authentication is pending. The signed-in model catalog and reply have only been simulated. No live Codex prompt was submitted. Keep device codes, login files, private account details and quota information out of Git.
+
+- `RELAY_TEST_CLI=1 npm run verify:foundation` passed runtime checks, types, lint, formatting, builds, 24 focused cases and 30 desktop cases. Five conditional cases ran in other configurations. `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` passed four private Xvfb cases.
+
+The 102-file profile opened in 984 ms and reopened in 682 ms. Indexing took 43 ms and search took 28 ms. Process-tree RSS measured 855,968 KiB idle and reached 1,075,444 KiB across six two-worker samples. Shared pages can count multiple times. The earlier feature run under memory pressure took 8,486 ms to open and 3,263 ms to reopen. Yggdrasil opened 1,000 nodes in 187 ms on clean main with median and p95 focus intervals of 16.7 and 16.8 ms.
+
+### Linux packaging
+
+`npm run dist:linux -- "-c.electronDist=$zip"` used the checksum-verified Electron cache. The clean AppImage is 131,279,111 bytes with SHA-256 `b4d06b2c07a14f84ef85f321fada397879c6165782d2d910dbdd338205d1ca46`. The two build containers had different hashes. Their application archives matched byte for byte. The production scan passed and seven bundled Ember files matched the supplied runtime.
+
+With `RELAY_BINARY` set to the extracted AppRun, `RELAY_TEST_CLI=1 RELAY_TEST_STANDALONE=1 npm run test:ember:xorg -- clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts ember-display.spec.ts objectgraph.spec.ts cli.spec.ts personal.spec.ts` passed 17 cases, including the account review and virtual monitor changes. Xvfb covered the separate resize case. The compositor reported transient X11 warnings.
+
+The network-disabled KVM guest passed read-only FUSE mounting, renderer sandbox checks, secondary display placement, removal, restore and six desktop tests. Both standalone checks passed SQLite, FTS5, 125% launch and clean shutdown. They observed no Chromium web requests or app-owned TCP or UDP sockets in ten startup samples.
+
+The clean build and checksum are in the ignored `release/desktop-alpha.16/` directory on this laptop. With `RELAY_BINARY` set to its `relay-ember` launcher, `RELAY_TEST_CLI=1 bash scripts/test-ember-x11.sh clean.spec.ts core.spec.ts companion.spec.ts cli.spec.ts provider.spec.ts` passed 13 cases. The launcher uses the [existing system helper](EMBER-REVIEW.md#ubuntu-xwayland-shortcut). The installed shortcut still points to alpha.15. The independent checkout stayed clean.
+
+### Remaining Phase 10 work
+
+- Complete the dedicated Codex sign-in and verify catalog access. One live synthetic text turn needs separate approval and confirmation that paid overages are disabled.
+- OpenCode 2.2.7 ACP still lacks confirmed effective tool restrictions. Keep native signed-in tasks blocked and preserve the isolated local and API routes.
+- A real model passing the isolated JavaScript function checks and two physical monitors on composited Xorg remain unverified. Repeat clean verification after code changes. No stable tag.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md. Continue Phase 10 only from main. Preserve the isolated CLI sessions and file permission boundaries. Check sign-in status without exposing credentials. Require fresh authorization for external submissions.” Use low GPT-6.3 Astra effort for routine review and high for the remaining isolation and native checks.
+
+## Previous checkpoint · alpha.15
 
 ## 22 December 2026 · Antigravity chat and paired edits
 
