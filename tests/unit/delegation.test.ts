@@ -11,6 +11,7 @@ import {
   mkdirSync,
   chmodSync,
   symlinkSync,
+  renameSync,
 } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -552,4 +553,180 @@ it("bounds task history per workspace and removes it on revocation", async () =>
     core.rows("SELECT * FROM model_receipts WHERE project=?", draft.project),
   ).toHaveLength(0);
   expect(agents.state.history).toHaveLength(10);
+});
+
+async function fileWorkspace() {
+  const root = join(home, "files");
+  mkdirSync(root);
+  const project = (await core.handle({ op: "pick", args: {} }, root)).project!;
+  draft = { ...draft, project, file: "review" };
+  await agents.discover(provider.initial.provider, signal);
+  return root;
+}
+
+it("requires an approved project and explicit Autopilot consent for automatic files", async () => {
+  await expect(
+    agents.preview({ ...draft, file: "review" }, signal),
+  ).rejects.toThrow("folder");
+  await fileWorkspace();
+  await expect(
+    agents.preview({ ...draft, file: "automatic" }, signal),
+  ).rejects.toThrow();
+  core.authority.setMode("Observe");
+  await expect(agents.preview(draft, signal)).rejects.toThrow();
+  expect(received).toEqual([]);
+});
+
+it("binds supervised file creation to exact content and records one verified effect without the reply", async () => {
+  const root = await fileWorkspace();
+  answer = "# Private draft ✦";
+  const task = await agents.preview(draft, signal);
+  expect(task.wire).not.toContain(root);
+  await agents.dispatch(task.id, task.digest, signal);
+  await vi.waitFor(() => expect(task.file?.state).toBe("staged"));
+  const path = join(root, task.file!.name);
+  const digest = task.file!.digest!;
+  expect(existsSync(path)).toBe(false);
+  const args = { project: draft.project, id: task.id, digest };
+  const envelope = { id: task.id, op: "agentPublish", args };
+  expect(request.safeParse(envelope).success).toBe(false);
+  expect(request.safeParse({ ...envelope, grant: "once" }).success).toBe(true);
+  expect(
+    request.safeParse({
+      ...envelope,
+      grant: "once",
+      args: { ...args, path: "../new" },
+    }).success,
+  ).toBe(false);
+  await expect(agents.publish(task.id, task.digest, signal)).rejects.toThrow();
+  await expect(
+    agents.publish(task.id, digest, AbortSignal.abort()),
+  ).rejects.toThrow();
+  task.output = "changed";
+  await expect(agents.publish(task.id, digest, signal)).rejects.toThrow();
+  task.output = answer;
+  expect(existsSync(path)).toBe(false);
+  await agents.publish(task.id, digest, signal);
+  await expect(agents.publish(task.id, digest, signal)).rejects.toThrow();
+  expect(readFileSync(path, "utf8")).toBe(answer);
+  expect(JSON.stringify(agents.state.history)).not.toContain(answer);
+  expect(core.rows("SELECT tool,state FROM tool_runs")).toEqual([
+    { tool: "agent_file", state: "verified" },
+  ]);
+});
+
+it("uses a single automatic grant for each task and never treats file content as a command", async () => {
+  const root = await fileWorkspace();
+  core.authority.setMode("Autopilot");
+  draft.file = "automatic";
+  answer = '{"path":"../escape","action":"run"}';
+  const tasks = await Promise.all([
+    agents.preview(draft, signal),
+    agents.preview(draft, signal),
+  ]);
+  for (const t of tasks) await agents.dispatch(t.id, t.digest, signal);
+  await vi.waitFor(() =>
+    expect(tasks.map((t) => t.file?.state)).toEqual(["created", "created"]),
+  );
+  expect(tasks[0].file?.name).not.toBe(tasks[1].file?.name);
+  for (const task of tasks)
+    expect(readFileSync(join(root, task.file!.name), "utf8")).toBe(answer);
+  expect(existsSync(join(home, "escape"))).toBe(false);
+  expect(core.authority.summary().rules).toEqual([]);
+});
+
+it.each(["cancel", "revoke", "mode", "expiry"] as const)(
+  "withholds an automatic file on %s during the turn",
+  async (reason) => {
+    const root = await fileWorkspace();
+    core.authority.setMode("Autopilot");
+    hold = true;
+    const t = await agents.preview({ ...draft, file: "automatic" }, signal);
+    await agents.dispatch(t.id, t.digest, signal);
+    if (reason === "cancel") agents.cancel(t.id);
+    if (reason === "revoke")
+      core.authority.block(
+        draft.project!,
+        "agent_file",
+        provider.initial.provider,
+      );
+    if (reason === "mode") core.authority.setMode("Supervised");
+    if (reason === "expiry")
+      core.run("UPDATE permissions SET expires=0 WHERE task=?", t.id);
+    await vi.waitFor(() =>
+      expect(t.status).toBe(reason === "cancel" ? "cancelled" : "failed"),
+    );
+    expect(existsSync(join(root, t.file!.name))).toBe(false);
+    expect(
+      core.rows("SELECT * FROM permissions WHERE task=?", t.id),
+    ).toHaveLength(0);
+  },
+);
+
+it.each(["existing", "symlink", "changed folder", "blocked"] as const)(
+  "rejects a supervised file with %s",
+  async (reason) => {
+    const root = await fileWorkspace();
+    const t = await agents.preview(draft, signal);
+    await agents.dispatch(t.id, t.digest, signal);
+    await vi.waitFor(() => expect(t.file?.state).toBe("staged"));
+    const path = join(root, t.file!.name);
+    const other = join(home, "elsewhere");
+    if (reason === "existing") writeFileSync(path, "original");
+    if (reason === "symlink") symlinkSync(other, path);
+    if (reason === "changed folder") {
+      renameSync(root, other);
+      mkdirSync(root);
+    }
+    if (reason === "blocked")
+      core.authority.block(draft.project!, "agent_file");
+    await expect(
+      agents.publish(t.id, t.file!.digest!, signal),
+    ).rejects.toThrow();
+    if (reason === "existing")
+      expect(readFileSync(path, "utf8")).toBe("original");
+    else expect(existsSync(path)).toBe(false);
+    if (reason === "symlink") expect(existsSync(other)).toBe(false);
+  },
+);
+
+it("rejects oversized or hidden control characters in agent files", async () => {
+  const root = await fileWorkspace();
+  for (answer of ["a".repeat(16385), "# Note\u202ehidden", "note\0more"]) {
+    const t = await agents.preview(draft, signal);
+    await agents.dispatch(t.id, t.digest, signal);
+    await vi.waitFor(() => expect(t.status).toBe("failed"));
+    expect(existsSync(join(root, t.file!.name))).toBe(false);
+  }
+});
+
+it("retains an uncertain outcome after losing the final file receipt without replay", async () => {
+  const root = await fileWorkspace();
+  const t = await agents.preview(draft, signal);
+  await agents.dispatch(t.id, t.digest, signal);
+  await vi.waitFor(() => expect(t.file?.state).toBe("staged"));
+  core.run(
+    "CREATE TRIGGER lose_final BEFORE UPDATE ON model_receipts WHEN json_extract(NEW.payload,'$.file.state')='created' BEGIN SELECT RAISE(ABORT,'full'); END",
+  );
+  await expect(agents.publish(t.id, t.file!.digest!, signal)).rejects.toThrow();
+  const path = join(root, t.file!.name);
+  expect(readFileSync(path, "utf8")).toBe(answer);
+  core.db.close();
+  core = new Relay(home, "migrations");
+  agents = new Delegation(core, [provider]);
+  expect(agents.state.history[0].file?.state).toBe("uncertain");
+  await expect(agents.publish(t.id, t.file!.digest!, signal)).rejects.toThrow();
+  expect(received).toHaveLength(1);
+  expect(core.rows("SELECT * FROM tool_runs")).toHaveLength(1);
+});
+
+it("keeps provider file blocks separate from text-only jobs", async () => {
+  await fileWorkspace();
+  core.authority.block(draft.project!, "agent_file", provider.initial.provider);
+  await expect(agents.preview(draft, signal)).rejects.toThrow();
+  const t = await agents.preview({ ...draft, file: undefined }, signal);
+  await agents.dispatch(t.id, t.digest, signal);
+  await vi.waitFor(() => expect(t.status).toBe("completed"));
+  expect(t.file).toBeUndefined();
+  expect(core.rows("SELECT * FROM tool_runs")).toHaveLength(0);
 });

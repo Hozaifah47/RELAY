@@ -34,14 +34,35 @@ export function atDirectory<T>(
 }
 
 export function checkOutput(
-  s: SessionState,
+  s: Pick<SessionState, "directory" | "identity">,
   name: string,
   digest: string,
   text?: string,
 ) {
   if (!s.identity || !["draft.md", "result.md"].includes(name))
     throw Error("Unverified output location.");
-  atDirectory(s.directory, s.identity, (base, _, fd) => {
+  verifyOutput(s.directory, s.identity, name, digest, text);
+}
+
+export function createProjectNote(
+  directory: string,
+  identity: string,
+  task: string,
+  digest: string,
+  text: string,
+) {
+  if (!/^[0-9a-f-]{36}$/.test(task)) throw Error("Invalid task.");
+  verifyOutput(directory, identity, "relay-" + task + ".md", digest, text);
+}
+
+function verifyOutput(
+  directory: string,
+  identity: string,
+  name: string,
+  digest: string,
+  text?: string,
+) {
+  atDirectory(directory, identity, (base, _, fd) => {
     const path = join(base, name);
     if (text !== undefined) {
       writeFileSync(path, text, { flag: "wx", mode: 0o600, flush: true });

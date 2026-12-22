@@ -7,6 +7,7 @@ export interface AgentAdapter {
   probe(): { runtime: string; authentication: string; capabilities: string[] };
   open(resume?: string): Promise<string>;
   runTurn(prompt: string): AsyncIterable<AgentEvent>;
+  stageFile?(text: string): Promise<void>;
   respondToApproval(request: string | number, success: boolean): void;
   interrupt(): Promise<void>;
   close(): void;

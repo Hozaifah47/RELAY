@@ -3,6 +3,8 @@ import { once } from "node:events";
 import { test, expect } from "@playwright/test";
 import {
   copyFile,
+  readFile,
+  readdir,
   mkdir,
   mkdtemp,
   rm,
@@ -272,6 +274,149 @@ test("reviews each API catalog in Team and keeps both out of chat", async ({}, i
       await app.close();
     }
   } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("reviews a Codex file before saving and explicitly authorizes one OpenCode file", async ({}, info) => {
+  test.skip(process.env.RELAY_TEST_CLI !== "1", "Requires installed CLIs");
+  const home = await mkdtemp(resolve(".cache/relay-file-"));
+  const root = join(home, "notes");
+  const requests: string[] = [];
+  const server = createServer(async (req, res) => {
+    if (req.url === "/v1/models" && req.method === "GET") {
+      res.end(JSON.stringify({ data: [{ id: "writer" }] }));
+      return;
+    }
+    if (req.url !== "/v1/chat/completions" || req.method !== "POST") {
+      res.writeHead(404).end();
+      return;
+    }
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    requests.push(body);
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.end(
+      'data: {"choices":[{"delta":{"content":"# Summary ✦"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+    );
+  });
+  try {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const addr = server.address();
+    if (!addr || typeof addr === "string") throw Error();
+    await mkdir(root);
+    await installClis(home, true);
+    const { app, page, errors } = await launchDesktop(
+      home,
+      root,
+      false,
+      addr.port,
+    );
+    try {
+      page.setDefaultTimeout(12000);
+      const main = page.locator("main");
+      const click = (name: string) =>
+        page.getByRole("button", { name, exact: true }).first().click();
+      await click("New mission");
+      await click("Choose folder");
+      await expect(
+        page.getByRole("button", { name: "notes", exact: true }),
+      ).toBeVisible();
+      await page.keyboard.press("F2");
+      await main.getByText("Model gateway · Local only").click();
+      await click("Enable external requests");
+      await main.getByText("Model gateway · External requests enabled").click();
+      await main
+        .locator("summary")
+        .filter({ hasText: "Local · unchecked" })
+        .click();
+      await app.evaluate(({ dialog }, folder) => {
+        let declined = false;
+        dialog.showMessageBox = async (_w, o?: Electron.MessageBoxOptions) => {
+          const detail = o?.detail ?? "";
+          const path =
+            detail.includes(folder + "/relay-") && detail.includes('.md"');
+          let allow =
+            detail.startsWith("Read the local model catalog") ||
+            (path &&
+              detail.startsWith("Stage a Markdown draft") &&
+              detail.includes("Codex writes and reads")) ||
+            (path &&
+              detail.startsWith("Allow RELAY to create") &&
+              o?.buttons?.[1] === "Send and create file");
+          if (
+            path &&
+            o?.message === "Create the reviewed file?" &&
+            detail.endsWith("# Summary ✦")
+          ) {
+            allow = declined;
+            declined = true;
+          }
+          return { response: allow ? 1 : 0, checkboxChecked: false };
+        };
+      }, root);
+      const preview = async (name: string, mode: string) => {
+        await click("Check " + name + " models");
+        await main
+          .getByLabel("Preferred model")
+          .selectOption({ label: name + " · writer" });
+        await main
+          .getByRole("textbox", { name: "Task", exact: true })
+          .fill("Draft a short summary");
+        await main.getByLabel("Task output").selectOption(mode);
+        await click("Preview agent task");
+        await expect(main.getByLabel("Task output")).toHaveValue("");
+      };
+      await preview("Codex", "review");
+      await click("Review send");
+      await expect(
+        main.getByText(/Codex verified the isolated draft/),
+      ).toBeVisible();
+      await click("Review file");
+      await expect(page.getByText(/Permission denied/).first()).toBeVisible();
+      expect(await readdir(root)).toEqual([]);
+      await page.screenshot({ path: info.outputPath("draft-review.png") });
+      await click("Review file");
+      await expect(
+        main.getByText(/New file created and verified/),
+      ).toBeVisible();
+      expect(await readdir(root)).toHaveLength(1);
+      await click("Settings");
+      await page.getByLabel(/Execution mode/).selectOption("Autopilot");
+      await expect(page.getByLabel("Current execution mode")).toHaveText(
+        "Autopilot",
+      );
+      await page.keyboard.press("F2");
+      const open = main
+        .locator("summary")
+        .filter({ hasText: "Local · unchecked" });
+      if (
+        !(await main
+          .getByRole("button", { name: "Check OpenCode models" })
+          .isVisible())
+      )
+        await open.click();
+      await preview("OpenCode", "automatic");
+      await click("Review send and file");
+      await expect(
+        main.getByText(/New file created and verified/),
+      ).toBeVisible();
+      const files = await readdir(root);
+      expect(files).toHaveLength(2);
+      for (const name of files) {
+        expect(name).toMatch(/^relay-[0-9a-f-]{36}\.md$/);
+        expect(await readFile(join(root, name), "utf8")).toBe("# Summary ✦");
+      }
+      expect(requests).toHaveLength(2);
+      expect(requests.join("")).not.toContain(root);
+      expect(errors).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  } finally {
+    server.close();
+    server.closeAllConnections();
     await rm(home, { recursive: true, force: true });
   }
 });

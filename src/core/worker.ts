@@ -328,6 +328,7 @@ function start() {
             cmd.op === "agentCatalog" ||
             cmd.op === "agentPreview" ||
             cmd.op === "agentDispatch" ||
+            cmd.op === "agentPublish" ||
             cmd.op === "agentRemember"
           ) {
             if (
@@ -352,6 +353,12 @@ function start() {
                 );
               if (cmd.op === "agentRemember")
                 await agents.remember(cmd.args.id, controller.signal);
+              if (cmd.op === "agentPublish")
+                await agents.publish(
+                  cmd.args.id,
+                  cmd.args.digest,
+                  controller.signal,
+                );
               if (cmd.op === "agentDispatch") {
                 if (
                   (!agents.state.tasks.some(

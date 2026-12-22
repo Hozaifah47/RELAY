@@ -52,7 +52,9 @@ export class Broker {
     } catch (e) {
       this.db.run(
         "UPDATE tool_runs SET state=? WHERE id=?",
-        tool === "launch" || tool === "research" ? "uncertain" : "failed",
+        tool === "launch" || tool === "research" || tool === "agent_file"
+          ? "uncertain"
+          : "failed",
         id,
       );
       throw e;

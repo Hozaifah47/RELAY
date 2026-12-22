@@ -10,6 +10,7 @@ export type Controls = {
 };
 const names: Record<Tool, string> = {
   routine: "Routines",
+  agent_file: "Agent files",
   relay_note: exercises ? "Fixture files" : "Legacy approvals",
   digest: "Digest exports",
   launch: "Calculator",
@@ -31,11 +32,13 @@ const descriptions = {
     : "Review requests before they run.",
   Autopilot: exercises
     ? "Reuse exact fixture grants. Context delivery and digest exports still need fresh approval."
-    : "Reuse explicitly authorized checks. Sends and digest exports still need approval.",
+    : "Reuse authorized checks. You can approve one new agent file when sending a task. Other writes still need review.",
 };
 export function Permissions({ data, run }: Controls) {
   const p = data.permissions;
   const [tool, select] = useState<Tool>(exercises ? "relay_note" : "model");
+  const [provider, setProvider] = useState("");
+  const principal = tool === "agent_file" && provider ? provider : undefined;
   if (!p) return null;
   return (
     <>
@@ -69,13 +72,32 @@ export function Permissions({ data, run }: Controls) {
               </option>
             ))}
         </select>
+        {tool === "agent_file" && (
+          <select
+            aria-label="File access for"
+            value={provider}
+            onChange={(event) => setProvider(event.target.value)}
+          >
+            <option value="">All providers</option>
+            {data.delegation?.catalogs.map((c) => (
+              <option key={c.provider} value={c.provider}>
+                {c.provider}
+              </option>
+            ))}
+          </select>
+        )}
         <button
           className={s.danger}
           disabled={p.rules.some(
-            (r) => r.kind === "deny" && r.tool === tool && r.principal === "*",
+            (r) =>
+              r.kind === "deny" &&
+              r.tool === tool &&
+              (r.principal === "*" || r.principal === principal),
           )}
           onClick={() =>
-            run(window.relay.policyBlock({ project: p.project, tool }))
+            run(
+              window.relay.policyBlock({ project: p.project, tool, principal }),
+            )
           }
         >
           Block tool

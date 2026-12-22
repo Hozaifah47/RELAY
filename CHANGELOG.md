@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 0.1.0-alpha.12 candidate
+
+- Request a new Markdown file from Team. Verify the draft inside the isolated Codex workspace or a temporary RELAY directory before saving.
+- Review the exact content in Supervised mode or explicitly authorize one file on send in Autopilot. Block file creation per provider, track outcomes and preserve existing files on conflict.
+
 ### 0.1.0-alpha.11 candidate
 
 - Make the RELAY agent visible to Antigravity in a private configuration directory. Recheck approval after startup and before writing the prompt.

@@ -95,6 +95,13 @@ export class CliModelProvider implements AgentProvider {
       provider: this.runtime.backing,
     });
     return {
+      stageFile:
+        cli instanceof Codex
+          ? async (text: string) => {
+              recheck();
+              await cli.stageFile(text);
+            }
+          : undefined,
       probe: () => ({
         runtime: model.provider,
         authentication: endpoint.keyedApi

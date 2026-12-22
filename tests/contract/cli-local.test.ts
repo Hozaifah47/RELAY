@@ -3,7 +3,13 @@ import { CliModelProvider } from "../../src/core/adapters/cli-provider";
 import { CompatibleProvider } from "../../src/core/adapters/compatible";
 import { Relay } from "../../src/core/relay";
 import { Delegation } from "../../src/core/delegation";
-import { mkdtempSync, rmSync } from "node:fs";
+import {
+  mkdtempSync,
+  rmSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+} from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { discover } from "../../src/main/discovery";
@@ -232,4 +238,67 @@ it.each(["codex", "opencode"] as const)(
     }
   },
   35000,
+);
+
+it.each(["codex", "opencode"] as const)(
+  "verifies the %s draft before creating one new project file",
+  async (name) => {
+    const home = mkdtempSync(join(tmpdir(), "relay-cli-file-"));
+    const core = new Relay(home, "migrations");
+    const root = join(home, "approved");
+    mkdirSync(root);
+    const signal = new AbortController().signal;
+    const local = new CompatibleProvider(
+      "http://127.0.0.1:11434/v1",
+      undefined,
+      async (url, opts) => {
+        if (String(url).endsWith("/models"))
+          return Response.json({ data: [{ id: "local-test" }] });
+        const body = String(opts?.body);
+        expect(body).toContain("Markdown document");
+        expect(body).not.toContain(home);
+        return new Response(
+          'data: {"choices":[{"delta":{"content":"# Draft ✦"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+        );
+      },
+    );
+    const provider = new CliModelProvider(
+      {
+        name,
+        installation: discover(undefined, undefined, name)!,
+        backing: "Local",
+      },
+      local,
+    );
+    const agents = new Delegation(core, [provider]);
+    try {
+      const project = (await core.handle({ op: "pick", args: {} }, root))
+        .project!;
+      await agents.discover(provider.initial.provider, signal);
+      const task = await agents.preview(
+        { project, goal: "Prepare a summary", role: "auto", file: "review" },
+        signal,
+      );
+      await agents.dispatch(task.id, task.digest, signal);
+      await vi.waitFor(() => expect(task.status).not.toBe("running"), {
+        timeout: 18000,
+      });
+      expect(task.failure).toBeUndefined();
+      expect(task.file?.state).toBe("staged");
+      expect(task.log.join(" ")).toContain(
+        name === "codex" ? "Codex verified" : "RELAY verified",
+      );
+      expect(readdirSync(root)).toEqual([]);
+      await agents.publish(task.id, task.file!.digest!, signal);
+      expect(readFileSync(join(root, task.file!.name), "utf8")).toBe(
+        "# Draft ✦",
+      );
+      expect(agents.state.history[0].file?.state).toBe("created");
+    } finally {
+      agents.clear();
+      core.db.close();
+      rmSync(home, { recursive: true, force: true });
+    }
+  },
+  25000,
 );

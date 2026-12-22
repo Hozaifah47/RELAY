@@ -254,6 +254,7 @@ async function openWindow() {
       if (
         cmd.op === "agentCatalog" ||
         cmd.op === "agentDispatch" ||
+        cmd.op === "agentPublish" ||
         cmd.op === "agentRemember"
       ) {
         const state = await supervisor.invoke({ op: "agentStatus", args: {} });
@@ -269,6 +270,7 @@ async function openWindow() {
         if (!state.delegation || state.project !== cmd.args.project)
           throw Error("Workspace changed.");
         let detail: string;
+        let automaticFile = false;
         let repeatable = false;
         if (cmd.op === "agentCatalog") {
           const name = cmd.args.provider;
@@ -300,7 +302,26 @@ async function openWindow() {
           const id = cmd.args.id;
           const t = state.delegation.tasks.find((t) => t.id === id);
           if (!t) throw Error("Task unavailable.");
-          if (cmd.op === "agentRemember") {
+          if (cmd.op === "agentPublish") {
+            if (
+              t.turn ||
+              t.project !== state.project ||
+              !state.root ||
+              t.status !== "completed" ||
+              t.file?.mode !== "review" ||
+              t.file.state !== "staged" ||
+              t.file.digest !== cmd.args.digest
+            )
+              throw Error("Review the current draft first.");
+            detail =
+              t.model.provider +
+              " · " +
+              t.model.id +
+              "\nCreate one new file at " +
+              JSON.stringify(join(state.root, t.file.name)) +
+              "? Existing files are preserved.\n\n" +
+              t.output;
+          } else if (cmd.op === "agentRemember") {
             if (!t.suggestion || t.saved) throw Error("No pending proposal.");
             detail =
               "Save a local annotation for " +
@@ -324,9 +345,9 @@ async function openWindow() {
             );
             const endpoint = catalog?.endpoint;
             detail = catalog?.cliApi
-              ? `Start ${catalog.provider} ${catalog.version} for one task?\nModel · ${t.model.id}\nExternal service · ${endpoint}\n\nRELAY will recheck the catalog and send the text below using the configured API key. The service may retain the text and charge for use. Only proceed with an unbilled service. The isolated CLI sees the text without the key, project files or native tools. Stop cannot recall a submitted request.\n\n${t.wire}`
+              ? `Start ${catalog.provider} ${catalog.version} for one task?\nModel · ${t.model.id}\nExternal service · ${endpoint}\n\nRELAY will recheck the catalog and send the text below using the configured API key. The service may retain the text and charge for use. Only proceed with an unbilled service. The isolated CLI sees the text without the key, project files or unrestricted tools. Stop cannot recall a submitted request.\n\n${t.wire}`
               : catalog?.cli
-                ? `Start ${catalog.provider} ${catalog.version} for one task?\nLocal model · ${t.model.id} at ${endpoint}\n\nThe isolated CLI and the local endpoint receive the prompt below. No project mount, CLI account or native tools. Only use a trusted, unbilled endpoint. Stop cannot recall a sent prompt.\n\n${t.wire}`
+                ? `Start ${catalog.provider} ${catalog.version} for one task?\nLocal model · ${t.model.id} at ${endpoint}\n\nThe isolated CLI and the local endpoint receive the prompt below. No project mount, CLI account or unrestricted tools. Only use a trusted, unbilled endpoint. Stop cannot recall a sent prompt.\n\n${t.wire}`
                 : endpoint
                   ? t.model.id +
                     " at " +
@@ -338,6 +359,30 @@ async function openWindow() {
                     t.model.id +
                     "\nRecheck quota and send this exact request once with the isolated account. RELAY will withhold the prompt until the CLI reports zero tools. The CLI has network access. The provider can retain the request and consume quota. Cost is unknown and Relay cannot enforce a billing cap. Only proceed with a quota-only account. Stop cannot recall submitted text.\n\n" +
                     t.wire;
+            if (t.file) {
+              automaticFile = t.file.mode === "automatic";
+              if (
+                !state.root ||
+                t.project !== state.project ||
+                t.turn ||
+                (automaticFile && state.permissions?.mode !== "Autopilot")
+              )
+                throw Error("Check the folder and execution mode.");
+              const destination = JSON.stringify(join(state.root, t.file.name));
+              detail =
+                (automaticFile
+                  ? "Allow RELAY to create " +
+                    destination +
+                    " from this reply without another review? Only this new file is authorized."
+                  : "Stage a Markdown draft for " +
+                    destination +
+                    ". Creating it requires a separate review.") +
+                (catalog?.cli === "codex"
+                  ? " Codex writes and reads a temporary copy in isolation."
+                  : "") +
+                "\nThe agent has no access to this folder.\n\n" +
+                detail;
+            }
           }
         }
         checkCaller();
@@ -374,9 +419,20 @@ async function openWindow() {
                   : "Check account for workspace tasks?"
                 : cmd.op === "agentRemember"
                   ? "Save this memory note?"
-                  : "Send this agent task?",
+                  : cmd.op === "agentPublish"
+                    ? "Create the reviewed file?"
+                    : automaticFile
+                      ? "Send and create one file automatically?"
+                      : "Send this agent task?",
             detail,
-            buttons: ["Cancel", key ? "Allow" : "Allow once"],
+            buttons: [
+              "Cancel",
+              automaticFile
+                ? "Send and create file"
+                : key
+                  ? "Allow"
+                  : "Allow once",
+            ],
             defaultId: 0,
             cancelId: 0,
           });

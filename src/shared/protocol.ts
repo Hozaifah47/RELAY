@@ -331,6 +331,7 @@ export const request = z
             "agentCatalog",
             "agentDispatch",
             "agentRemember",
+            "agentPublish",
             "agentCliStart",
             "routineCreate",
           ].includes(data.op) && data.grant === "once"
@@ -345,6 +346,7 @@ export const request = z
         "agentCatalog",
         "agentDispatch",
         "agentRemember",
+        "agentPublish",
         "agentCliStart",
         "routineCreate",
       ].includes(data.op) &&

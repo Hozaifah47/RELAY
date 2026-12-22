@@ -412,6 +412,17 @@ export class Codex implements AgentAdapter {
       }
     }
   }
+  async stageFile(text: string) {
+    if (!this.local || !this.thread || this.turn || this.closed)
+      throw Error("No isolated workspace.");
+    const path = "/tmp/work/draft.md";
+    const dataBase64 = Buffer.from(text).toString("base64");
+    await this.call("fs/writeFile", { path, dataBase64 });
+    const saved = z
+      .object({ dataBase64: z.string() })
+      .parse(await this.call("fs/readFile", { path }));
+    if (saved.dataBase64 !== dataBase64) throw Error("Draft mismatch.");
+  }
   respondToApproval(request: string | number, success: boolean) {
     if (!this.awaiting.delete(request)) throw Error("Unknown approval.");
     this.send({

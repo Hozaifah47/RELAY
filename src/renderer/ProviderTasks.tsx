@@ -20,6 +20,7 @@ export function ProviderTasks({
   const [goal, write] = useState("");
   const [role, chooseRole] = useState<TaskDraft["role"]>("auto");
   const [choice, choose] = useState("");
+  const [output, setOutput] = useState<TaskDraft["file"]>();
   const [document, select] = useState("");
   const [ids, edit] = useState("");
   const state = data.delegation;
@@ -47,8 +48,8 @@ export function ProviderTasks({
         {active ? " · Working" : ""}
       </summary>
       <p>
-        Text tasks only. Each send needs review. Providers may use account
-        quota. Native tools are disabled.
+        Each send needs review and may use provider quota. Agents have no direct
+        access to your files.
       </p>
       {state.history.length > 0 && (
         <details>
@@ -62,6 +63,8 @@ export function ProviderTasks({
                 {new Date(r.started).toLocaleString()} · {r.role} ·{" "}
                 {r.id.slice(0, 8)}
                 {r.tokens !== undefined && ` · ${r.tokens} tokens`}
+                {r.file &&
+                  ` · ${r.file.name} · ${r.file.state === "staged" ? "draft only" : r.file.state}`}
               </small>
             </article>
           ))}
@@ -203,6 +206,31 @@ export function ProviderTasks({
               </select>
             </label>
           </div>
+          {project && (
+            <label>
+              Task output
+              <select
+                value={output ?? ""}
+                onChange={(e) =>
+                  setOutput(
+                    e.target.value === "review"
+                      ? "review"
+                      : e.target.value === "automatic"
+                        ? "automatic"
+                        : undefined,
+                  )
+                }
+              >
+                <option value="">Reply only</option>
+                <option value="review">Markdown · review before saving</option>
+                {data.permissions?.mode === "Autopilot" && (
+                  <option value="automatic">
+                    Markdown · approve one file on send
+                  </option>
+                )}
+              </select>
+            </label>
+          )}
           {!!data.graphs?.length && (
             <label>
               World Tree context
@@ -238,10 +266,18 @@ export function ProviderTasks({
               (!!document && (!graph || !selected.length)) ||
               (!!choice && !preferred)
             }
-            onClick={() =>
+            onClick={() => {
+              const file =
+                project &&
+                (output !== "automatic" ||
+                  data.permissions?.mode === "Autopilot")
+                  ? output
+                  : undefined;
+              setOutput(undefined);
               run(
                 api.agentPreview({
                   project,
+                  file,
                   goal,
                   role,
                   preferred: preferred && {
@@ -254,8 +290,8 @@ export function ProviderTasks({
                     ids: selected,
                   },
                 }),
-              )
-            }
+              );
+            }}
           >
             Preview agent task
           </button>
@@ -272,13 +308,31 @@ export function ProviderTasks({
               )
                 ? t.model.provider + " · "
                 : ""}
-              {t.model.id} · {t.status}
+              {t.model.id} ·{" "}
+              {t.status === "completed" && t.file?.state === "staged"
+                ? "draft ready"
+                : t.status}
             </h3>
             <small>
               {t.id.slice(0, 8)} · {t.role} · {t.estimate} estimated input
               tokens · reported total {t.tokens ?? "unavailable"}
             </small>
             <p role="status">{t.log.join(" ")}</p>
+            {t.file && (
+              <p>
+                {t.file.state === "created"
+                  ? "Saved"
+                  : t.file.state === "uncertain"
+                    ? "Check the destination before retrying"
+                    : t.status === "failed" || t.status === "cancelled"
+                      ? "No file created"
+                      : t.file.mode === "automatic"
+                        ? "Create once on approval"
+                        : "Review before saving"}
+                {" · "}
+                {data.root}/{t.file.name}
+              </p>
+            )}
             {t.wire &&
               state.catalogs
                 .filter((c) => c.cliApi && c.provider === t.model.provider)
@@ -297,6 +351,25 @@ export function ProviderTasks({
             {t.wire && <pre>{t.wire}</pre>}
             {t.output && <pre>{t.output}</pre>}
             <div className={s.row}>
+              {project &&
+                t.status === "completed" &&
+                t.file?.state === "staged" &&
+                t.file.mode === "review" && (
+                  <button
+                    className={s.primary}
+                    onClick={() =>
+                      run(
+                        api.agentPublish({
+                          project,
+                          id: t.id,
+                          digest: t.file!.digest!,
+                        }),
+                      )
+                    }
+                  >
+                    Review file
+                  </button>
+                )}
               {t.status === "preview" && (
                 <button
                   className={s.primary}
@@ -320,7 +393,9 @@ export function ProviderTasks({
                     )
                   }
                 >
-                  Review send
+                  {t.file?.mode === "automatic"
+                    ? "Review send and file"
+                    : "Review send"}
                 </button>
               )}
               {t.suggestion && (

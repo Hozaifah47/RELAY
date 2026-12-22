@@ -58,8 +58,19 @@ export const preference = z.strictObject({
   id: modelName,
 });
 const scope = { project: z.uuid().nullable() };
+const fileMode = z.enum(["review", "automatic"]);
+const file = z.strictObject({
+  name: z.string().regex(/^relay-[0-9a-f-]{36}\.md$/),
+  mode: fileMode,
+  state: z.enum(["planned", "staged", "created", "uncertain"]),
+  digest: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
+});
 export const taskDraft = z.strictObject({
   ...scope,
+  file: fileMode.optional(),
   goal: prompt,
   role: roles,
   preferred: preference.optional(),
@@ -74,6 +85,7 @@ export const suggestion = z.strictObject({
 });
 export const task = z.strictObject({
   id: z.uuid(),
+  file: file.optional(),
   project: z.string(),
   model: candidate,
   role: roles,
@@ -95,6 +107,7 @@ export const task = z.strictObject({
 export type Task = z.infer<typeof task>;
 export const taskReceipt = z.strictObject({
   kind: z.literal("agent"),
+  file: file.pick({ name: true, state: true }).optional(),
   id: z.uuid(),
   provider: modelName,
   model: modelName,
@@ -124,6 +137,11 @@ export const delegationCommands = {
   }),
   agentDismiss: z.strictObject({ ...scope, id: z.uuid() }),
   agentRemember: z.strictObject({ ...scope, id: z.uuid() }),
+  agentPublish: z.strictObject({
+    project: z.uuid(),
+    id: z.uuid(),
+    digest: z.string().regex(/^[0-9a-f]{64}$/),
+  }),
 };
 
 export function modelAccessAllowed(

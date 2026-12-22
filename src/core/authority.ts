@@ -26,6 +26,7 @@ export type Intent = {
 const actions: Record<Tool, readonly string[]> = {
   routine: ["schedule"],
   relay_note: ["create"],
+  agent_file: ["create"],
   digest: ["create"],
   context: ["send"],
   team: ["exercise", "apply", "rollback"],
@@ -207,6 +208,7 @@ export class Authority {
     if (
       (i.action === "send" ||
         i.tool === "digest" ||
+        i.tool === "agent_file" ||
         i.tool === "team" ||
         i.tool === "model" ||
         i.tool === "script" ||

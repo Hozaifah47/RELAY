@@ -4,6 +4,7 @@ export const lifetime = z.enum(["once", "task", "hour", "project"]);
 export const tools = z.enum([
   "routine",
   "relay_note",
+  "agent_file",
   "digest",
   "launch",
   "research",
