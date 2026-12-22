@@ -1,4 +1,46 @@
-# RELAY · alpha.10
+# RELAY · alpha.11
+
+## 22 December 2026 · Antigravity startup and consent
+
+Phase 10 remains open. Tested main `d3b84e38cfcf95602c1da9b9904be76062257774` includes all local and remote branch tips at integration. The tested branch reached main by fast-forward. A fresh fetch confirmed the revision.
+
+### What changed
+
+- The [sandbox](../src/core/adapters/isolation.ts) now mounts the RELAY definition read-only under the CLI's private configuration. On the installed CLI, `agy agents` listed the agent there and omitted it from the previous workspace location. No workspace trust change was needed.
+- The [adapter](../src/core/adapters/antigravity.ts) rechecks authorization before launching and immediately before writing to stdin. The [local tests](../tests/contract/antigravity-local.test.ts) cover real offline discovery, a simulated revocation during startup, sign-in setup, ACP and signed-out refusal.
+- The [opt-in preflight](ANTIGRAVITY.md#startup-check) shares the adapter's launch arguments and initialization checks. On 21 December, the dedicated account reported 60 tools at both mount locations. `npm run test:antigravity-preflight` confirmed `tools-enabled` for 1.6.1 with the listed `gemini-4-hydrogen-high` model and **zero prompt bytes**. No live generation was attempted. Sending remains blocked.
+
+### Clean main verification
+
+A fresh clone used Node 24.24.0, npm 10.9.9 and Electron 45.8.1. Ran `npm ci --prefer-offline --no-audit --no-fund` and `npm run browser:install`. Signed-in diagnostics ran separately on the feature branch. The automated suites below overlap.
+
+| Commands | Results |
+| --- | --- |
+| `npm test`, `test:workflows`, `test:tools`, `test:team`, `test:gateway`, `test:og` | 219 unit, 14 workflow, 13 tool, 25 team, 22 gateway and 38 ObjectGraph cases passed. |
+| `test:antigravity-local`, `test:cli-local`, `test:ember` | Five Antigravity cases, five installed Codex and OpenCode cases and ten supplied plus three integration Ember tests passed. Model responses in automated tests were simulated. |
+| `bench:team`, `bench:og` | Paired test workers took 220 ms and 170 ms across two runs. At 1,204 nodes, retrieval used 297 tokens versus 54,693 whole, with recall 3/3, 10/11 cache hits, a 6.61 ms warm median and 7.05 ms dispatch. |
+| `RELAY_TEST_CLI=1 npm run verify:foundation` | Runtime checks, types, lint, formatting, builds, 24 focused cases and 27 desktop cases passed. Five conditional cases ran separately. |
+| `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` | Four Xvfb cases passed, including 125% resizing. |
+
+Startup took 1,003 ms and reopening took 671 ms. Indexing took 35 ms and search took 28 ms. Process-tree RSS measured 890,028 KiB idle and reached 1,110,348 KiB across five two-worker samples. RSS can count shared memory more than once. Yggdrasil opened 1,000 nodes in 194 ms with median and p95 focus frame intervals of 16.7 ms.
+
+### Linux package
+
+`npm run dist:linux` produced an unpublished `Relay-0.1.0-alpha.11.AppImage` of 130,791,034 bytes with SHA-256 `059366e5cafbfa9b17fbfc8b5cf766ee6c5fa5202ddd9c4362f52bb2b147722e`. The package passed the demo scan. Seven bundled Ember files matched the originals.
+
+- The extracted package used the [existing system sandbox helper](EMBER-REVIEW.md#ubuntu-xwayland-shortcut). With `RELAY_BINARY` set to AppRun, `RELAY_TEST_CLI=1 RELAY_TEST_STANDALONE=1 npm run test:ember:xorg -- clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts ember-display.spec.ts objectgraph.spec.ts cli.spec.ts personal.spec.ts` passed all 14 applicable cases on private composited Xorg. Xvfb covered the separate resize case. The compositor logged transient X11 window and region errors. The checkout stayed clean.
+- An offline KVM guest on Linux 7.0.0-48-generic mounted the same image read-only with FUSE. The sandbox check, six desktop cases and removal of a second virtual monitor passed. Ember moved back to the primary display on disconnection and disappeared on restore. Both standalone runs checked 125% startup, SQLite, FTS5 and clean exit. Neither saw Chromium web requests or app-owned TCP or UDP sockets in ten samples.
+- The side-by-side launcher `release/desktop-alpha.11/relay-ember` passed ten cases with disposable profiles. With `RELAY_BINARY` set to the launcher, the command was `RELAY_TEST_CLI=1 bash scripts/test-ember-x11.sh clean.spec.ts core.spec.ts companion.spec.ts cli.spec.ts provider.spec.ts`. The desktop shortcut now targets alpha.11 and retained its executable and trusted flags. The existing user profile and earlier builds stayed in place. Build output remains outside Git.
+
+### Remaining Phase 10 checks
+
+- Keep Antigravity 1.6.1 catalog-only. Repeat local discovery and authorized startup checks when the CLI changes. A compatible startup and fresh approval for an unbilled request are required before testing a live reply.
+- Native account routing on Codex 0.179.0 and OpenCode 2.2.7 remains blocked. The available interfaces did not establish enforcement of the reviewed request and destination. Preserve the isolated [local and optional API routes](RELAY-CORE.md#local-cli-tasks).
+- One physical panel was connected under Wayland. Check two physical displays on composited Xorg and repeat verification on final main after any further code change. No stable tag.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md. Continue Phase 10 only from main. Preserve the launcher, user profiles and CLI permission boundaries. Require fresh approval for external submissions and host changes.” Use low GPT-6.3 Astra effort for routine review and high for the remaining provider and display checks.
+
+## Previous checkpoint · alpha.10
 
 ## 21 December 2026 · Desktop CLI discovery
 
