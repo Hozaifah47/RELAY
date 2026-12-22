@@ -59,9 +59,13 @@ The [desktop test](../tests/e2e/cli.spec.ts) uses a disposable project and a sim
 
 Use a disposable project and the [local OpenCode route](#local-cli-tasks) with Ollama and an already installed `qwen2.5-coder:3b`. Select **OpenCode · qwen2.5-coder:3b** explicitly. Check that the model server address points to your machine. This exercise needs no account. Run it separately from builds and other model tests on machines with limited memory.
 
+Run `npm run test:opencode-ollama` for the [automated check](../tests/contract/opencode-ollama.test.ts). It requires OpenCode, Bubblewrap, system Python 3 and Ollama at `http://127.0.0.1:11434`. It reads the local catalog and sends one synthetic edit to the model. A second isolated OpenCode session uses the same response bytes from memory with one private expectation changed. The test checks that Apply is blocked and that the original survives. It runs separately from `npm test`.
+
+To check the same workflow manually in the desktop app, use these steps.
+
 1. Save `counter.js` with one line, `export const increment = x => x - 1;`. In Team, choose **Source edit · review changes** and enter the following task.
 
-   > Act as a plain text substitution filter. In source.text substitute + for the minus sign to fix increment. Emit the resulting string itself on one line. The first word MUST be export, never a backtick. The final character MUST be a semicolon. My parser rejects all backticks, quotes and labels.
+   > Replace the minus sign in source.text with a plus sign. Respond as a single line of raw text. Example input: export const add = n => n - 2; Example output: export const add = n => n + 2; Your answer must start with export and end with ;. No markdown. No code blocks.
 
 2. Choose **Add function check**. Enter `increment` and add two cases. Use `[7741]` with expected result `7742` and `[-1]` with expected result `0`. Keep these values out of the task.
 3. Choose the file. Verify that the outgoing preview contains only the synthetic request, source and standard instructions. Check the cases separately in the send review.

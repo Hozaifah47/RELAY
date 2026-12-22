@@ -4,6 +4,7 @@
 
 ### 0.1.0-alpha.17 candidate
 
+- Add an opt-in OpenCode and Ollama check for applying and undoing a real local edit. Replay the response with a different private expectation to verify that RELAY blocks the write.
 - Check the mode and model once per reviewed OpenCode session and reject conflicting settings. Limit each session to a single approved turn.
 - Stop a local or API task if OpenCode changes settings, requests an action or sends an unexpected update. A later text reply cannot complete that task. Dedicated OpenCode accounts remain disabled.
 

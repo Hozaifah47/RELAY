@@ -75,6 +75,8 @@ Use `RELAY_TEST_SUSTAINED=1` for 30 seconds per motion setting and two Chromium 
 
 Optional checks require additional resources. Run `npm run test:cli-local` with Codex, OpenCode, Bubblewrap and Ubuntu's system Python 3. The tests run both installed CLIs with synthetic requests and simulated local and authenticated API responses. The dedicated Codex tests need a C compiler with static libc and util-linux `script`. A disposable App Server double covers sign-in and account turns. Set `RELAY_TEST_CLI=1` for the corresponding desktop scenarios during foundation verification. The suite checks refusal with a generated test key and copies the executables into a disposable profile under `.cache`. Run `npm run test:catalog` only for an authorized public metadata check. It performs anonymous GETs with no message or generation.
 
+To check an edit with a real local model, run `npm run test:opencode-ollama` separately. It requires installed OpenCode, Bubblewrap, system Python 3 and a local Ollama server with `qwen2.5-coder:3b` already installed. The [test and manual steps](docs/RELAY-CORE.md#repeat-the-local-model-check) use a disposable project. No Codex installation or account is needed.
+
 ## Permissions and test isolation
 
 **Settings → Execution mode** starts in Supervised. Observe blocks effects. Block a tool or revoke a grant in Settings. Provider changes do not grant permissions. Digest writes and model requests require fresh review.

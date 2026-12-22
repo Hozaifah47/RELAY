@@ -33,6 +33,7 @@
     "test:ember": ". ./scripts/node-path.sh && node --test --test-isolation=none Ember-Terminal-v3/ember-companion/tests/*.test.cjs && vitest run tests/unit/companion.test.ts",
     "test:team": ". ./scripts/node-path.sh && vitest run tests/unit/team --reporter=verbose",
     "test:cli-local": ". ./scripts/node-path.sh && vitest run tests/contract/cli-local --reporter=verbose --silent=false",
+    "test:opencode-ollama": ". ./scripts/node-path.sh && RELAY_TEST_OLLAMA=1 vitest run tests/contract/opencode-ollama.test.ts --reporter=verbose",
     "login:codex": ". ./scripts/node-path.sh && node scripts/login-codex.mjs",
     "login:antigravity": ". ./scripts/node-path.sh && node scripts/login-antigravity.mjs",
     "test:antigravity-catalog": ". ./scripts/node-path.sh && RELAY_AGY_METADATA=1 vitest run tests/contract/agy-catalog --reporter=verbose --silent=false",
