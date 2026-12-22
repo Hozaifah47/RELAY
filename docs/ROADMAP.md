@@ -20,6 +20,7 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 - [x] Start new profiles empty. Keep simulations and sample data out of development and production.
 - [x] Run tests, benchmarks and Linux packaging from a [clean main checkout](STATUS.md). Verify mounted sandboxed startup, private X11, virtual monitor changes and the desktop launcher.
 - [x] Verify dedicated Antigravity login, model and quota discovery. Block versions that expose native tools during text requests.
+- [x] Verify [Antigravity startup](ANTIGRAVITY.md#startup-check) with no prompt. Confirm isolated agent discovery and recheck permissions before writing to stdin.
 - [x] Run a real local conversation and delegated text task through the packaged app. Verify continuity after switching models.
 - [x] Keep a scoped task history with interruption recovery and no automatic resubmission.
 - [x] Run installed Codex App Server and OpenCode ACP with a [reviewed loopback model](RELAY-CORE.md#local-cli-tasks). Verify exact forwarding, stream completion, cancellation, independent sessions and access revocation before sending. Keep signed-in accounts and project folders outside the CLI.

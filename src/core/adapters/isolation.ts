@@ -206,7 +206,7 @@ export function agySandbox(
       "--tmpfs",
       "/tmp/profile/.gemini/config",
       ...(agent
-        ? ["--ro-bind", agent, "/tmp/work/.agents/agents/relay.md"]
+        ? ["--ro-bind", agent, "/tmp/profile/.gemini/config/agents/relay.md"]
         : []),
       "/bin/agy",
       ...args,

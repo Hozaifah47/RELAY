@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 0.1.0-alpha.11 candidate
+
+- Make the RELAY agent visible to Antigravity in a private configuration directory. Recheck approval after startup and before writing the prompt.
+- Add a signed-in startup check that sends zero prompt bytes. Antigravity 1.6.1 still advertises tools and remains catalog-only.
+
 ### 0.1.0-alpha.10 candidate
 
 - Find Codex and OpenCode under a numeric nvm default when launching from the desktop without a terminal. Keep existing PATH choices first.

@@ -1,7 +1,7 @@
 {
   "name": "relay-desktop",
   "productName": "Relay",
-  "version": "0.1.0-alpha.10",
+  "version": "0.1.0-alpha.11",
   "desktopName": "org.relay.desktop",
   "private": true,
   "main": "out/main/index.js",
@@ -35,6 +35,7 @@
     "test:cli-local": ". ./scripts/node-path.sh && vitest run tests/contract/cli-local --reporter=verbose --silent=false",
     "login:antigravity": ". ./scripts/node-path.sh && node scripts/login-antigravity.mjs",
     "test:antigravity-catalog": ". ./scripts/node-path.sh && RELAY_AGY_METADATA=1 vitest run tests/contract/agy-catalog --reporter=verbose --silent=false",
+    "test:antigravity-preflight": ". ./scripts/node-path.sh && RELAY_AGY_PREFLIGHT=1 vitest run tests/contract/agy-preflight --reporter=verbose --silent=false",
     "test:antigravity-local": ". ./scripts/node-path.sh && vitest run tests/contract/antigravity-local --reporter=verbose --silent=false",
     "test:gateway": ". ./scripts/node-path.sh && vitest run tests/unit/gateway --reporter=verbose",
     "test:catalog": ". ./scripts/node-path.sh && vitest run tests/contract/catalog --reporter=verbose --silent=false",

@@ -13,7 +13,7 @@
 3. **Delegate.** Choose **Prepare agent task** for a reviewed text request, or **Create mission** to prepare a digest from approved notes. Review the diff before writing. Follow work in **Agents** while you chat. Minimize to let [Ember](docs/EMBER-REVIEW.md) signal when you’re needed.
 4. **Come back tomorrow.** Search the conversation, check **Team → Recent tasks**, reopen a mission or review a reminder in **Tools → Routines**. Schedules run while RELAY is open with their workspace selected.
 
-**Alpha.10 limits** · Installed Codex and OpenCode can run [local text tasks](docs/RELAY-CORE.md#local-cli-tasks). Team also offers [optional API tasks](docs/RELAY-CORE.md#api-tasks-through-an-installed-cli) with a separately configured service key. Each turn starts in isolation. Native account sign-in, project mounts and CLI tool actions remain blocked. [Antigravity 1.6.1](docs/ANTIGRAVITY.md) allows catalog previews only. Check the [roadmap](docs/ROADMAP.md) and [tested build](docs/STATUS.md) before relying on an integration.
+**Alpha.11 limits** · Installed Codex and OpenCode can run [local text tasks](docs/RELAY-CORE.md#local-cli-tasks). Team also offers [optional API tasks](docs/RELAY-CORE.md#api-tasks-through-an-installed-cli) with a separately configured service key. Each turn starts in isolation. Native account sign-in, project mounts and CLI tool actions remain blocked. [Antigravity 1.6.1](docs/ANTIGRAVITY.md) allows catalog previews only. Check the [roadmap](docs/ROADMAP.md) and [tested build](docs/STATUS.md) before relying on an integration.
 
 ## Run
 
@@ -73,7 +73,7 @@ Optional checks require additional resources. Run `npm run test:cli-local` with 
 
 Normal development and packaged builds omit demonstration workflows, simulated providers and sample notes. The automated suite keeps protocol doubles and disposable inputs in tests. `npm run test:e2e` builds a separate acceptance target under `.cache/acceptance` for historical workflow checks. Run `npm run build` and then `npm run test:production` to verify the normal target with disposable profiles. Packaging checks for leaked test resources and demo content.
 
-Use `npm run test:antigravity-local` for a simulated terminal login, empty-profile ACP handshake and authentication refusal. The login test requires `cc` and `/usr/bin/script` from util-linux. Optional desktop CLI checks also need `cc`. Only run `npm run test:antigravity-catalog` for an authorized signed-in metadata check.
+Use `npm run test:antigravity-local` for simulated login, empty-profile ACP, authentication refusal, agent discovery and revocation during startup. This needs `cc` and `/usr/bin/script` from util-linux. Optional desktop CLI checks also need `cc`. With account authorization, `npm run test:antigravity-catalog` checks metadata and [`npm run test:antigravity-preflight`](docs/ANTIGRAVITY.md#startup-check) also inspects the dedicated CLI's startup event without sending a prompt.
 
 ## Linux packaging
 
@@ -83,7 +83,7 @@ The first build downloads packaging tools. Relay checks the AppImage launcher, d
 npm run dist:linux
 root="$PWD"
 work=$(mktemp -d)
-(cd "$work" && "$root/release/Relay-0.1.0-alpha.10.AppImage" --appimage-extract)
+(cd "$work" && "$root/release/Relay-0.1.0-alpha.11.AppImage" --appimage-extract)
 RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts ember-display.spec.ts objectgraph.spec.ts
 ```
@@ -91,7 +91,7 @@ RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
 To test the mounted image on a compatible Linux desktop, run the following command as a regular user. The test checks the running executable's read-only FUSE mount, renderer sandbox flags, SQLite, FTS5, network activity and shutdown. It rejects the extracted app and the unsandboxed test option.
 
 ```sh
-RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.10.AppImage" \
+RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.11.AppImage" \
   RELAY_TEST_STANDALONE=1 RELAY_TEST_MOUNTED=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts companion.spec.ts
 ```

@@ -19,7 +19,8 @@ int main(int argc, char **argv) {
         "--agent", "relay", "--model", NULL, "--input-format", "stream-json",
         "--output-format", "stream-json", "--print-timeout", "90s"};
     if (argc != 1 + sizeof(args)/sizeof(*args) ||
-        access(".agents/agents/relay.md", R_OK)) return 2;
+        access("/tmp/profile/.gemini/config/agents/relay.md", R_OK) ||
+        access(".agents/agents/relay.md", F_OK) == 0) return 2;
     for (int i = 1; i < argc; ++i)
         if (args[i-1] && strcmp(args[i-1], argv[i])) return 3;
     struct pollfd input = {STDIN_FILENO, POLLIN, 0};
@@ -27,7 +28,11 @@ int main(int argc, char **argv) {
     printf("{\"event\":\"init\",\"init\":{\"tools\":[],\"model\":\"%s\",\"agent\":\"relay\",\"permission_mode\":\"request-review\"}}\n", argv[7]);
     fflush(stdout);
     char line[8192];
-    if (!fgets(line, sizeof line, stdin) || !strstr(line, "\"event\":\"user\"") ||
+    if (!fgets(line, sizeof line, stdin)) return 4;
+    FILE *marker = fopen("/tmp/profile/received", "w");
+    if (!marker) return 6;
+    fclose(marker);
+    if (!strstr(line, "\"event\":\"user\"") ||
         !strstr(line, "fixture request") || getchar() != EOF) return 4;
     puts("{\"event\":\"step_update\",\"step_update\":{\"step_type\":\"agent_response\",\"text_delta\":\"Fixture streaming\"}}");
     fflush(stdout);

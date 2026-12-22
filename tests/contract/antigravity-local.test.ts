@@ -14,6 +14,13 @@ import {
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { Readable, Writable } from "node:stream";
+import {
+  AntigravityAdapter,
+  AntigravityProvider,
+  findAgy,
+  prepareAgyStream,
+} from "../../src/core/adapters/antigravity";
+import { ModelError } from "../../src/core/adapters/model";
 import { isolatedCli, stopGroup } from "../../src/core/adapters/isolation";
 
 it("promotes only verified sign-ins and reuses an existing profile in a terminal", () => {
@@ -113,13 +120,12 @@ it("negotiates installed Antigravity ACP and requires authentication before an e
 }, 20000);
 
 it("blocks the headless adapter in a private signed-out profile", async () => {
-  const { AntigravityAdapter } =
-    await import("../../src/core/adapters/antigravity");
   const temp = mkdtempSync("/tmp/relay-empty-agy-");
   const agent = new AntigravityAdapter(
     join(homedir(), ".local/bin/agy"),
     temp,
     "gemini-helium-high",
+    () => {},
   );
   try {
     await agent.open();
@@ -131,3 +137,58 @@ it("blocks the headless adapter in a private signed-out profile", async () => {
     rmSync(temp, { recursive: true, force: true });
   }
 }, 30000);
+
+it("finds RELAY in an isolated home without trusting a workspace or changing the profile", () => {
+  const temp = mkdtempSync("/tmp/relay-discovery-");
+  const profile = join(temp, "profile");
+  mkdirSync(profile, { mode: 0o700 });
+  const config = join(profile, ".gemini/config/agents");
+  mkdirSync(config, { recursive: true });
+  try {
+    const binary = findAgy(homedir())!;
+    const spec = prepareAgyStream(binary, profile, temp, "unused");
+    const args = spec.args
+      .slice(0, spec.args.lastIndexOf("/bin/agy") + 1)
+      .filter((arg) => arg !== "--share-net");
+    const names = execFileSync(spec.command, [...args, "agents"], {
+      cwd: temp,
+      env: spec.env,
+      timeout: 10000,
+      encoding: "utf8",
+    });
+    expect(names.trim().split(/\s+/)).toContain("relay");
+    expect(readdirSync(config)).toEqual([]);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}, 15000);
+
+it("rechecks the grant after initialization and withholds the prompt on revocation", async () => {
+  const home = mkdtempSync("/tmp/relay-grant-");
+  const bin = join(home, ".local/bin");
+  const profile = join(home, ".local/share/relay-agy");
+  try {
+    mkdirSync(bin, { recursive: true });
+    mkdirSync(profile, { recursive: true, mode: 0o700 });
+    execFileSync("cc", ["tests/fixtures/agy.c", "-o", join(bin, "agy")]);
+    chmodSync(join(bin, "agy"), 0o700);
+    const provider = new AntigravityProvider(home);
+    const info = await provider.discover(AbortSignal.timeout(5000));
+    let checks = 0;
+    const agent = provider.create(info.models[0], () => {
+      if (++checks === 2) throw new ModelError("policy");
+    });
+    try {
+      await agent.open();
+      await expect(
+        agent.runTurn("fixture request").next(),
+      ).rejects.toMatchObject({ kind: "policy" });
+      expect(checks).toBe(2);
+      expect(readdirSync(profile)).not.toContain("received");
+    } finally {
+      agent.close();
+    }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}, 15000);

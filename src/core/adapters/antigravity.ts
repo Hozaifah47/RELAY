@@ -94,6 +94,36 @@ function launch(
   if (!spec) throw new ModelError("policy");
   return spec;
 }
+export function prepareAgyStream(
+  binary: string,
+  profile: string,
+  temp: string,
+  model: string,
+) {
+  const agent = join(temp, "relay.md");
+  writeFileSync(agent, agentDefinition, { mode: 0o600 });
+  return launch(
+    binary,
+    profile,
+    [
+      "--no-server",
+      "--sandbox",
+      "--disable-slash-commands",
+      "--agent",
+      "relay",
+      "--model",
+      model,
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json",
+      "--print-timeout",
+      "90s",
+    ],
+    agent,
+  );
+}
+
 export class AntigravityProvider implements AgentProvider {
   readonly initial: Catalog;
   private profile: string;
@@ -188,7 +218,7 @@ export class AntigravityProvider implements AgentProvider {
       };
     }
   }
-  create(model: Candidate) {
+  create(model: Candidate, recheck: () => void) {
     if (
       !this.binary ||
       model.provider !== provider ||
@@ -196,7 +226,7 @@ export class AntigravityProvider implements AgentProvider {
       findAgy(this.home) !== this.binary
     )
       throw new ModelError("policy");
-    return new AntigravityAdapter(this.binary, this.profile, model.id);
+    return new AntigravityAdapter(this.binary, this.profile, model.id, recheck);
   }
 }
 const frame = z.object({
@@ -224,7 +254,7 @@ const frame = z.object({
     .optional(),
 });
 // A caller can diagnose a rejection without logging any provider-supplied values.
-class StreamPolicyError extends ModelError {
+export class StreamPolicyError extends ModelError {
   constructor(
     readonly check:
       | "initialization"
@@ -303,6 +333,7 @@ export class AntigravityAdapter implements AgentAdapter {
     private binary: string,
     private profile: string,
     private model: string,
+    private recheck: () => void,
   ) {}
   probe() {
     return {
@@ -320,28 +351,13 @@ export class AntigravityAdapter implements AgentAdapter {
     if (!this.openId || this.child) throw new ModelError("policy");
     const temp = mkdtempSync(join(tmpdir(), "relay-agent-"));
     try {
-      const agent = join(temp, "relay.md");
-      writeFileSync(agent, agentDefinition, { mode: 0o600 });
-      const spec = launch(
+      const spec = prepareAgyStream(
         this.binary,
         this.profile,
-        [
-          "--no-server",
-          "--sandbox",
-          "--disable-slash-commands",
-          "--agent",
-          "relay",
-          "--model",
-          this.model,
-          "--input-format",
-          "stream-json",
-          "--output-format",
-          "stream-json",
-          "--print-timeout",
-          "90s",
-        ],
-        agent,
+        temp,
+        this.model,
       );
+      this.recheck();
       const child = (this.child = spawn(spec.command, spec.args, {
         env: spec.env,
         detached: true,
@@ -366,6 +382,7 @@ export class AntigravityAdapter implements AgentAdapter {
           clearTimeout(timer);
           if (expired || this.child !== child || !child.stdin.writable)
             throw new ModelError("interrupted");
+          this.recheck();
           child.stdin.end(
             JSON.stringify({ event: "user", message: { content: prompt } }) +
               "\n",

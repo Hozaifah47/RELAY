@@ -21,11 +21,19 @@ The [setup command](../scripts/login-antigravity.mjs) runs the official CLI insi
 
 Choose a role or model and enter a task. Optionally choose an authorized worker graph and enter node IDs from F3. **Preview agent task** shows the serialized request. **Review send** requires a fresh native approval within two minutes. **Stop task** cancels that process. Global Stop cancels all managed work. Cancellation cannot recall submitted text. Local only clears provider tasks. Use workspace permissions to block or unblock the provider.
 
+## Startup check
+
+With permission to use a dedicated, unbilled account, run `npm run test:antigravity-preflight` from the repository. This [opt-in test](../tests/contract/agy-preflight.test.ts) checks the catalog, selects a listed lightweight model when available and starts the same isolated headless CLI as the adapter. It holds stdin open, stops at initialization and checks that zero prompt bytes were written. The CLI can contact Google during startup. No model reply is requested.
+
+On 1.6.1 the expected result is `tools-enabled`. A passing test confirms the block. Other versions must report an empty tool list, the requested model, the RELAY agent and request-review mode. The check never grants permission to send a task. A live generation needs separate authorization.
+
+During diagnosis, `agy agents` did not list the workspace definition in a disposable directory. RELAY now mounts its definition read-only at `~/.gemini/config/agents/relay.md` inside the sandbox. An in-memory mount hides the profile's original configuration. The [offline test](../tests/contract/antigravity-local.test.ts) verifies discovery at the new location. Both paths still reported 60 tools on signed-in startup with 1.6.1. No project trust or host configuration change is required.
+
 ## Verified surface
 
 On 21 December 2026 the isolated session survived restart and agy 1.6.1 returned eight models and two quota windows. The first approved text-only attempt stopped at a generic policy check. A separately authorized diagnostic on main `3a4312f` stopped with `tools-enabled`. Both used the earlier implementation, which wrote the prompt before inspecting the initialization event. No reply was verified. The tool list alone does not establish that any tool executed or that quota was consumed. Neither request was automatically retried.
 
-Starting with alpha.6, eligible CLIs must send a valid initialization event before receiving any prompt bytes. RELAY waits up to ten seconds. Missing or nonempty tools, an unexpected identity or an unapproved permission mode block the prompt. A CLI that waits for input before announcing its tools cannot be used for this route. Test compatibility with an empty profile and local fixtures first. Any further live submission requires fresh approval.
+Starting with alpha.6, eligible CLIs must send a valid initialization event before receiving any prompt bytes. RELAY waits up to ten seconds. Missing or nonempty tools, an unexpected identity or an unapproved permission mode block the prompt. A CLI that waits for input before announcing its tools cannot be used for this route. Alpha.11 rechecks the task grant before launch and immediately before writing the prompt. Test compatibility with an empty profile and local fixtures first. Any further live submission requires fresh approval.
 
 Only current listings become candidates. Routing uses role, task complexity, capabilities, capacity, recent latency, available cost estimates and remaining quota.
 
