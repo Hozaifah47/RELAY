@@ -1,4 +1,25 @@
-# RELAY · alpha.12
+# RELAY · alpha.13
+
+## 22 December 2026 · Reviewed source edits
+
+Phase 10 remains open. Main `d544209f2e3874df6f655aed56efae2b3f5d9ce7` includes the [single-file source workflow](RELAY-CORE.md#review-a-source-edit). A fresh fetch confirmed the commit and all branch tips were in main. The [handler](../src/core/source-edit.ts) checks the source revision before sending, applying and undoing. The user reviews the proposed replacement separately, even in Autopilot. Syntax and staging checks in this revision do not test behavior. Recovery limits are in the [architecture notes](ARCHITECTURE.md#reviewed-source-edits).
+
+### Recovered verification record
+
+The previous session's clean checkout and logs identify this exact main revision. They report Node 24.24.0, npm 10.9.9 and Electron 45.8.1. The suites overlap.
+
+- `npm test` passed 264 cases. The workflow, tool, team, gateway and ObjectGraph suites passed 14, 13, 25, 22 and 38. `test:cli-local` passed seven installed CLI cases with simulated replies, `test:antigravity-local` passed five offline cases and `test:ember` passed ten supplied and three integration cases.
+- `bench:team` took 218 and 177 ms. `bench:og` retrieved 298 tokens versus 54,694 across 1,204 nodes, with 3/3 recall, 10/11 cache hits, a 7.42 ms warm median and 9.29 ms dispatch.
+- `RELAY_TEST_CLI=1 npm run verify:foundation` passed runtime, type, lint, format, build, 24 focused and 28 desktop cases. Five conditional cases were skipped. `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` passed four Xvfb cases. First and repeat launch took 995 and 710 ms. Process-tree RSS was 880,208 KiB idle and peaked at 1,094,204 KiB over five two-worker samples, including shared pages.
+- `npm run dist:linux` produced the unpublished 130,897,746-byte AppImage. Recomputed SHA-256 matched the build log at `d6764633358af85af83887d2c6fd906532d0801fa7738b1cb695c44a8bcba1d4`. Private Xorg passed 15 extracted package cases. The offline guest reported a read-only FUSE mount, renderer sandbox, SQLite, FTS5, clean exit, no observed network activity and six desktop passes. The alpha.13 launcher passed 11 private X11 cases.
+
+### Local model follow-up
+
+The original one-off harness stopped on a syntax error. A corrected disposable copy ran on private Xvfb with `release/desktop-alpha.13/relay-ember`, installed Codex and OpenCode, synthetic JSON and local Ollama `qwen2.5-coder:3b`. A loopback relay matched both messages to their previews and rejected paths and filenames. Both responses were 11 characters. Each changed the count as requested, matched the bytes read after application and restored the original after undo. Dialogs were automated. No signed-in generation, external model submission or existing profile was used. The tracked [desktop test](../tests/e2e/cli.spec.ts) uses simulated replies.
+
+Next, add bounded behavioral checks alongside the diff. Native account execution, a compatible Antigravity turn, physical display testing and final main verification remain open. No stable tag.
+
+## Previous checkpoint · alpha.12
 
 ## 22 December 2026 · Scoped agent files
 
