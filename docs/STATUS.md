@@ -1,4 +1,50 @@
-# RELAY · alpha.11
+# RELAY · alpha.12
+
+## 22 December 2026 · Scoped agent files
+
+Phase 10 remains open. Tested main `82c816829ec366e96bb1faffe384c4cb7eeea449` includes the [file workflow](https://github.com/Hozaifah47/RELAY/commit/d8f2ad305f805384dadfcad5cce4541b394d77f1) and a test timing adjustment. Guarded fast-forwards included all local and remote branch tips. A fresh fetch confirmed the revision. The [operator guide](RELAY-CORE.md#delegate-a-markdown-file) covers Team, permission modes and recovery.
+
+### First file workflow
+
+- [Team](../src/renderer/ProviderTasks.tsx) defaults to replies. With a selected folder, request a single new Markdown document. Observe blocks runs and writes. Supervised shows the exact draft and target in a second dialog. Autopilot can grant one new file at send time. The choice resets after preview. Settings can block file creation for an individual provider without blocking replies.
+- [Codex](../src/core/adapters/codex.ts) uses App Server file operations at a fixed path inside the task sandbox. [RELAY](../src/core/agent-file.ts) stages OpenCode and other eligible providers in disposable directories. The agent cannot choose the target, mount the project or run host commands. Only RELAY can publish. It checks permissions, folder identity and the content digest, creates exclusively and verifies by reopening the file.
+- [Task tests](../tests/unit/delegation.test.ts) cover denial, concurrent grants, revocation, changed folders, links, conflicts, incomplete receipts and restart. History keeps the generated name and state. An interrupted write requires inspection. Unsaved drafts are transient and writes never replay automatically.
+
+### Verification
+
+The feature branch passed the full suite before integration, including four private Xorg and six production cases. The first package run at `d8f2ad3` hit a five-second Playwright timeout on the OpenCode save while a guest was running. The unchanged package passed alone. Two [CLI assertions](../tests/e2e/cli.spec.ts) now allow 15 seconds. The workflow passed three consecutive runs with no change to product timeouts or grants.
+
+A fresh clone of main used Node 24.24.0, npm 10.9.9 and Electron 45.8.1. Ran `npm ci --prefer-offline --no-audit --no-fund` and `npm run browser:install`. The following suites overlap.
+
+| Commands | Results |
+| --- | --- |
+| `npm test`, `test:workflows`, `test:tools`, `test:team`, `test:gateway`, `test:og` | 233 unit, 14 workflow, 13 tool, 25 team, 22 gateway and 38 ObjectGraph cases passed. |
+| `test:cli-local`, `test:antigravity-local`, `test:ember` | Seven installed CLI cases, five isolated Antigravity cases and ten supplied plus three integration Ember tests passed. The [CLI contracts](../tests/contract/cli-local.test.ts) used simulated model replies. |
+| `bench:team`, `bench:og` | Paired workers took 209 ms and 163 ms. At 1,204 nodes, retrieval used 300 tokens versus 54,696 for the entire graph. Recall was 3/3 with 10/11 cache hits, a 5.90 ms warm median and 4.64 ms dispatch. |
+| `RELAY_TEST_CLI=1 npm run verify:foundation` | Runtime checks, types, lint, formatting, builds, 24 focused cases and 28 desktop cases passed. Five conditional cases ran separately. |
+| `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` | Four Xvfb cases passed, including 125% resizing. |
+
+The test profile opened in 1,115 ms and reopened in 707 ms. Indexing took 32 ms and search took 25 ms. Process-tree RSS was 871,300 KiB idle and reached 1,093,976 KiB over five two-worker samples. RSS can count shared memory multiple times. Yggdrasil opened 1,000 nodes in 208 ms. Median and p95 focus frame intervals were 16.7 ms.
+
+### Package and launcher
+
+`npm run dist:linux` produced an unpublished `Relay-0.1.0-alpha.12.AppImage` of 130,791,027 bytes with SHA-256 `02d68f315b63752e24ea9eb2b4a65b96a2b86a1b5cdd17a4cfa1dc6343f6f24d`. The demo scan passed. Seven Ember files matched the supplied runtime byte for byte. The extracted `app.asar` was identical to the first build's archive.
+
+- The extracted package used the [existing system sandbox helper](EMBER-REVIEW.md#ubuntu-xwayland-shortcut). With `RELAY_BINARY` set to AppRun, `RELAY_TEST_CLI=1 RELAY_TEST_STANDALONE=1 npm run test:ember:xorg -- clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts ember-display.spec.ts objectgraph.spec.ts cli.spec.ts personal.spec.ts` passed 15 cases on private composited Xorg. Xvfb covered the separate resize case. The compositor logged transient X11 window and region errors. The checkout stayed clean.
+- An offline KVM guest on Linux 7.0.0-48-generic passed read-only FUSE startup, the renderer sandbox check and six desktop tests. On removal of the second virtual display, Ember moved back to the primary and disappeared on restore. Both standalone runs checked 125% startup, SQLite, FTS5 and clean exit. Neither saw Chromium web requests or app-owned TCP or UDP sockets in ten samples.
+- The side-by-side launcher `release/desktop-alpha.12/relay-ember` passed 11 cases with disposable profiles. With `RELAY_BINARY` set to the launcher, the command was `RELAY_TEST_CLI=1 bash scripts/test-ember-x11.sh clean.spec.ts core.spec.ts companion.spec.ts cli.spec.ts provider.spec.ts`. The desktop shortcut now targets alpha.12 and retained its executable and trusted flags. The existing user profile and earlier builds stayed in place. Build output remains outside Git.
+
+### Local model check
+
+A separate, one-off check used the packaged launcher, installed Codex and OpenCode, and local Ollama with `qwen2.5-coder:3b`. It used a temporary profile, automated dialog choices and two synthetic checklist requests. A loopback relay compared each outgoing message with the preview before forwarding it to the local model. Neither request contained the project path. The first Codex save was denied and the folder stayed empty. A second review authorized the save. OpenCode used one explicit Autopilot grant. Two new Markdown files matched the two distinct streamed replies (93 and 131 characters). The temporary profile and files were removed. No signed-in generation or external model request was made. The [repeatable desktop case](../tests/e2e/cli.spec.ts) uses simulated replies.
+
+### Remaining Phase 10 checks
+
+Extend the isolated workflow to selected source snapshots and reviewed edits with conflict detection and verification. The current feature creates one new Markdown file per task. Arbitrary commands, changes to existing files and native account tasks remain blocked. Antigravity 1.6.1 still announces tools and stays catalog-only. A live turn needs a compatible version and fresh authorization for an unbilled submission. Verify two physical displays on composited Xorg and repeat acceptance and packaging on final main after further code changes. No stable tag.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md. Continue Phase 10 on main. Prioritize scoped CLI orchestration. Preserve the current launcher, profiles and permission boundaries.” Use low GPT-6.3 Astra effort for routine review and high for the remaining orchestration, isolation and hardware checks.
+
+## Previous checkpoint · alpha.11
 
 ## 22 December 2026 · Antigravity startup and consent
 
