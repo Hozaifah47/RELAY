@@ -117,6 +117,8 @@ Use a trusted local server with a streaming chat model already installed. The de
 3. Under **Preferred model**, choose the entry prefixed with the CLI name. Enter the task and choose **Preview agent task**. In **Review send**, check the CLI, endpoint, model and complete prompt. The CLI and model receive the reviewed text.
 4. Use **Stop task** to interrupt the turn. Submitted text cannot be recalled. Check **Recent tasks** for outcomes. You can keep an unrelated terminal session running throughout.
 
+Each [OpenCode review](ARCHITECTURE.md#reviewed-opencode-sessions) covers one text turn. If the CLI switches mode, requests a tool or sends an unexpected message, RELAY stops the task. Check **Recent tasks** and the service's usage history before deciding whether to start a new review. The service might already have received the request.
+
 For a different local port, use the following command in a development checkout. The endpoint must have no credentials in the URL, query, fragment or trailing slash. Use a literal loopback address for HTTP. If a custom loopback address is configured, it replaces the default. A remote endpoint and the default loopback endpoint can coexist.
 
 ```sh

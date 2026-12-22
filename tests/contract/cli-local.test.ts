@@ -1,4 +1,5 @@
 import { it, expect, vi } from "vitest";
+import { Acp } from "../../src/core/adapters/acp";
 import { CliModelProvider } from "../../src/core/adapters/cli-provider";
 import { CompatibleProvider } from "../../src/core/adapters/compatible";
 import { Relay } from "../../src/core/relay";
@@ -15,6 +16,26 @@ import { tmpdir } from "node:os";
 import { discover } from "../../src/main/discovery";
 import { CliSessions } from "../../src/core/cli";
 import { Store } from "../../src/core/store";
+
+it("keeps a real empty OpenCode session unavailable for direct turns", async () => {
+  const installed = discover(undefined, undefined, "opencode");
+  if (!installed) throw Error("OpenCode is required.");
+  const cli = new Acp("OpenCode", "/tmp", installed);
+  try {
+    const session = await cli.openEmpty(() => {});
+    expect(session.session).toMatch(/^ses_/);
+    expect(cli.probe().capabilities).toEqual([]);
+    await expect(cli.runTurn("blocked").next()).rejects.toThrow(
+      "No ACP session",
+    );
+    await expect(cli.open(session.session)).rejects.toThrow(
+      "Installed CLI turns blocked",
+    );
+    expect(() => cli.respondToApproval()).toThrow("disabled");
+  } finally {
+    cli.close();
+  }
+}, 20000);
 
 it("opens both isolated CLI sessions, stops independently, rejects stale stops and closes on global stop", async () => {
   const home = mkdtempSync(join(tmpdir(), "relay-cli-"));

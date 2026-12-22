@@ -96,7 +96,15 @@ The worker checks the reviewed text against the CLI request. It builds the serve
 
 The [worker](../src/core/worker.ts) adds Codex-API and OpenCode-API only with explicit launch configuration, a compatible HTTPS service and a key. [Delegation](../src/core/delegation.ts) requires the selected provider and model, applies the service and runtime restrictions, and rejects personal use. The [compatible adapter](../src/core/adapters/compatible.ts) keeps the key private, rejects redirects, filters model identifiers containing the key and checks streamed text across fragment boundaries for an exact key echo. A malicious service could encode or retain data. Only use a trusted service.
 
-The bridge never mounts terminal profiles. Installed OpenCode 2.2.7 returned model and mode on ACP session creation. Those fields did not confirm effective tool restrictions. Signed-in OpenCode remains blocked.
+### Reviewed OpenCode sessions
+
+For local and API tasks the [ACP client](../src/core/adapters/acp.ts) requires exactly one `relay` mode and one `relay/reviewed` model selection. A separate current mode, if present, must agree. These are internal bridge settings. The worker sends the reviewed model ID to the chosen endpoint. Each bridge accepts one turn.
+
+The client checks incoming ACP messages before the SDK can discard a malformed notification and continue. The only permitted notifications are a command list and text chunks for the active session. The client ignores the command list. A permission request, tool call, configuration change, unexpected session ID or unsupported update closes the bridge. A later answer cannot complete the failed turn. Text already submitted to a service cannot be recalled.
+
+The [protocol tests](../tests/unit/opencode-review.test.ts) use a [disposable peer](../tests/fixtures/opencode-review.cjs) that follows an invalid event with plausible text. The [installed CLI tests](../tests/contract/cli-local.test.ts) check that a separate empty session refuses direct turns and resume, then exercise the reviewed bridge with simulated replies. The bridge never mounts terminal profiles.
+
+With an empty home, OpenCode 2.2.7 reported model and mode on `session/new`. Its `initialize` extensions described child session updates and steering. None of these fields confirm what tools the agent can use. Closing a session after a tool event cannot undo an action the CLI has already taken. Signed-in OpenCode stays blocked.
 
 ### Isolated Codex account tasks
 

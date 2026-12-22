@@ -8,6 +8,22 @@ import type { AgentAdapter, AgentEvent } from "./agent";
 import { modelName, type Installation } from "../../shared/connections";
 import { z } from "zod";
 import { Transient } from "../orchestration";
+// Check the decoded frame before SDK dispatch. Otherwise a malformed notification
+// can be logged and skipped, leaving a later answer eligible for completion.
+const reviewedUpdate = z.object({
+  sessionId: z.string().min(1),
+  update: z.discriminatedUnion("sessionUpdate", [
+    z.object({
+      sessionUpdate: z.literal("available_commands_update"),
+      availableCommands: z.array(z.unknown()),
+    }),
+    z.object({
+      sessionUpdate: z.literal("agent_message_chunk"),
+      content: z.object({ type: z.literal("text"), text: z.string() }),
+    }),
+  ]),
+});
+
 export const profiles = { OpenCode: "opencode", Antigravity: "agy" } as const;
 export class Acp implements AgentAdapter {
   private connection?: acp.ClientConnection;
@@ -16,6 +32,7 @@ export class Acp implements AgentAdapter {
   private canLoad = false;
   private text = "";
   private negotiated = false;
+  private turn: "ready" | "running" | "finished" = "ready";
   constructor(
     public runtime: keyof typeof profiles,
     private cwd: string,
@@ -71,6 +88,24 @@ export class Acp implements AgentAdapter {
       Writable.toWeb(processChild.stdin) as WritableStream<Uint8Array>,
       Readable.toWeb(processChild.stdout) as ReadableStream<Uint8Array>,
     );
+    if (this.bridge) {
+      stream.readable = stream.readable.pipeThrough(
+        new TransformStream({
+          transform: (frame, controller) => {
+            if (
+              "method" in frame &&
+              ("id" in frame ||
+                frame.method !== "session/update" ||
+                !reviewedUpdate.safeParse(frame.params).success)
+            ) {
+              this.close();
+              return;
+            }
+            controller.enqueue(frame);
+          },
+        }),
+      );
+    }
     const connection = (this.connection = acp
       .client()
       .onRequest("session/request_permission", () => ({
@@ -78,17 +113,15 @@ export class Acp implements AgentAdapter {
       }))
       .onNotification("session/update", ({ params }) => {
         const update = params.update;
+        if (params.sessionId !== this.session) {
+          if (this.bridge) this.close();
+          return;
+        }
         if (
-          this.bridge &&
-          (update.sessionUpdate === "tool_call" ||
-            update.sessionUpdate === "tool_call_update")
-        )
-          this.close();
-        if (
-          params.sessionId === this.session &&
           update.sessionUpdate === "agent_message_chunk" &&
           update.content.type === "text"
         ) {
+          if (this.bridge && this.turn !== "running") return this.close();
           this.text += update.content.text;
           if (this.text.length > 8192) this.close();
         }
@@ -123,16 +156,22 @@ export class Acp implements AgentAdapter {
       .string()
       .regex(/^ses_[A-Za-z0-9]{1,80}$/)
       .parse(response.sessionId);
-    const model = modelName.safeParse(
-      response.configOptions?.find((c) => c.id === "model")?.currentValue,
-    );
-    if (
-      this.bridge &&
-      (model.data !== "relay/reviewed" ||
-        response.configOptions?.find((c) => c.id === "mode")?.currentValue !==
-          "relay")
-    )
-      throw Error("Unexpected agent settings.");
+    const options = response.configOptions ?? [];
+    const models = options.filter((c) => c.id === "model");
+    const model = modelName.safeParse(models[0]?.currentValue);
+    if (this.bridge) {
+      const modes = options.filter((c) => c.id === "mode");
+      if (
+        models.length !== 1 ||
+        model.data !== "relay/reviewed" ||
+        modes.length !== 1 ||
+        modes[0].currentValue !== "relay" ||
+        (response.modes && response.modes.currentModeId !== "relay")
+      ) {
+        this.close();
+        throw Error("Unexpected agent settings.");
+      }
+    }
     return { session, model: model.data };
   }
   async open(resume?: string) {
@@ -163,10 +202,12 @@ export class Acp implements AgentAdapter {
   async *runTurn(prompt: string): AsyncGenerator<AgentEvent> {
     if (
       (!this.bridge && typeof this.fixture !== "string") ||
+      (this.bridge && this.turn !== "ready") ||
       !this.connection ||
       !this.session
     )
       throw Error("No ACP session.");
+    if (this.bridge) this.turn = "running";
     this.text = "";
     const result = await this.connection.agent
       .request("session/prompt", {
@@ -176,7 +217,9 @@ export class Acp implements AgentAdapter {
       .catch(() => {
         throw new Transient("Turn interrupted.");
       });
-    if (result.stopReason !== "end_turn") throw Error("Incomplete response.");
+    if (this.bridge) this.turn = "finished";
+    if (!this.session || result.stopReason !== "end_turn")
+      throw Error("Incomplete response.");
     yield { kind: "message", text: this.text };
     yield { kind: "end", status: "completed" };
   }
@@ -190,6 +233,7 @@ export class Acp implements AgentAdapter {
       });
   }
   close() {
+    this.session = "";
     this.bridge?.close();
     this.connection?.close();
     stopGroup(this.child);

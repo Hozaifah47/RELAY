@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 0.1.0-alpha.17 candidate
+
+- Check the mode and model once per reviewed OpenCode session and reject conflicting settings. Limit each session to a single approved turn.
+- Stop a local or API task if OpenCode changes settings, requests an action or sends an unexpected update. A later text reply cannot complete that task. Dedicated OpenCode accounts remain disabled.
+
 ### 0.1.0-alpha.16 candidate
 
 - Preserve an unverified Codex login in a separate private directory. Retry with `npm run login:codex -- --resume`. Add `--online` for workspaces that require verification with OpenAI.
