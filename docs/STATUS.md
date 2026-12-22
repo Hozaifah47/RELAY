@@ -1,4 +1,55 @@
-# RELAY · alpha.13
+# RELAY · alpha.14
+
+## 22 December 2026 · Local checks for agent edits
+
+Phase 10 remains open. Tested main [`7071c95`](https://github.com/Hozaifah47/RELAY/commit/7071c95eb710c1d9c2aab32f4394fdf0d6c0836e) includes the recovered [alpha.13 checkpoint](#22-december-2026--reviewed-source-edits) and the [function check workflow](RELAY-CORE.md#check-a-javascript-function). A fresh fetch found every local and remote branch tip in main after fast-forward integration.
+
+### What changed
+
+In Team, choose **Source edit · review changes → Add function check**. Pick a synchronous export from a standalone `.js` or `.mjs` module. Review up to six cases alongside the outgoing prompt. Each case stays local and runs on the returned draft in its own [QuickJS runtime](ARCHITECTURE.md#local-function-checks). Results appear [above the diff](screenshots/behavior-1366.png). A mismatch, error, unavailable worker or timeout blocks Apply. Successful checks still need a separate edit decision in all modes that allow writes.
+
+Cases use JSON scalar inputs and expected values. Imports, host APIs, asynchronous results, project tests and type checking are outside this check. Other supported files retain syntax and stage verification. History records the outcomes and draft digest without test inputs, source, filename or return values. Stop, permission changes and stale sources invalidate in-flight work. A failed apply cannot recreate missing evidence. Dismissal or restart clears undo.
+
+### Clean main verification
+
+The feature branch passed before integration. A fresh clone of main used Node 24.24.0, npm 10.9.9 and Electron 45.8.1. Ran `npm ci --prefer-offline --no-audit --no-fund`, then `npm run browser:install` with the cached matching browser. The suites overlap.
+
+- `npm test` passed 288 tests, including [worker isolation](../tests/unit/source-check.test.ts) and [edit authorization and recovery](../tests/unit/delegation.test.ts). Ran `npm run` with `test:workflows`, `test:tools`, `test:team`, `test:gateway` and `test:og`. All passed with 14, 13, 25, 22 and 38 cases respectively.
+- `test:cli-local` passed seven cases using installed Codex 0.179.0 and OpenCode 2.2.7 with simulated responses. `test:antigravity-local` passed five offline cases. `test:ember` passed ten supplied and three integration cases.
+- `bench:team` took 260 and 199 ms with two test workers. `bench:og` used 297 tokens versus 54,693 across 1,204 nodes, with 3/3 recall, 10/11 cache hits, a 6.34 ms warm median and 6.72 ms dispatch.
+
+The initial clean desktop run overlapped a local Ollama check. Playwright found **Restore checkpoint** but exceeded the four-second click timeout. The model turn also timed out. Swap usage exceeded 3 GiB and some launches took over 15 seconds. Both runs used disposable profiles. No application or test timeouts were changed.
+
+The same clean checkout repeated the suites separately from generation. `RELAY_TEST_CLI=1 npm run verify:foundation` passed Node and Electron SQLite, FTS5, types, lint, formatting, builds, 24 focused cases and 28 desktop cases. Five conditional cases ran in other configurations. `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` passed four Xvfb cases, including 125% resizing. The [CLI desktop case](../tests/e2e/cli.spec.ts) exercised the form, withheld inputs from the simulated model, checked the native prompts and applied by keyboard. The [case editor](screenshots/cases-1024.png) and [narrow review](screenshots/behavior-360.png) use disposable data.
+
+First and repeat launch took 3,122 and 986 ms. Indexing took 94 ms and search took 61 ms. Process-tree RSS measured 835,380 KiB idle and reached 1,052,848 KiB over five two-worker samples. Shared memory may count more than once. Yggdrasil opened 1,000 nodes in 225 ms. Median and p95 focus frame intervals were 16.7 ms.
+
+### Linux package
+
+The first feature build hit a GitHub DNS failure. The retry and clean build used `npm run dist:linux -- "-c.electronDist=$zip"` with the cached Electron 45.8.1 Linux x64 archive checked against the pinned package's checksums. No publishing. The clean `release/Relay-0.1.0-alpha.14.AppImage` is 131,270,786 bytes, SHA-256 `b2a6b2124e7732dab4d95bacd5b9535812a84506398d0484ad4ea76ada654a1e`. The feature and clean AppImages differed. Both contained identical `app.asar` bytes. The demo scan passed and seven bundled Ember files matched the supplied runtime.
+
+With `RELAY_BINARY` set to the extracted AppRun using the [existing sandbox helper](EMBER-REVIEW.md#ubuntu-xwayland-shortcut), `RELAY_TEST_CLI=1 RELAY_TEST_STANDALONE=1 npm run test:ember:xorg -- clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts ember-display.spec.ts objectgraph.spec.ts cli.spec.ts personal.spec.ts` passed 15 cases including the packaged worker, virtual monitor removal and live scaling from 100% to 200% and back. Xvfb covered the separate resize check. The compositor logged transient X11 errors.
+
+An offline KVM guest running Linux 7.0.0-48-generic passed the read-only FUSE mount, renderer sandbox, secondary monitor placement, removal, restore and six desktop cases. Both standalone runs passed 125% startup, SQLite, FTS5 and shutdown. Neither observed Chromium web requests or app-owned TCP or UDP sockets in ten samples. The clean checkout remained unchanged.
+
+### Launcher and local model
+
+The side-by-side launcher `release/desktop-alpha.14/relay-ember` uses the clean package and a copy of the existing wrapper. With `RELAY_BINARY` set to this launcher, `RELAY_TEST_CLI=1 bash scripts/test-ember-x11.sh clean.spec.ts core.spec.ts companion.spec.ts cli.spec.ts provider.spec.ts` passed 11 cases. The desktop shortcut, previous launchers and existing user profiles were left alone.
+
+Two separate one-off checks used private Xvfb, automated dialog choices, synthetic source and disposable profiles. The loopback harness checked the outgoing messages against the previews and rejected project paths, filenames and distinctive local case values.
+
+- Local Ollama `qwen2.5-coder:3b` returned fenced source through Codex in two isolated `.mjs` attempts. On the shorter `.js` request it returned fenced JavaScript through Codex and fenced JSON through OpenCode. Both failed the source format check. Neither offered Apply or changed the file. **A successful function check using a live model reply remains unverified.** Do not strip fences or bypass validation. No native account or external generation was used.
+- With a simulated raw JavaScript reply through the same installed CLIs, a deliberate mismatch on the Codex task blocked Apply and preserved the file. Both OpenCode cases passed. A separate review applied the exact draft and undo restored the original. The tracked [desktop test](../tests/e2e/cli.spec.ts) exercises a simulated passing edit. The [delegation suite](../tests/unit/delegation.test.ts) covers rejection and undo.
+
+### Remaining Phase 10 work
+
+Start with conflict and interruption tests for a coordinated multi-file proposal in an isolated workspace. Verify every base revision before writing. Simulate a change to the second file, loss of the final receipt and restart after the first write. Preserve intervening edits, require inspection of uncertain effects and verify that no action replays. Keep live apply limited to one file until recovery passes.
+
+Native account tasks remain blocked until each transport can enforce the permissions. Antigravity 1.6.1 remains catalog-only. A live turn needs a compatible version and fresh unbilled authorization. Only one physical output was connected. Two physical displays on composited Xorg and final verification after further code changes remain open. No stable tag.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md. Continue Phase 10 from main. Start with multi-file conflict and recovery tests. Preserve existing profiles, the launcher and permission boundaries.” Use low GPT-6.3 Astra effort for routine review and high for the remaining orchestration and isolation work.
+
+## Previous checkpoint · alpha.13
 
 ## 22 December 2026 · Reviewed source edits
 
