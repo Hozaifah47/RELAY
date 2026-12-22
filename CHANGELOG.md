@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 0.1.0-alpha.15 candidate
+
+- Review two checked source edits together in Team. Each task keeps its own prompt, provider, checks and undo. One approval covers the two displayed diffs.
+- Check both source revisions before writing and retain originals until both files and receipts are verified. An interruption flags the pair for inspection. RELAY never retries either edit automatically.
+
 ### 0.1.0-alpha.14 candidate
 
 - Check a JavaScript draft against up to six local cases. Review the exact inputs at send time and read each outcome beside the proposed changes. Failed checks block applying the edit.

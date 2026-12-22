@@ -2,6 +2,7 @@ import {
   canSend,
   modelAccessAllowed,
   sourceExtensions,
+  type Task,
 } from "../shared/delegation";
 import { exercises } from "../shared/build";
 import { checkLines } from "../shared/source-check";
@@ -314,36 +315,56 @@ async function openWindow() {
           const t = state.delegation.tasks.find((t) => t.id === id);
           if (!t) throw Error("Task unavailable.");
           if (cmd.op === "agentPublish" && t.edit) {
-            if (
-              t.turn ||
-              t.file ||
-              t.project !== state.project ||
-              !state.root ||
-              t.status !== "completed" ||
-              !t.edit.diff ||
-              t.edit.digest !== cmd.args.digest ||
-              !["checked", "applied"].includes(t.edit.state)
-            )
-              throw Error("Review this edit again.");
+            const second = cmd.args.withEdit;
             const undo = t.edit.state === "applied";
-            editQuestion = undo
-              ? "Restore the original file?"
-              : "Apply this source edit?";
-            detail = [
-              t.model.provider + " · " + t.model.id,
-              JSON.stringify(join(state.root, t.edit.path)),
-              undo
-                ? "Restore the previous contents only if the applied file is unchanged."
-                : (t.edit.check
+            if (second && undo) throw Error("Undo one edit at a time.");
+            const describe = (task: Task, digest: string) => {
+              const edit = task.edit;
+              if (
+                task.turn ||
+                task.file ||
+                task.project !== state.project ||
+                !state.root ||
+                task.status !== "completed" ||
+                !edit?.diff ||
+                edit.digest !== digest ||
+                edit.state !== (undo ? "applied" : "checked")
+              )
+                throw Error("Review this edit again.");
+              return [
+                task.model.provider + " · " + task.model.id,
+                JSON.stringify(join(state.root, edit.path)),
+                undo
+                  ? "Restore the previous contents only if the applied file is unchanged."
+                  : edit.check
                     ? "Syntax passed. Local QuickJS results for this draft\n" +
-                      checkLines(t.edit.check, t.edit.results)
-                    : "Syntax passed. No code was executed.") +
-                  "\nThis replaces the selected file. Review the changes before applying.",
-              "",
-              t.edit.diff,
-            ].join("\n");
+                      checkLines(edit.check, edit.results)
+                    : "Syntax passed. No code was executed.",
+                "",
+                edit.diff,
+              ].join("\n");
+            };
+            detail = describe(t, cmd.args.digest);
+            if (second) {
+              const other = state.delegation.tasks.find(
+                (item) => item.id === second.id,
+              );
+              if (!other || other.edit?.path === t.edit.path)
+                throw Error("Choose two different sources.");
+              editQuestion = "Apply both source edits?";
+              detail = [
+                "RELAY checks each file separately. An interruption can leave only the first file changed. Undo is per file.",
+                "First file\n" + detail,
+                "Second file\n" + describe(other, second.digest),
+              ].join("\n\n");
+            } else {
+              editQuestion = undo
+                ? "Restore the original file?"
+                : "Apply this source edit?";
+            }
           } else if (cmd.op === "agentPublish") {
             if (
+              cmd.args.withEdit ||
               t.turn ||
               t.project !== state.project ||
               !state.root ||

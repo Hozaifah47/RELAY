@@ -278,7 +278,7 @@ test("reviews each API catalog in Team and keeps both out of chat", async ({}, i
   }
 });
 
-test("reviews a Codex file, authorizes one OpenCode file and checks an isolated edit", async ({}, info) => {
+test("reviews a Codex file, authorizes one OpenCode file and applies two checked edits", async ({}, info) => {
   test.skip(process.env.RELAY_TEST_CLI !== "1", "Requires installed CLIs");
   const home = await mkdtemp(resolve(".cache/relay-file-"));
   const root = join(home, "notes");
@@ -591,7 +591,92 @@ test("reviews a Codex file, authorizes one OpenCode file and checks an isolated 
           path: info.outputPath("behavior-" + width + ".png"),
         });
       }
-      await action.press("Enter");
+      await app.evaluate(
+        ({ dialog }, [ts, js]) => {
+          dialog.showOpenDialog = async () => ({
+            canceled: false,
+            filePaths: [ts],
+          });
+          let declined = false;
+          dialog.showMessageBox = async (
+            _w,
+            o?: Electron.MessageBoxOptions,
+          ) => {
+            const detail = o?.detail ?? "";
+            let allow =
+              detail.startsWith("Share the full contents of") &&
+              detail.includes(ts) &&
+              detail.includes("Codex");
+            if (
+              o?.message === "Apply both source edits?" &&
+              o.defaultId === 0 &&
+              [
+                ts,
+                js,
+                "Codex",
+                "OpenCode",
+                "passed · adjustScore(-1) expects 0",
+                "+ export const sourceCheck = 2;",
+                "+ export const adjustScore = x => x + 1;",
+              ].every((line) => detail.includes(line))
+            ) {
+              allow = declined;
+              declined = true;
+            }
+            return { response: allow ? 1 : 0, checkboxChecked: false };
+          };
+        },
+        [source, modulePath],
+      );
+      await main
+        .getByLabel("Preferred model")
+        .selectOption({ label: "Codex · writer" });
+      await main
+        .getByRole("textbox", { name: "Task", exact: true })
+        .fill("Set the count to two.");
+      await main.getByLabel("Task output").selectOption("edit");
+      await click("Choose source and preview");
+      await click("Review send");
+      const choice = main
+        .getByRole("combobox", { name: "Review with" })
+        .first();
+      await expect(choice).toBeVisible({ timeout: 15000 });
+      expect(requests).toHaveLength(5);
+      expect(requests[4]).not.toMatch(/adjustScore|937|938|score\.ts/);
+      await expect(choice).toHaveValue("");
+      await choice.selectOption({ index: 1 });
+      const both = main.getByRole("button", { name: "Review both edits" });
+      for (const width of [1366, 1024, 360]) {
+        await page.setViewportSize({ width, height: 768 });
+        await both.focus();
+        await both.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        await expect(choice).toBeInViewport();
+        expect(await choice.evaluate((el) => el.clientWidth)).toBeGreaterThan(
+          250,
+        );
+        await expect(both).toBeInViewport();
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        ).toBe(true);
+        await page.screenshot({
+          path: info.outputPath("pair-" + width + ".png"),
+        });
+      }
+      await both.press("Enter");
+      await expect(page.getByText(/Permission denied/).first()).toBeVisible();
+      expect(await readFile(source, "utf8")).toBe(initial);
+      expect(await readFile(modulePath, "utf8")).toBe(base);
+      await both.press("Enter");
+      await expect(
+        main.getByRole("button", { name: "Review undo" }),
+      ).toHaveCount(2);
+      expect(await readFile(source, "utf8")).toBe(
+        "export const sourceCheck = 2;",
+      );
+      expect(requests).toHaveLength(5);
+
       await expect
         .poll(() => readFile(modulePath, "utf8"))
         .toBe("export const adjustScore = x => x + 1;");

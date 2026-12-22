@@ -588,6 +588,188 @@ async function editWorkspace(name = "count.ts") {
   return { root, file, review, preview, run };
 }
 
+async function pairWorkspace(sameFile = false) {
+  const { file, review, run } = await editWorkspace();
+  const first = await run();
+  const firstText = answer;
+  const secondFile = sameFile ? file : join(file, "..", "second.ts");
+  if (!sameFile) writeFileSync(secondFile, original);
+  review.file = secondFile;
+  answer = "export const other = 3;";
+  const second = await run();
+  const digest = first.edit!.digest!;
+  const withEdit = { id: second.id, digest: second.edit!.digest! };
+  const publish = (abort = signal) =>
+    agents.publish(first.id, digest, abort, withEdit);
+  const contents = () =>
+    [file, secondFile].map((name) => readFileSync(name, "utf8"));
+  return {
+    first,
+    second,
+    file,
+    secondFile,
+    firstText,
+    digest,
+    withEdit,
+    publish,
+    contents,
+  };
+}
+
+it("commits two checked drafts and keeps each undo conditional on its own revision", async () => {
+  const { first, second, file, secondFile, firstText, publish, contents } =
+    await pairWorkspace();
+  core.authority.setMode("Autopilot");
+  await publish();
+  expect(contents()).toEqual([firstText, answer]);
+  expect(readdirSync(join(file, "..")).sort()).toEqual([
+    "count.ts",
+    "second.ts",
+  ]);
+  const batch = first.edit!.batch;
+  expect(batch).toBeTruthy();
+  for (const receipt of agents.state.history)
+    expect(receipt.edit).toMatchObject({ state: "applied", batch });
+  expect(core.rows("SELECT id,state FROM tool_runs")).toEqual([
+    { id: batch, state: "verified" },
+  ]);
+  await expect(publish()).rejects.toThrow();
+  writeFileSync(secondFile, "user edit");
+  await expect(
+    agents.publish(second.id, second.edit!.digest!, signal),
+  ).rejects.toThrow();
+  await agents.publish(first.id, first.edit!.digest!, signal);
+  expect(contents()).toEqual([original, "user edit"]);
+  expect(
+    agents.state.history.find((t) => t.id === first.id)?.edit,
+  ).toMatchObject({ state: "restored", batch });
+  expect(JSON.stringify(core.rows("SELECT * FROM model_receipts"))).not.toMatch(
+    /count.ts|second.ts|export const/,
+  );
+  expect(received).toHaveLength(2);
+});
+
+it("requires one-use approval and accepts only task references for a pair", async () => {
+  const { first, digest, withEdit } = await pairWorkspace();
+  const args = { project: draft.project, id: first.id, digest, withEdit };
+  const cmd = { op: "agentPublish", id: first.id, grant: "once", args };
+  expect(request.safeParse(cmd).success).toBe(true);
+  expect(request.safeParse({ ...cmd, grant: undefined }).success).toBe(false);
+  expect(
+    request.safeParse({
+      ...cmd,
+      args: { ...args, withEdit: { ...withEdit, path: "extra.ts" } },
+    }).success,
+  ).toBe(false);
+});
+
+it.each([
+  "same path",
+  "stale second",
+  "missing receipt",
+  "wrong digest",
+  "Observe",
+  "cancel",
+])("refuses a pair before either write on %s", async (reason) => {
+  const { secondFile, second, withEdit, publish, contents } =
+    await pairWorkspace(reason === "same path");
+  if (reason === "stale second") writeFileSync(secondFile, "new user text");
+  if (reason === "missing receipt")
+    core.run("DELETE FROM model_receipts WHERE turn=?", second.id);
+  if (reason === "wrong digest") withEdit.digest = "0".repeat(64);
+  if (reason === "Observe") core.authority.setMode("Observe");
+  const before = contents();
+  await expect(
+    publish(reason === "cancel" ? AbortSignal.abort() : signal),
+  ).rejects.toThrow();
+  expect(contents()).toEqual(before);
+  expect(core.rows("SELECT * FROM tool_runs")).toEqual([]);
+  expect(agents.state.history.every((t) => t.edit?.state === "checked")).toBe(
+    true,
+  );
+});
+
+it.each(["interrupt", "concurrent edit", "lost final receipt"])(
+  "preserves originals and never replays a pair after %s",
+  async (reason) => {
+    const {
+      first,
+      file,
+      secondFile,
+      firstText,
+      digest,
+      withEdit,
+      publish,
+      contents,
+    } = await pairWorkspace();
+    if (reason === "lost final receipt") {
+      core.run(`CREATE TRIGGER drop_pair BEFORE UPDATE ON model_receipts
+        WHEN json_extract(NEW.payload,'$.edit.state')='applied' AND
+          EXISTS(SELECT 1 FROM model_receipts WHERE json_extract(payload,'$.edit.state')='applied')
+        BEGIN SELECT RAISE(ABORT,'full'); END`);
+    } else {
+      // Simulate an interrupted worker leaving the intent for startup recovery.
+      if (reason === "interrupt")
+        core.run(`CREATE TEMP TRIGGER leave_intent BEFORE UPDATE ON tool_runs
+        WHEN NEW.state='uncertain' BEGIN SELECT RAISE(IGNORE); END`);
+      const guard = core.authority.guard.bind(core.authority);
+      const spy = vi
+        .spyOn(core.authority, "guard")
+        .mockImplementation((...args) => {
+          if (readFileSync(file, "utf8") === firstText) {
+            spy.mockRestore();
+            if (reason === "interrupt") throw Error("worker stopped");
+            writeFileSync(secondFile, "new user text");
+          }
+          guard(...args);
+        });
+    }
+    await expect(publish()).rejects.toThrow("Inspect");
+    const expected = [
+      firstText,
+      reason === "interrupt"
+        ? original
+        : reason === "concurrent edit"
+          ? "new user text"
+          : answer,
+    ];
+    expect(contents()).toEqual(expected);
+    const batch = first.edit!.batch;
+    expect(batch).toBeTruthy();
+    const backups = readdirSync(join(file, "..")).filter((name) =>
+      name.startsWith(".relay-edit-" + batch),
+    );
+    expect(backups).toHaveLength(reason === "lost final receipt" ? 2 : 1);
+    expect(backups.some((name) => name.includes(first.id.slice(0, 8)))).toBe(
+      true,
+    );
+    if (reason === "interrupt")
+      expect(core.rows("SELECT state FROM tool_runs")).toEqual([
+        { state: "intent" },
+      ]);
+    for (const dir of backups)
+      expect(readFileSync(join(file, "..", dir, "original"), "utf8")).toEqual(
+        original,
+      );
+    await expect(agents.publish(first.id, digest, signal)).rejects.toThrow();
+    await expect(
+      agents.publish(withEdit.id, withEdit.digest, signal),
+    ).rejects.toThrow();
+    core.db.close();
+    core = new Relay(home, "migrations");
+    agents = new Delegation(core, [provider]);
+    expect(agents.state.history).toHaveLength(2);
+    for (const receipt of agents.state.history)
+      expect(receipt.edit).toMatchObject({ state: "uncertain", batch });
+    expect(core.rows("SELECT id,state FROM tool_runs")).toEqual([
+      { id: batch, state: "uncertain" },
+    ]);
+    await expect(publish()).rejects.toThrow();
+    expect(contents()).toEqual(expected);
+    expect(received).toHaveLength(2);
+  },
+);
+
 async function checkedWorkspace() {
   const workspace = await editWorkspace("step.mjs");
   writeFileSync(workspace.file, "export function step(x){ return x }");

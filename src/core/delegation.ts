@@ -5,6 +5,7 @@ import {
   checkSyntax,
   editReview,
   publishEdit,
+  publishPair,
   recheckSource,
   selectSource,
   type EditJob,
@@ -88,6 +89,7 @@ export class Delegation {
     const receipt = taskReceipt.parse({
       kind: "agent",
       edit: t.edit && {
+        batch: t.edit.batch,
         state: t.edit.state,
         checkedHash: t.edit.checkedHash,
         results: t.edit.results,
@@ -821,7 +823,12 @@ export class Delegation {
             : "done",
     );
   }
-  async publish(id: string, digest: string, signal: AbortSignal) {
+  async publish(
+    id: string,
+    digest: string,
+    signal: AbortSignal,
+    withEdit?: { id: string; digest: string },
+  ) {
     const job = this.jobs.get(id);
     if (
       !job ||
@@ -829,6 +836,29 @@ export class Delegation {
       job.task.status !== "completed"
     )
       throw Error("No pending draft.");
+    if (withEdit) {
+      const other = this.jobs.get(withEdit.id);
+      if (!job.edit || !other?.edit || other === job)
+        throw Error("Choose two checked edits.");
+      const guard = () => {
+        signal.throwIfAborted();
+        for (const item of [job, other]) {
+          this.guard(item.task.model.provider, "send", true);
+          this.guardEdit(item.draft, item.task.model.provider);
+        }
+      };
+      publishPair(
+        this.core,
+        [
+          { job: job.edit, task: job.task, digest },
+          { job: other.edit, task: other.task, digest: withEdit.digest },
+        ],
+        signal,
+        guard,
+      );
+      this.core.activity?.("done");
+      return;
+    }
     this.guard(
       job.task.model.provider,
       "send",

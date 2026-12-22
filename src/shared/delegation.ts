@@ -70,6 +70,7 @@ export const sourceExtensions = [
   "json",
 ];
 const editReceipt = z.strictObject({
+  batch: z.uuid().optional(),
   state: z.enum([
     "planned",
     "unchanged",
@@ -178,6 +179,12 @@ export const delegationCommands = {
   agentDismiss: z.strictObject({ ...scope, id: z.uuid() }),
   agentRemember: z.strictObject({ ...scope, id: z.uuid() }),
   agentPublish: z.strictObject({
+    withEdit: z
+      .strictObject({
+        id: z.uuid(),
+        digest: z.string().regex(/^[0-9a-f]{64}$/),
+      })
+      .optional(),
     project: z.uuid(),
     id: z.uuid(),
     digest: z.string().regex(/^[0-9a-f]{64}$/),

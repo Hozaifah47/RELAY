@@ -15,7 +15,7 @@ import {
   fchmodSync,
   fchownSync,
 } from "node:fs";
-import { extname, join, relative } from "node:path";
+import { dirname, extname, join, relative } from "node:path";
 import ignore from "ignore";
 import { sourceExtensions, type Task } from "../shared/delegation";
 import { containsSecret } from "../shared/privacy";
@@ -233,63 +233,92 @@ export function editReview(t: Task, current: Snapshot, next: string) {
 
 // Keep the original until the replacement has been reopened and verified. Never
 // overwrite an entry created by a concurrent writer during the exchange.
-function replace(core: Relay, base: Snapshot, text: string) {
+function replace(
+  core: Relay,
+  base: Snapshot,
+  text: string,
+  task: Task,
+  confirm?: (result: Snapshot) => void,
+) {
   return inspect(core, base.path, (current, dir, name, fd) => {
     if (current.parent !== base.parent || current.revision !== base.revision)
       throw Error(conflict);
     const target = join(dir, name);
-    const scratch = mkdtempSync(join(dir, ".relay-edit-"));
-    const original = join(scratch, "original"),
-      staged = join(scratch, "replacement");
-    const out = openSync(staged, "wx", 0o600);
-    try {
-      writeFileSync(out, text);
-      if (fstatSync(out).gid !== base.group)
-        fchownSync(out, process.getuid!(), base.group);
-      fchmodSync(out, base.mode);
-      fsyncSync(out);
-    } finally {
-      closeSync(out);
-    }
-    const candidate = read(staged);
-    if (
-      candidate.text !== text ||
-      candidate.mode !== base.mode ||
-      candidate.group !== base.group ||
-      read(target).revision !== base.revision
-    )
-      throw Error(conflict);
-    renameSync(target, original);
-    try {
-      if (read(original).identity !== base.identity) throw Error(conflict);
-      linkSync(staged, target);
-    } catch (e) {
-      if (!lstatSync(target, { throwIfNoEntry: false })) {
-        linkSync(original, target);
+    const batch = task.edit?.batch;
+    const prefix = batch
+      ? ".relay-edit-" + batch + "-" + task.id.slice(0, 8) + "-"
+      : ".relay-edit-";
+    const folder = mkdtempSync(join(dir, prefix));
+    const absolute = join(
+      core.active!.root,
+      dirname(base.path),
+      folder.slice(dir.length + 1),
+    );
+    return atDirectory(
+      absolute,
+      undefined,
+      (scratch, _, scratchFd) => {
+        const original = join(scratch, "original"),
+          staged = join(scratch, "replacement");
+        const out = openSync(staged, "wx", 0o600);
+        try {
+          writeFileSync(out, text);
+          if (fstatSync(out).gid !== base.group)
+            fchownSync(out, process.getuid!(), base.group);
+          fchmodSync(out, base.mode);
+          fsyncSync(out);
+        } finally {
+          closeSync(out);
+        }
+        const candidate = read(staged);
+        if (
+          candidate.text !== text ||
+          candidate.mode !== base.mode ||
+          candidate.group !== base.group ||
+          read(target).revision !== base.revision
+        )
+          throw Error(conflict);
+        fsyncSync(scratchFd);
+        fsyncSync(fd);
+        renameSync(target, original);
+        try {
+          if (read(original).identity !== base.identity) throw Error(conflict);
+          fsyncSync(scratchFd);
+          fsyncSync(fd);
+          linkSync(staged, target);
+        } catch (e) {
+          if (!lstatSync(target, { throwIfNoEntry: false })) {
+            linkSync(original, target);
+            unlinkSync(original);
+          }
+          throw e;
+        }
+        unlinkSync(staged);
+        fsyncSync(scratchFd);
+        fsyncSync(fd);
+        const result = read(target);
+        const applied = { ...result, path: base.path, parent: base.parent };
+        recheckSource(core, applied);
+        if (
+          result.identity !== candidate.identity ||
+          read(original).identity !== base.identity
+        )
+          throw Error(conflict);
+        confirm?.(applied);
+        if (read(original).identity !== base.identity) throw Error(conflict);
         unlinkSync(original);
-      }
-      throw e;
-    }
-    unlinkSync(staged);
-    fsyncSync(fd);
-    const result = read(target);
-    const applied = { ...result, path: base.path, parent: base.parent };
-    recheckSource(core, applied);
-    if (
-      result.identity !== candidate.identity ||
-      read(original).identity !== base.identity
-    )
-      throw Error(conflict);
-    unlinkSync(original);
-    rmdirSync(scratch);
-    fsyncSync(fd);
-    return applied;
+        rmdirSync(folder);
+        fsyncSync(fd);
+        return applied;
+      },
+      folder,
+    );
   });
 }
 
 export type EditJob = { original: Snapshot; applied?: Snapshot };
 
-export async function publishEdit(
+function planEdit(
   core: Relay,
   job: EditJob,
   t: Task,
@@ -315,6 +344,7 @@ export async function publishEdit(
       (edit.results?.length !== edit.check.cases.length ||
         edit.results.some((item) => item !== "passed"))) ||
     edit.digest !== digest ||
+    edit.diff !== diff(current.text, next) ||
     editReview(t, current, next).digest !== digest
   )
     throw Error("Review the current edit first.");
@@ -333,21 +363,51 @@ export async function publishEdit(
     },
     signal,
   );
+  return { edit, current, next, action };
+}
+
+function reserveEdit(
+  core: Relay,
+  t: Task,
+  edit: NonNullable<Task["edit"]>,
+  batch?: string,
+) {
   if (
     !core.run(
-      "UPDATE model_receipts SET payload=json_set(payload,'$.edit.state','uncertain') WHERE turn=? AND project=? AND json_extract(payload,'$.edit.state')=? AND json_extract(payload,'$.edit.checkedHash')=? AND json_extract(payload,'$.edit.results') IS ?",
+      `UPDATE model_receipts
+       SET payload=json_set(payload,'$.edit.state','uncertain'${batch ? ",'$.edit.batch',?" : ""})
+       WHERE turn=? AND project=? AND json_extract(payload,'$.edit.state')=?
+       AND json_extract(payload,'$.edit.checkedHash')=? AND json_extract(payload,'$.edit.results') IS ?`,
+      ...(batch ? [batch] : []),
       t.id,
       t.project,
       edit.state,
-      edit.checkedHash,
+      edit.checkedHash ?? null,
       edit.results ? JSON.stringify(edit.results) : null,
     ).changes
   )
     throw Error("Missing edit record. Nothing changed.");
+}
+
+export async function publishEdit(
+  core: Relay,
+  job: EditJob,
+  t: Task,
+  digest: string,
+  signal: AbortSignal,
+) {
+  const { edit, current, next, action } = planEdit(
+    core,
+    job,
+    t,
+    digest,
+    signal,
+  );
+  reserveEdit(core, t, edit);
   edit.state = "uncertain";
   try {
     await new Broker(core).record("agent_file", digest, async () => {
-      const result = replace(core, current, next);
+      const result = replace(core, current, next, t);
       if (job.applied) {
         edit.state = "restored";
         delete edit.digest;
@@ -369,4 +429,98 @@ export async function publishEdit(
       ? "Original restored and verified."
       : "Edit applied and verified.",
   );
+}
+
+type Proposal = { job: EditJob; task: Task; digest: string };
+
+export function publishPair(
+  core: Relay,
+  proposals: [Proposal, Proposal],
+  signal: AbortSignal,
+  guard: () => void,
+) {
+  guard();
+  const [first, second] = proposals;
+  if (
+    first.job.applied ||
+    second.job.applied ||
+    first.job.original.path === second.job.original.path ||
+    first.job.original.identity === second.job.original.identity
+  )
+    throw Error("Choose two different checked sources.");
+  const plans = proposals.map(({ job, task, digest }) => ({
+    job,
+    task,
+    ...planEdit(core, job, task, digest, signal),
+  }));
+
+  // Commit the two reservations and one intent together, before touching disk.
+  const revision = hash(JSON.stringify(proposals.map((p) => p.digest)));
+  const batch = new Broker(core).begin("agent_file", revision, (id) => {
+    for (const plan of plans) reserveEdit(core, plan.task, plan.edit, id);
+  });
+  for (const { edit, task } of plans) {
+    task.log = task.log.filter((line) => line !== "Waiting for file review.");
+    edit.batch = batch;
+    edit.state = "uncertain";
+    delete edit.digest;
+  }
+
+  // Keep both directory handles and originals until the last receipt commits.
+  const results: Snapshot[] = [];
+  let committed = false;
+  function apply(index: number) {
+    guard();
+    for (const [i, plan] of plans.entries())
+      recheckSource(core, results[i] ?? plan.current);
+    if (index < plans.length) {
+      const { current, next, task } = plans[index];
+      replace(core, current, next, task, (result) => {
+        results.push(result);
+        apply(index + 1);
+      });
+      return;
+    }
+    core.transaction(() => {
+      for (const { task } of plans) {
+        if (
+          !core.run(
+            `UPDATE model_receipts SET payload=json_set(payload,'$.edit.state','applied')
+           WHERE turn=? AND project=? AND json_extract(payload,'$.edit.batch')=?
+           AND json_extract(payload,'$.edit.state')='uncertain'`,
+            task.id,
+            task.project,
+            batch,
+          ).changes
+        )
+          throw Error("Lost edit receipt.");
+      }
+      if (
+        !core.run(
+          "UPDATE tool_runs SET state='verified' WHERE id=? AND state='intent'",
+          batch,
+        ).changes
+      )
+        throw Error("Lost edit intent.");
+    });
+    committed = true;
+  }
+  try {
+    apply(0);
+  } catch {
+    if (!committed) {
+      core.run("UPDATE tool_runs SET state='uncertain' WHERE id=?", batch);
+      throw Error(
+        "Inspect both files and their .relay-edit- directories before continuing.",
+      );
+    }
+    for (const { task } of plans)
+      task.log.push("Inspect the remaining .relay-edit- directories.");
+  }
+  for (const [i, { job, task, edit }] of plans.entries()) {
+    job.applied = results[i];
+    edit.state = "applied";
+    Object.assign(edit, editReview(task, results[i], job.original.text));
+    task.log.push("Both edits applied and verified.");
+  }
 }

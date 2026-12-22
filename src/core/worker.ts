@@ -363,6 +363,7 @@ function start() {
                   cmd.args.id,
                   cmd.args.digest,
                   controller.signal,
+                  cmd.args.withEdit,
                 );
               if (cmd.op === "agentDispatch") {
                 if (

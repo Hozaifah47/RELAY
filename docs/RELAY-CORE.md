@@ -34,6 +34,15 @@ Use this for a small change in one file, such as fixing an off-by-one error in a
 
 Observe blocks this workflow. **Settings → Tool to block → Agent files** also covers source edits. A failed check leaves no edit to approve. After interruption, inspect the target and any adjacent hidden `.relay-edit-*` directory before continuing. It can contain the original and replacement. RELAY never replays an edit automatically.
 
+### Review two edits together
+
+1. Prepare a [source edit](#review-a-source-edit) for each of two different files in the same project. Leave both tasks open at **edit ready**. Each agent receives only its own reviewed request. Pairing sends nothing further.
+2. Under the diff you want to apply first, change **Review with** from **This file only** to the second file. Check the provider and short task ID. The [desktop](screenshots/pair-1366.png) and [narrow](screenshots/pair-360.png) examples use simulated replies.
+3. Choose **Review both edits**. Verify the order, paths, model names, check results and both diffs in the native prompt. Checks cover each draft separately. You still need to check that the files work together. Cancel leaves both files untouched. **Allow once** applies the changes in order, including in Autopilot.
+4. A change to either original before review finishes blocks both writes. After success, **Review undo** works separately for each unchanged file while its task is available.
+
+**An interruption can leave only one edit applied.** Stop editing and inspect both paths. In **Recent tasks**, look for the shared pair ID and the two task IDs. Each affected folder can contain a hidden `.relay-edit-<pair UUID>-<short task ID>-*` directory. Preserve those directories and the current files before comparing them with your version history. An `original` holds the file moved aside during replacement. A `replacement` can be a draft. Do not overwrite intervening work. The records roll off after ten tasks and contain no paths or source text. RELAY will never replay these writes. See [how recovery works](ARCHITECTURE.md#two-file-recovery).
+
 ### Check a JavaScript function
 
 Use this for one standalone `.js` or `.mjs` ES module with a synchronous export. For example, if `toMillis` should convert seconds to milliseconds, enter `toMillis`, `[1.25]` and `1250`. Add a second case for zero if that matters to the change.

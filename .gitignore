@@ -16,6 +16,7 @@ playwright-report/
 .Xauthority*
 .profile/
 .relay-rollback-*/
+# Interrupted source edits can leave private originals in project folders.
 .relay-edit-*/
 .local/
 .auth/

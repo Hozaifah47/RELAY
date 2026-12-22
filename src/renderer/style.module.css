@@ -324,6 +324,13 @@ em,
 .review {
   border-color: var(--gold);
 }
+.editPartner {
+  flex: 1 1 24rem;
+  min-width: 0;
+}
+.editPartner select {
+  width: 100%;
+}
 .receipt {
   padding: 8px 0;
   margin: 0 0 6px;

@@ -122,6 +122,14 @@ Before apply or undo, RELAY rechecks the current snapshot and the checked receip
 
 Task receipts retain state and the checked digest, without source text or filenames. [Undo](RELAY-CORE.md#review-a-source-edit) requires the original in-memory job and the same verified revision. A restart cannot repeat a change. [Unit tests](../tests/unit/delegation.test.ts) cover stale and competing edits, denial and interrupted receipts. The [desktop test](../tests/e2e/cli.spec.ts) uses installed CLI binaries, disposable workspaces and simulated replies.
 
+### Two-file recovery
+
+For [paired review](RELAY-CORE.md#review-two-edits-together), the renderer supplies two task IDs and review digests. Main reconstructs both diffs from the worker snapshot for one expiring decision. The worker requires distinct checked sources in the active project and validates the two proposals separately. Pairing gives neither agent access to the other task. Observe blocks writes. Both Supervised and Autopilot require fresh approval.
+
+The [broker](../src/core/policy.ts) reserves one intent and marks both matching receipts uncertain in a single SQLite transaction. A missing record cancels the reservation. The worker rechecks permissions and both revisions before writing, between files and before recording success. Each replacement keeps its original under a pinned directory handle until the inner operation commits both applied receipts and the verified intent together. Directory names include the common intent UUID and short task ID. Undo still requires a separate decision per file.
+
+Filesystem operations are sequential. A crash or conflict can leave either target absent during replacement, one file changed, or both changed without confirmation. RELAY preserves recovery files on uncertainty and never runs a compensating write across the pair. Startup marks unfinished intents uncertain. A crash after the database commit can leave an extra backup. The existing ten-record history limit applies. No path, code or test inputs enter the shared record.
+
 ### Local function checks
 
 [Team](../src/renderer/SourceChecks.tsx) accepts a bounded [case list](../src/shared/source-check.ts) only for edits of JavaScript modules. Main shows it separately from the wire text. The dispatch digest covers both. The adapter gets only the wire text. There is no command, path, module loader or test program in the case schema. Model replies cannot select cases. Existing syntax-only edits never start the worker.

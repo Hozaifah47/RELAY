@@ -26,11 +26,10 @@ export function authorize(
 }
 export class Broker {
   constructor(private db: Store) {}
-  async record<T>(
+  begin(
     tool: Intent["tool"],
     revision: string,
-    action: () => Promise<T>,
-    state = "verified",
+    reserve?: (id: string) => void,
   ) {
     const id = randomUUID();
     const project = this.db.authority.project;
@@ -44,7 +43,17 @@ export class Broker {
         Date.now(),
       );
       this.db.run("INSERT INTO tool_scopes VALUES(?,?)", id, project);
+      reserve?.(id);
     });
+    return id;
+  }
+  async record<T>(
+    tool: Intent["tool"],
+    revision: string,
+    action: () => Promise<T>,
+    state = "verified",
+  ) {
+    const id = this.begin(tool, revision);
     try {
       const result = await action();
       this.db.run("UPDATE tool_runs SET state=? WHERE id=?", state, id);

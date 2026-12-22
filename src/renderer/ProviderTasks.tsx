@@ -7,12 +7,83 @@ import {
   catalogRestriction,
   type Catalog,
   type TaskDraft,
+  type Task,
 } from "../shared/delegation";
 import type { Controls } from "./Permissions";
 import s from "./style.module.css";
 
 const status = (c: Catalog) =>
   c.status === "ready" && !canSend(c) ? "catalog only" : c.status;
+function EditAction({
+  task,
+  tasks,
+  project,
+  run,
+}: {
+  task: Task;
+  tasks: Task[];
+  project: string;
+  run: Controls["run"];
+}) {
+  const [selected, select] = useState("");
+  const edit = task.edit;
+  if (!edit?.digest || (edit.state !== "checked" && edit.state !== "applied"))
+    return null;
+  const others =
+    edit.state === "checked"
+      ? tasks.filter(
+          (item) =>
+            item.project === project &&
+            item.status === "completed" &&
+            !item.turn &&
+            item.edit?.state === "checked" &&
+            item.edit.digest &&
+            item.edit.path !== edit.path,
+        )
+      : [];
+  const other = others.find((item) => item.id === selected);
+  return (
+    <>
+      {others.length > 0 && (
+        <label className={s.editPartner}>
+          Review with
+          <select
+            value={other?.id ?? ""}
+            onChange={(e) => select(e.target.value)}
+          >
+            <option value="">This file only</option>
+            {others.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.edit!.path} · {item.model.provider} ·{" "}
+                {item.id.slice(0, 8)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <button
+        className={edit.state === "checked" ? s.primary : undefined}
+        onClick={() =>
+          run(
+            window.relay.agentPublish({
+              project,
+              id: task.id,
+              digest: edit.digest!,
+              withEdit: other && { id: other.id, digest: other.edit!.digest! },
+            }),
+          )
+        }
+      >
+        {other
+          ? "Review both edits"
+          : edit.state === "checked"
+            ? "Review edit"
+            : "Review undo"}
+      </button>
+    </>
+  );
+}
+
 export function ProviderTasks({
   data,
   run,
@@ -70,9 +141,22 @@ export function ProviderTasks({
                 {r.file &&
                   ` · ${r.file.name} · ${r.file.state === "staged" ? "draft only" : r.file.state}`}
                 {r.edit && ` · Source edit · ${r.edit.state}`}
+                {r.edit?.batch && ` · Pair ${r.edit.batch.slice(0, 8)}`}
                 {r.edit?.results &&
                   ` · Function checks ${r.edit.results.filter((r) => r === "passed").length}/${r.edit.results.length} passed`}
               </small>
+              {r.edit?.state === "uncertain" && (
+                <p>
+                  {r.edit.batch
+                    ? "Inspect both files. Look for .relay-edit-" +
+                      r.edit.batch +
+                      "-" +
+                      r.id.slice(0, 8) +
+                      "-* directories."
+                    : "Inspect the file and any .relay-edit- directory."}{" "}
+                  RELAY will not retry.
+                </p>
+              )}
             </article>
           ))}
           <small>
@@ -431,26 +515,14 @@ export function ProviderTasks({
               <pre>{t.output}</pre>
             )}
             <div className={s.row}>
-              {project &&
-                t.edit?.digest &&
-                (t.edit.state === "checked" || t.edit.state === "applied") && (
-                  <button
-                    className={
-                      t.edit.state === "checked" ? s.primary : undefined
-                    }
-                    onClick={() =>
-                      run(
-                        api.agentPublish({
-                          project,
-                          id: t.id,
-                          digest: t.edit!.digest!,
-                        }),
-                      )
-                    }
-                  >
-                    {t.edit.state === "checked" ? "Review edit" : "Review undo"}
-                  </button>
-                )}
+              {project && t.edit && (
+                <EditAction
+                  task={t}
+                  tasks={state.tasks}
+                  project={project}
+                  run={run}
+                />
+              )}
               {project &&
                 t.status === "completed" &&
                 t.file?.state === "staged" &&
