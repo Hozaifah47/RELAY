@@ -1,5 +1,36 @@
 # RELAY · alpha.18 candidate
 
+## 23 December 2026 · OpenCode desktop test memory
+
+**Phase 10 remains open.** Tested commit `7ae88c6a1cf7e3bbc4e35421621b2fc3dafb4a15` on `fix/opencode-desktop-memory` resolves the [previous test crash](#23-december-2026--opencode-desktop-edits). The [desktop test](../tests/e2e/opencode.spec.ts) now creates a unique profile under the checkout's ignored `.cache/` and removes it in `finally`. Use a disk-backed checkout with space for the executable. This changes the test and its instructions only. Application code, user profiles, permissions and packaging are unchanged.
+
+### Controlled memory check
+
+The 1,152 MiB KVM guest had no swap or network adapter. It ran the same [verified alpha.18 AppImage](#23-december-2026--alpha18-clean-main-verification) and installed OpenCode 2.2.7 with simulated loopback replies. The original test copied a 247 MiB executable into a profile on tmpfs. Reproduction logged a kernel out-of-memory kill of `relay` at the renderer crash. The first disk comparison was interrupted. Repeating it on the same guest image with only `TMPDIR` redirected to disk passed.
+
+| Profile location and run | Peak `/tmp` used (KiB) | Lowest available RAM (KiB) | Kernel OOM kills | OpenCode result |
+| --- | ---: | ---: | ---: | --- |
+| Original, tmpfs | 253,884 | 5,884 | 1 | Renderer crashed |
+| Original, disk-backed `TMPDIR` | 80 | 156,252 | 0 | Passed in 17.4 s |
+| Fixed, disk-backed checkout | 208 | 184,356 | 0 | Passed in 17.4 s |
+| Fixed, after seven desktop cases | 916 | 136,620 | 0 | Passed in 20.7 s |
+
+Measurements sampled `df -k /tmp` and `MemAvailable` every 250 ms during the OpenCode case. The kill count came from guest `/proc/vmstat`. Both fixed runs left `TMPDIR` unset, observed the executable inside the disposable cache profile and verified an empty cache afterward. The combined run also passed mounted sandbox and offline checks, empty startup, Core, Ember, virtual output removal, live scaling and restore. X11 still logged transient window errors. This verifies the test setup at the measured limit. It does not establish a minimum RAM requirement for normal use.
+
+### Host verification
+
+On Node 24.24.0, npm 10.9.9 and Electron 45.8.1, `npm run build` and `npm run test:opencode-desktop` passed. The desktop case took 9.1 seconds. `npm run test:opencode-preflight` passed three cases and `npm test -- --maxWorkers=1` passed 339. `npm run verify:foundation` passed runtime, types, lint, formatting, builds, 24 focused tests and 25 desktop cases with 13 conditional skips. Counts overlap. Yggdrasil opened 1,000 nodes in 195 ms.
+
+`npm run bench:team` measured 204 and 165 ms. `npm run bench:og` retrieved 3/3 targets from 1,204 nodes using 296 of 54,692 tokens, with 10/11 cache hits, 6.18 ms warm median and 6.1 ms dispatch. No live generation, Codex prompt, external submission or new package.
+
+### Handoff
+
+This branch includes all 70 local and 65 cached remote branch tips. Main and cached origin/main remain at `fc6e70c`. No GitHub fetch, push, integration or tag. Keep the offline bundle private. From `release/`, run `sha256sum --check Relay-alpha.18-opencode-memory.bundle.sha256` and `git clone --branch fix/opencode-desktop-memory Relay-alpha.18-opencode-memory.bundle RELAY-recovered` into a new directory. The clone uses the bundle as its origin.
+
+The host still has one connected display on Wayland. The [attended check](EMBER-REVIEW.md#physical-monitors) needs two physical displays in a composited Xorg login. Keep native OpenCode account tasks blocked until the transport verifies effective tool restrictions. A live Codex reply requires separate approval and confirmed disabled overages. When synchronization is authorized, check upstream before integrating and repeat acceptance and packaging on the exact clean main revision.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md on fix/opencode-desktop-memory. Continue Phase 10 only. Keep work local and send no Codex prompt.” Use low GPT-6.3 Astra effort for routine review and high for the remaining Phase 10 checks.
+
 ## 23 December 2026 · OpenCode desktop edits
 
 **Phase 10 remains open.** Tested commit `7204ee78f3f2aa95e6337ee4c0fbb2f5f0eb12f4` on `test/opencode-desktop` includes the [startup check](#23-december-2026--opencode-startup-without-a-prompt) at `1333690`. This change adds a test and documentation. Application sources, lockfile, profiles and launcher are unchanged.
