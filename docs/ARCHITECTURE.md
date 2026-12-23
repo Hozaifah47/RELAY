@@ -108,7 +108,11 @@ The only permitted notifications are a command list and text chunks for the acti
 
 The [protocol tests](../tests/unit/opencode-review.test.ts) use a [disposable peer](../tests/fixtures/opencode-review.cjs) that follows an invalid event with plausible text. The [installed CLI tests](../tests/contract/cli-local.test.ts) check that a separate empty session refuses direct turns and resume, then exercise the reviewed bridge with simulated replies. The bridge never mounts terminal profiles.
 
-With an empty home, OpenCode 2.2.7 reported model and mode on `session/new`. Its `initialize` extensions described child session updates and steering. None of these fields confirm what tools the agent can use. Closing a session after a tool event cannot undo an action the CLI has already taken. Signed-in OpenCode stays blocked.
+### OpenCode startup check
+
+Run `npm run test:opencode-preflight` after updating OpenCode. The [contract](../tests/contract/cli-local-opencode-preflight.test.ts) observes the installed adapter in a fresh Bubblewrap session. A test wrapper around the SDK transport permits only `initialize` with empty client capabilities and `session/new` with an isolated working directory and no MCP servers. Two in-memory cases check that the wrapper blocks a third request and that the settings check rejects duplicates, omissions and unexpected permission metadata.
+
+With an empty home, OpenCode 2.2.7 reported model and mode on `session/new`. Its `initialize` extensions described child session updates and steering. A pass confirms the expected startup structure. It does not establish which tools the agent can use. The test leaves authentication method details and individual model choices opaque. If the structure changes, review the new fields before updating the test. Closing a session after a tool event cannot undo an action the CLI has already taken. Signed-in OpenCode stays blocked.
 
 ### Isolated Codex account tasks
 

@@ -17,6 +17,8 @@
 
 [Reviewed OpenCode sessions](docs/ARCHITECTURE.md#reviewed-opencode-sessions) allow one text turn. A permission request, unexpected update, malformed message or change of settings stops the task. Run `node_modules/.bin/vitest run tests/unit/opencode-review.test.ts` to test the protocol with a disposable peer. Check installed OpenCode separately with `node_modules/.bin/vitest run tests/contract/cli-local.test.ts -t 'opencode|OpenCode'` using the pinned Node toolchain and local CLI prerequisites below.
 
+To check installed OpenCode without a prompt, run `npm run test:opencode-preflight`. It requires OpenCode and Bubblewrap on Linux x64. The [startup check](docs/ARCHITECTURE.md#opencode-startup-check) uses an empty home and needs no account, model server or Codex installation.
+
 With two checked files in Team, choose a second task under **Review with** to [review both edits](docs/RELAY-CORE.md#review-two-edits-together). RELAY checks both originals before writing. An interruption can leave a partial change. Inspect both files before continuing.
 
 For a standalone JavaScript module, choose **Add function check**. Enter the export, arguments and expected results. [Local checks](docs/RELAY-CORE.md#check-a-javascript-function) run on the returned draft. A failed case blocks the edit. Cases stay on this computer.

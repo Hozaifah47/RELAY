@@ -60,7 +60,10 @@ it("rejects an external endpoint for either local CLI", () => {
 });
 
 it("requires opt-in, an installed runtime and a keyed HTTPS service for API tasks", () => {
-  const installed = { codex: { version: "1.0.0", path: "/bin/codex" } };
+  const installed = {
+    codex: { version: "1.0.0", path: "/bin/codex" },
+    opencode: { version: "2.2.7", path: "/bin/opencode" },
+  };
   const local = new CompatibleProvider("http://127.0.0.1:11434/v1");
   const unkeyed = new CompatibleProvider("https://example.invalid/v1");
   const value = crypto.randomUUID();
@@ -69,8 +72,14 @@ it("requires opt-in, an installed runtime and a keyed HTTPS service for API task
     cliProviders(installed, [remote, local, unkeyed], enable).map(
       (p) => p.initial.provider,
     );
-  expect(names(false)).toEqual(["Codex"]);
-  expect(names(true)).toEqual(["Codex-API", "Codex"]);
+  expect(names(false)).toEqual(["Codex", "OpenCode"]);
+  expect(names(true)).toEqual([
+    "Codex-API",
+    "Codex",
+    "OpenCode-API",
+    "OpenCode",
+  ]);
+  expect(cliProviders(installed, [], true)).toEqual([]);
   expect(cliProviders({}, [remote], true)).toEqual([]);
   expect(JSON.stringify(remote)).not.toContain(value);
   expect(() => remote.checkText("prefix " + value)).toThrow();
