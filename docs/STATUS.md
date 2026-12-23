@@ -1,5 +1,37 @@
 # RELAY · alpha.18 candidate
 
+## 23 December 2026 · Continuous personal chat
+
+**Phase 10 remains open.** Resume on `feat/continuous-personal-chat` with tested code `5b19740f46b5138c0ec4dec3608f4298c3ca2864`. The branch includes the [OpenCode validation work](#23-december-2026--opencode-message-validation). Main stays at `6ac7ac7`. No stable tag.
+
+[Continuous personal chat](RELAY-CORE.md#continuous-personal-chat) sends new messages to one selected model after native approval. The session lasts up to 30 minutes. Follow-ups include bounded excerpts from answered turns in this session. Earlier offline notes, project files and automatic fallback are excluded. Settings changes, project chat, global Stop, disconnect and restart end the session. Individual review remains available.
+
+The owner approved updating the desktop shortcut after packaged testing. The original entry is backed up locally in `.cache/chat18/RELAY.desktop.before`. Only its launch path changed to `release/desktop-alpha.18/relay-ember`. The executable and desktop entry passed validation. Quit the old app fully before reopening. Earlier packages, the running process and personal profile were left alone.
+
+### Chat verification
+
+- `npm test -- --maxWorkers=1` passed 336 tests. The [conversation tests](../tests/unit/conversation.test.ts) cover stale approval, scope changes, expiry, unavailable models and history isolation.
+- `npm run verify:foundation` passed runtime, types, lint, formatting, 24 focused tests and 25 desktop cases. Eleven opt-in or environment-specific cases were skipped. The initial production run selected the oldest question after transcript reordering. The corrected test locates the question by content and verifies the resulting mission draft.
+- `npm run bench:team` and `npm run bench:og` each passed two cases. The mixed pair took 183 ms. The 1,204-node graph retrieved 3/3 targets with a warm median of 6.33 ms.
+- `npm run dist:linux` used a verified cached Electron archive. The candidate AppImage SHA-256 is `f5b89474d6d23d0570479c6a08f46b0e24dbef4d19175a35cdac7ecc4cc854f4`. Its extracted app archive matched the unpacked build. Test markers were absent. Standalone launch at 125% passed SQLite and FTS5 checks with no Chromium requests or owned network sockets sampled.
+- With the packaged launcher, `RELAY_TEST_STANDALONE=1` and `RELAY_TEST_CLI=1`, all seven cases in `bash scripts/test-ember-x11.sh core.spec.ts clean.spec.ts provider.spec.ts` passed on a private display. The [loopback server](../tests/e2e/core.spec.ts) checked outgoing text. The [strict Antigravity simulator](../tests/e2e/provider.spec.ts) required prior context for the follow-up. No live account prompts or local model generations ran.
+
+### Scoped chat UI review
+
+- R-03 and C-4 PASS. The latest reply stayed in view at 360 × 640 and 1366 × 768 without horizontal overflow.
+- R-25 and R-39 PASS. Against the existing ink background, secondary text measured 8.21∶1, the clay speaker label 7.37∶1 and body text 15.43∶1.
+- R-26, R-32, R-35 and C-2 PASS. Packaged tests exercised connection, model selection, refusal, approval, keyboard focus, Enter, send arrow, interrupt, End chat and restart. The tested workflows reported no renderer errors.
+- R-27 PASS. Clean startup, offline notes, cancelled approval, pending response, streaming, interruption and completed messages have distinct states.
+- R-02, R-15, R-16, R-36, R-38 and C-5 PASS. Connect, Start continuous chat and End chat describe actual actions. The active model and cutoff come from the worker.
+- R-05, R-11, R-20, C-1 and C-3 PASS. The existing terminal typography and square controls keep the composer consistent with commands. Low energy, a repeated question and reply rhythm and minimal motion keep focus on the latest response. The clay label identifies RELAY. Scrolling up suspends automatic following.
+- Untouched areas include the application shell, companion artwork and project navigation.
+
+### Remaining acceptance
+
+Keep resource-intensive local generation separate from builds. The previous OpenCode and Ollama check timed out under memory pressure. Repeat the [real local edit](RELAY-CORE.md#repeat-the-local-model-check) when memory permits. Complete remaining isolated CLI and display checks, then integrate through the normal Git workflow and repeat acceptance, reproducible packaging and mounted guest checks from clean main. The [roadmap](ROADMAP.md#phase-10) tracks physical displays and provider restrictions.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md on feat/continuous-personal-chat. Continue Phase 10 only. Keep live Codex access limited to sign-in and catalog checks.” Use low GPT-6.3 Astra effort for review and high for remaining Phase 10 work.
+
 ## 23 December 2026 · OpenCode message validation
 
 **Phase 10 remains open.** Resume on `fix/opencode-frame-validation` at tested code commit `bb6a02d8ec0589f74641be9970baa272cf2c5971`. The branch is on GitHub. Main remains at the [verified alpha.17 handoff](#23-december-2026--reproducible-linux-packages) at `6ac7ac7`. No new package, launcher change or stable tag.

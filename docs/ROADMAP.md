@@ -17,6 +17,7 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 ## Phase 10
 
 - [x] Make [personal conversation](RELAY-CORE.md#conversation) independent of project folders. Test history, model switching, prompt edits, project retrieval and concurrent work.
+- [x] Add [continuous personal chat](RELAY-CORE.md#continuous-personal-chat). Verify scoped approval, follow-ups, interruption, disconnection and restart with [packaged offline tests](STATUS.md#23-december-2026--continuous-personal-chat).
 - [x] Start new profiles empty. Keep simulations and sample data out of development and production.
 - [x] Run tests, benchmarks and Linux packaging from a [clean main checkout](STATUS.md). Verify mounted sandboxed startup, private X11, virtual monitor changes and the desktop launcher.
 - [x] Verify dedicated Antigravity login, model and quota discovery. Require an empty tool list for agent tasks. Check strict mode and deny tools for 1.6.1 chat.
@@ -36,7 +37,7 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 - [ ] Verify a live Codex text turn only with separate approval and paid overages disabled. Current approval covers sign-in and catalog verification.
 - [x] Restrict each [reviewed OpenCode session](ARCHITECTURE.md#reviewed-opencode-sessions) to one text turn. Test conflicting settings, permission requests, unexpected messages, cancellation and the installed CLI's empty-session boundary.
 - [x] Reject malformed, oversized and unrelated replies before SDK dispatch. Check [reviewed settings and fragmented text](STATUS.md#23-december-2026--opencode-message-validation) with the installed CLI and a disposable peer.
-- [ ] Repeat the real local edit check and full acceptance for alpha.18, then integrate and verify clean main packaging.
+- [ ] Repeat the real local edit check when memory permits. Complete the remaining alpha.18 CLI and display checks, integrate the tested branch and repeat acceptance and reproducible packaging on clean main.
 - [x] Verify the [mounted alpha.17 candidate](STATUS.md#22-december-2026--mounted-alpha17-and-offline-recovery) in offline guests. Check the renderer sandbox, virtual monitor removal, live scaling and an isolated OpenCode edit with a simulated reply.
 - [x] Exercise the alpha.17 OpenCode session checks with [local Ollama](RELAY-CORE.md#repeat-the-local-model-check). Verify the extracted desktop edit and undo. Replay the same model output with a changed private check in the automated test.
 - [ ] Keep native OpenCode account tasks blocked until the transport confirms effective tool restrictions. OpenCode 2.2.7 ACP exposed mode and model without this evidence. Preserve the reviewed local and API paths.
