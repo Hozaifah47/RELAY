@@ -51,6 +51,7 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 - [x] [Reproduce the Linux x64 AppImage](STATUS.md#23-december-2026--reproducible-linux-packages) at `fd31080`. Compare four builds across two checkouts with a fixed timestamp, reject inferred update metadata and repeat mounted guest acceptance.
 - [x] Integrate all nine pending alpha.18 commits on local main at `372a1a2`. Verify that every local and cached remote branch tip is included.
 - [x] [Verify clean local main](STATUS.md#23-december-2026--local-main-integration) at `372a1a2`. Repeat acceptance, benchmarks, reproducible packaging and mounted desktop checks including the OpenCode memory fix.
+- [x] [Publish the ten pending commits and six checkpoint branches](STATUS.md#23-december-2026--github-synchronization) to GitHub. Fetch again and verify matching revisions on main and the checkpoint branches.
 
 ### Remaining Phase 10 checks
 
@@ -59,7 +60,6 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 | Physical Ember placement | Two extended physical displays on a composited Xorg desktop | Run [the attended check](EMBER-REVIEW.md#physical-monitors). Record desktop, GPU, placement, unplug, live scaling and restore. |
 | Live Codex reply | The owner explicitly authorizes a prompt and confirms paid overages are disabled | Verify one reviewed text reply. Sign-in and catalog checks alone do not cover generation. |
 | Native OpenCode account support | The installed transport can confirm the effective tool restrictions before submission | Review the changed handshake and prove isolation before enabling account tasks. Keep them disabled in the meantime. |
-| GitHub integration | The owner lifts the local-only instruction | Fetch all branches, reconcile any new commits, respect protections and verify the published checkpoints. |
 
 Repeat clean acceptance and packaging if the integrated code changes. Complete the outstanding release checks before tagging a stable version.
 

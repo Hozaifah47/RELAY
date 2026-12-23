@@ -1,5 +1,28 @@
 # RELAY · alpha.18 candidate
 
+## 23 December 2026 · GitHub synchronization
+
+**GitHub integration is complete.** The owner authorized fetching, reconciling and publishing the verified commits. The first fetch found no upstream changes beyond `fc6e70c`. With no pull-request client available, one atomic push fast-forwarded [main to `27e0e60`](https://github.com/Hozaifah47/RELAY/commit/27e0e6074ae01469ff35824bed0987a5b0e42549) and published six checkpoint branches. No force push, tag, release upload or Codex prompt.
+
+A fresh `git fetch --no-tags origin` and `git rev-list --left-right --count origin/main...main` confirmed zero commits on either side. Each branch matched its remote revision. `git branch -a --no-merged main` returned no branches.
+
+| Published checkpoint | Verified revision |
+| --- | --- |
+| `docs/alpha18-local-inference` | `c5ad4ba` |
+| `test/ember-physical-displays` | `a74c5ca` |
+| `test/opencode-preflight` | `1333690` |
+| `test/opencode-desktop` | `199ec59` |
+| `fix/opencode-desktop-memory` | `372a1a2` |
+| `docs/alpha18-local-main` | `27e0e60` |
+
+The [clean-main acceptance and packaging results](#23-december-2026--local-main-integration) still apply. Only the roadmap and status record changed after the tested revision `372a1a2`. The private recovery bundle and Linux package stayed local.
+
+### Next decision
+
+Check the [remaining Phase 10 prerequisites](ROADMAP.md#remaining-phase-10-checks) before scheduling more work. This machine still reports one display on Wayland and OpenCode 2.2.7. Run the [attended monitor check](EMBER-REVIEW.md#physical-monitors) when two physical outputs are available on composited Xorg. Keep native OpenCode account tasks disabled until effective tool restrictions are verifiable. GitHub authorization does not permit sending a Codex prompt. A live turn still needs separate approval and confirmed disabled overages.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md on main. Continue Phase 10 only if a remaining prerequisite has changed. Send no Codex prompt.” Use low GPT-6.3 Astra effort for routine review and high for hardware or isolation verification.
+
 ## 23 December 2026 · Local main integration
 
 **Local main includes the nine pending commits.** Fast-forwarded `fc6e70c` to `372a1a2156ca79d81d9e5dbe631309c01a338de3`. All 70 local and 65 cached remote branch tips were ancestors of that revision or equal to it. The changes cover test tooling, test commands and documentation. No application code changed. The separate handoff commit updates only this record and the [roadmap](ROADMAP.md#remaining-phase-10-checks).
