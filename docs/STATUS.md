@@ -1,5 +1,31 @@
 # RELAY · alpha.18 candidate
 
+## 23 December 2026 · Alpha.18 local inference
+
+**Phase 10 remains open.** The [real local edit check](RELAY-CORE.md#repeat-the-local-model-check) that timed out earlier passed on clean main at `fc6e70c44508ef924da1f3e23ba831356b891f99`. The only changes since [clean acceptance at `2ec48a3`](#23-december-2026--alpha18-clean-main-verification) were documentation. Both checks below used the installed `qwen2.5-coder:3b` through Ollama at `http://127.0.0.1:11434/v1`, Node 24.24.0 and disposable profiles. No Codex prompt, signed-in generation or external submission.
+
+### OpenCode edit and undo
+
+`npm run test:opencode-ollama` passed in 24.71 seconds with npm 10.9.9 and OpenCode 2.2.7. Ollama began with no loaded models. The host had 1,951 MiB available before the run and 530 MiB afterward. Swap use rose from 1,025 to 1,990 MiB. Run inference separately from builds. The test and application timeouts were unchanged.
+
+The [contract](../tests/contract/opencode-ollama.test.ts) checked that the one generation request matched the preview and excluded the path and private case values. The exact 36-character reply passed both QuickJS cases. The file matched the reply after Apply and the original after Undo. A second isolated OpenCode session replayed the response bytes with one private expectation changed. The outgoing text and draft hash stayed identical, the approval digest changed and RELAY refused the write after one mismatch. The original remained intact.
+
+### Continuous chat with local Qwen
+
+A separate, one-off Node probe exercised [continuous chat](RELAY-CORE.md#continuous-personal-chat) through Core. It followed the [conversation tests](../tests/unit/conversation.test.ts) with the real local provider and supplied the session approval in the harness. The [desktop test](../tests/e2e/core.spec.ts) covers the native approval flow with simulated responses.
+
+1. Save an offline note with a distinct private marker. Start a personal session and ask the model to repeat a synthetic notebook label. The first request had empty history.
+2. Ask for the label again without including it in the question. The follow-up contained exactly the earlier question and reply. Both answers matched the seven-character label. Neither request contained the private marker or profile path.
+3. Disconnect, try the old session ID, then start a new session and reopen the database. RELAY rejected stale IDs after disconnect and restart. Both answers persisted. The probe counted exactly two generation requests in 9.7 seconds.
+
+### Local handoff
+
+This record is on `docs/alpha18-local-inference`. Main and cached origin/main were both at `fc6e70c`. Every branch tip visible before this handoff was reachable from main. No fetch, push or integration during this local run. The saved image passed `sha256sum --check Relay-0.1.0-alpha.18.AppImage.sha256` inside `release/repro-alpha.18/`. No application code, package or launcher changed. The full suites and packaging results remain in the clean acceptance record below.
+
+The host still has one connected display on Wayland. Next, check physical placement, monitor removal, scaling and restore on two displays under composited Xorg. Keep native OpenCode account tasks blocked pending effective tool restrictions. A live Codex reply needs separate approval and confirmed disabled overages. Fetch and review branches before any later integration, then repeat clean verification if code changes. No stable tag.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md on docs/alpha18-local-inference. Continue Phase 10 only. Keep work local and send no Codex prompt.” Use low GPT-6.3 Astra effort for routine review and high for remaining Phase 10 work.
+
 ## 23 December 2026 · Alpha.18 clean main verification
 
 **Phase 10 remains open.** Main contains [continuous chat](#23-december-2026--continuous-personal-chat) and [OpenCode message validation](#23-december-2026--opencode-message-validation) at `2ec48a343f3e816e605a012a8e8aee2f234c77eb`. The GitHub pull request connector returned 404. Git fetch and push worked. All 64 local and 64 remote branches were ancestors of the proposed revision or pointed to it. A fast-forward integrated the four pending commits, and a fresh fetch confirmed the revision on GitHub. This separate record changes documentation only. No stable tag.
