@@ -1,5 +1,34 @@
 # RELAY · alpha.18 candidate
 
+## 23 December 2026 · Local main integration
+
+**Local main includes the nine pending commits.** Fast-forwarded `fc6e70c` to `372a1a2156ca79d81d9e5dbe631309c01a338de3`. All 70 local and 65 cached remote branch tips were ancestors of that revision or equal to it. The changes cover test tooling, test commands and documentation. No application code changed. The separate handoff commit updates only this record and the [roadmap](ROADMAP.md#remaining-phase-10-checks).
+
+### Clean checkout
+
+Cloned local main into a fresh directory, checked the exact revision and clean worktree, ran `git fsck --full` and installed 584 locked packages with `npm ci --offline --no-audit --no-fund`. Used Node 24.24.0, npm 10.9.9, Electron 45.8.1 and cached Chromium. All profiles and projects were disposable.
+
+- `npm run build` and `npm run test:opencode-desktop` passed. Installed OpenCode 2.2.7 performed the [reviewed edit and undo](#23-december-2026--opencode-desktop-test-memory) with simulated loopback responses. The desktop case took 9.2 seconds.
+- `npm run test:opencode-preflight` passed three cases. The installed startup check saw only mode and model. It sent no prompt. The OpenCode filter on `tests/contract/cli-local.test.ts` passed four cases and excluded four Codex or combined cases. No Codex prompt, live generation or external submission.
+- `npm test -- --maxWorkers=1` passed 339 tests. The `test:workflows`, `test:tools`, `test:team`, `test:gateway`, `test:og` and `test:antigravity-local` scripts passed 14, 13, 25, 22, 38 and 5 cases. `npm run test:ember` passed 10 runtime and 3 integration checks. Counts overlap.
+- `npm run bench:team` measured 198 and 169 ms. `npm run bench:og` retrieved 3/3 targets from 1,204 nodes using 301 of 54,697 tokens with 10/11 cache hits, 5.6 ms warm median and 5.72 ms dispatch.
+- `npm run verify:foundation` passed the runtime check, types, lint, formatting, builds, 24 focused tests and 25 desktop cases with 13 conditional skips. Yggdrasil opened 1,000 nodes in 139 ms.
+- `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` passed four cases with two skips. `npm run test:ember:xorg -- ember-display.spec.ts --reporter=list` passed the private two-output test with two skips. X11 logged transient window errors. The physical test did not run.
+
+### Linux package
+
+Ran `SOURCE_DATE_EPOCH=1798014096 npm run dist:linux:repro` with the verified cached Electron zip. Electron-builder used its dependency traversal fallback. Both Linux x64 builds passed launcher, icon, migration and license checks. Both matched the [previously verified alpha.18 package](#23-december-2026--alpha18-clean-main-verification) byte for byte. SHA-256 was `7174a775a988b6a05b7e4f1a827627ed2c6d22a4698f2bf1b7ad1019ee9e8c71`.
+
+The newly built AppImage ran in a 1,152 MiB KVM guest without a network adapter. Read-only FUSE mounting, the renderer sandbox, SQLite, FTS5, clean exit and seven production desktop cases passed. The empty-profile case found no demo content. The virtual secondary display was removed, Ember scaled from 224 to 448 pixels and back, and restore closed the overlay. The OpenCode edit and undo then passed in 16 seconds. The profile was removed and the kernel reported zero out-of-memory kills. The source checkout stayed clean.
+
+### Resume from main
+
+GitHub synchronization is pending. Cached `origin/main` remains at `fc6e70c`. No GitHub fetch, push or stable tag. Keep the recovery bundle private. From `release/`, run `sha256sum --check Relay-alpha.18-integrated-main.bundle.sha256` and `git clone --branch main Relay-alpha.18-integrated-main.bundle RELAY-recovered` into a new directory. The clone uses the bundle as its origin.
+
+Start with the [remaining Phase 10 checks](ROADMAP.md#remaining-phase-10-checks). Check what changed before running more tests. The current host reports one connected display on Wayland. Virtual displays cannot prove physical unplug behavior. The local-only instruction excludes GitHub synchronization and live Codex generation. OpenCode account tasks stay disabled until the transport can confirm effective tool restrictions. Repeating the same local tests cannot settle those questions.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md on main. Continue Phase 10 only. Keep work local and send no Codex prompt. Check which prerequisites have changed first.” Use low GPT-6.3 Astra effort for routine review and high for the remaining Phase 10 integration and hardware checks.
+
 ## 23 December 2026 · OpenCode desktop test memory
 
 **Phase 10 remains open.** Tested commit `7ae88c6a1cf7e3bbc4e35421621b2fc3dafb4a15` on `fix/opencode-desktop-memory` resolves the [previous test crash](#23-december-2026--opencode-desktop-edits). The [desktop test](../tests/e2e/opencode.spec.ts) now creates a unique profile under the checkout's ignored `.cache/` and removes it in `finally`. Use a disk-backed checkout with space for the executable. This changes the test and its instructions only. Application code, user profiles, permissions and packaging are unchanged.

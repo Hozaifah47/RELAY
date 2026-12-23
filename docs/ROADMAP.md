@@ -34,7 +34,6 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 - [x] Verify conflict handling and recovery before enabling [two-file apply](RELAY-CORE.md#review-two-edits-together). Check both revisions, retain originals on interruption and prevent replay after restart or receipt loss.
 - [x] Add an opt-in [Codex account route](RELAY-CORE.md#dedicated-codex-account) for one explicit Team reply. Confirm tool isolation on the installed App Server and check account authorization, stream validation and cancellation with a simulated login.
 - [x] Verify dedicated Codex device login, recovery after an offline workspace timeout, model discovery and quota access with the installed CLI. Keep the profile private and outside Git.
-- [ ] Verify a live Codex text turn only with separate approval and paid overages disabled. Current approval covers sign-in and catalog verification.
 - [x] Restrict each [reviewed OpenCode session](ARCHITECTURE.md#reviewed-opencode-sessions) to one text turn. Test conflicting settings, permission requests, unexpected messages, cancellation and the installed CLI's empty-session boundary.
 - [x] Reject malformed, oversized and unrelated replies before SDK dispatch. Check [reviewed settings and fragmented text](STATUS.md#23-december-2026--opencode-message-validation) with the installed CLI and a disposable peer.
 - [x] Integrate continuous chat and OpenCode validation at `2ec48a3`. [Verify clean main](STATUS.md#23-december-2026--alpha18-clean-main-verification), including installed CLI tests, packaged chat, reproducible builds, mounted virtual displays and a simulated OpenCode edit and undo.
@@ -44,13 +43,24 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 - [x] Make the [OpenCode startup check](ARCHITECTURE.md#opencode-startup-check) repeatable without a prompt or account. Check the installed CLI and test that the transport guard refuses a third request.
 - [x] [Test OpenCode desktop edits](STATUS.md#23-december-2026--opencode-desktop-edits) without Codex or a model download. Verify identical requests, private checks, blocked Apply on mismatch and reviewed apply and undo on the mounted alpha.18 package.
 - [x] [Reproduce and resolve the desktop test memory failure](STATUS.md#23-december-2026--opencode-desktop-test-memory) at 1,152 MiB. Verify cleanup and repeat the mounted sequence with memory-backed `/tmp`.
-- [ ] Keep native OpenCode account tasks blocked until the transport confirms effective tool restrictions. OpenCode 2.2.7 ACP exposed mode and model without this evidence. Preserve the reviewed local and API paths.
+- [x] Verify that [OpenCode 2.2.7 startup](ARCHITECTURE.md#opencode-startup-check) provides no confirmation of effective tool restrictions. Keep native account tasks blocked. The reviewed local and API paths remain separate.
 - [x] Verify a live [Antigravity](ANTIGRAVITY.md) chat with explicit one-turn consent and owner-confirmed disabled billing. Hydrogen High replied through Core. Helium remains untested live.
 - [x] Measure Ember renderer CPU and Chromium private footprint on the 8 GB laptop under [private composited Ubuntu Xorg](EMBER-REVIEW.md#private-xorg-on-the-laptop). Exercise two virtual outputs, monitor removal, live 100% to 200% scaling and restore.
 - [x] Add a guided [physical display check](EMBER-REVIEW.md#physical-monitors). Require native Xorg, compositing, active physical connectors and a reported disconnect. Exercise the shared geometry checks on private Xorg.
-- [ ] Run `npm run test:ember:physical` on two physical displays in a composited Xorg desktop session. Record desktop and GPU differences, placement, live scaling and restore.
 - [x] Integrate all six pending alpha.17 commits, verify every branch tip and [repeat acceptance and Linux packaging on clean main](STATUS.md#23-december-2026--clean-main-verification-for-alpha17) at `b6d2369`. Verify the mounted image in offline guests.
 - [x] [Reproduce the Linux x64 AppImage](STATUS.md#23-december-2026--reproducible-linux-packages) at `fd31080`. Compare four builds across two checkouts with a fixed timestamp, reject inferred update metadata and repeat mounted guest acceptance.
-- [ ] Repeat clean main verification if code changes. Complete the remaining release checks before tagging a stable version.
+- [x] Integrate all nine pending alpha.18 commits on local main at `372a1a2`. Verify that every local and cached remote branch tip is included.
+- [x] [Verify clean local main](STATUS.md#23-december-2026--local-main-integration) at `372a1a2`. Repeat acceptance, benchmarks, reproducible packaging and mounted desktop checks including the OpenCode memory fix.
+
+### Remaining Phase 10 checks
+
+| Check | When it can run | Evidence needed |
+| --- | --- | --- |
+| Physical Ember placement | Two extended physical displays on a composited Xorg desktop | Run [the attended check](EMBER-REVIEW.md#physical-monitors). Record desktop, GPU, placement, unplug, live scaling and restore. |
+| Live Codex reply | The owner explicitly authorizes a prompt and confirms paid overages are disabled | Verify one reviewed text reply. Sign-in and catalog checks alone do not cover generation. |
+| Native OpenCode account support | The installed transport can confirm the effective tool restrictions before submission | Review the changed handshake and prove isolation before enabling account tasks. Keep them disabled in the meantime. |
+| GitHub integration | The owner lifts the local-only instruction | Fetch all branches, reconcile any new commits, respect protections and verify the published checkpoints. |
+
+Repeat clean acceptance and packaging if the integrated code changes. Complete the outstanding release checks before tagging a stable version.
 
 Use high GPT-6.3 Astra effort for isolation and native checks. Lower effort to low for routine review. See [earlier phase checklists](https://github.com/Hozaifah47/RELAY/blob/a06f0379d886a1969269f922e5aca30f48102d47/docs/ROADMAP.md) and [handoff instructions](../AGENTS.md#handoff-after-every-phase).
