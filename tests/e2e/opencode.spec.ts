@@ -2,8 +2,7 @@ import { expect, test } from "@playwright/test";
 import { once } from "node:events";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { launchDesktop } from "./harness";
 import { installClis } from "./installed-clis";
 
@@ -13,7 +12,10 @@ test("OpenCode keeps checks local and only applies a passing edit after review",
     "Requires installed OpenCode",
   );
   test.setTimeout(90000);
-  const home = await mkdtemp(join(tmpdir(), "relay-opencode-"));
+  // The profile includes the CLI executable. A tmpfs-backed /tmp can exhaust RAM.
+  const cache = resolve(".cache");
+  await mkdir(cache, { recursive: true });
+  const home = await mkdtemp(join(cache, "relay-opencode-"));
   const root = join(home, "notes");
   const path = join(root, "counter.js");
   const original = "export const increment = x => x - 1;";

@@ -4,6 +4,7 @@
 
 ### 0.1.0-alpha.18 candidate
 
+- Keep the disposable OpenCode desktop test profile in the project cache so copying the executable avoids memory-backed `/tmp`.
 - Add `npm run test:opencode-desktop` to check private function tests, reviewed Apply and Undo with installed OpenCode and a simulated loopback reply.
 - Add `npm run test:opencode-preflight` to check installed OpenCode startup without sending a prompt. Flag changes to the known capability fields and session settings for review.
 - Add `npm run test:ember:physical` to guide an operator through monitor removal, live scaling and window restoration on a two-display Xorg desktop.
