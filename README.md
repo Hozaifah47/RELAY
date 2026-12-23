@@ -110,6 +110,8 @@ Builds stay in `release/`. The package script disables publishing. The extractio
 
 ### Reproduce a Linux AppImage
 
+The [alpha.18 clean main check](docs/STATUS.md#23-december-2026--alpha18-clean-main-verification) records the tested revision, build timestamp, checksum and mounted guest results.
+
 On Linux x64, run `npm run dist:linux:repro` to build twice in separate directories. The [build check](scripts/reproduce-appimage.mjs) compares both filenames and SHA-256 digests, including the embedded block map. On success it prints a fresh `release/repro-*` directory containing the AppImage and its checksum. In that directory run `sha256sum --check *.AppImage.sha256`. Keep previous builds for comparison.
 
 This optional check needs `/usr/bin/mksquashfs` with `-mkfs-time` and `-all-time` support (tested with squashfs-tools 4.7.5). It uses electron-builder's pinned FUSE runtime and the latest Git commit time. To compare separate checkouts, use the same source, lockfile, tool versions, file permissions and timestamp. Set the timestamp explicitly when building from a source archive.

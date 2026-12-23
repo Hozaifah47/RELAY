@@ -1,5 +1,33 @@
 # RELAY · alpha.18 candidate
 
+## 23 December 2026 · Alpha.18 clean main verification
+
+**Phase 10 remains open.** Main contains [continuous chat](#23-december-2026--continuous-personal-chat) and [OpenCode message validation](#23-december-2026--opencode-message-validation) at `2ec48a343f3e816e605a012a8e8aee2f234c77eb`. The GitHub pull request connector returned 404. Git fetch and push worked. All 64 local and 64 remote branches were ancestors of the proposed revision or pointed to it. A fast-forward integrated the four pending commits, and a fresh fetch confirmed the revision on GitHub. This separate record changes documentation only. No stable tag.
+
+### Clean acceptance
+
+After integration, a fresh clone of main at the exact revision above passed `npm ci --offline --no-audit --no-fund` and `npm run browser:install` with cached dependencies. The checkout stayed clean. The host reported 3,233 MiB of usable RAM and one connected physical display. Tests ran in sequence using Node 24.24.0, npm 10.9.9 and Electron 45.8.1. Counts overlap across suites.
+
+- `npm test -- --maxWorkers=1` passed 336 tests. `npm run test:cli-local -- --maxWorkers=1` passed 31, including installed Codex and OpenCode with isolated profiles, simulated replies and a disposable account server. The workflow, tools, team, gateway, ObjectGraph, local Antigravity and Ember suites in the [verification guide](../README.md#verify) passed.
+- `npm run bench:team` measured 246 ms for a pair using the same runtime and 195 ms for the mixed pair. `npm run bench:og` retrieved all three targets from 1,204 nodes using 299 of 54,695 tokens. There were 10 cache hits across 11 reads. Warm median was 7.96 ms and dispatch took 7.13 ms.
+- `npm run verify:foundation` passed runtime, type, lint, formatting and build checks, 24 focused tests and 25 desktop cases. Eleven conditional cases were skipped. `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` passed four cases and skipped the Xorg-only case.
+- The [resource test](../tests/e2e/resources.spec.ts) measured 1,277 ms first launch and 993 ms on restart. Summed process RSS was 895,204 KiB idle and peaked at 1,113,064 KiB across six samples with two simulated workers. Shared pages can be counted more than once. Yggdrasil opened 1,000 nodes in 227 ms and completed search and focus in 105 ms.
+
+### Linux verification
+
+On that revision, `SOURCE_DATE_EPOCH=1798014096 npm run dist:linux:repro` with a checksum-verified cached Electron archive produced two matching images. SHA-256 for `Relay-0.1.0-alpha.18.AppImage` was `7174a775a988b6a05b7e4f1a827627ed2c6d22a4698f2bf1b7ad1019ee9e8c71`. See [reproduction instructions](../README.md#reproduce-a-linux-appimage). The verified image and checksum are local in `release/repro-alpha.18/`. The packaged application archive matched the existing alpha.18 desktop launcher. The launcher and personal profiles were left unchanged.
+
+- With the extracted AppImage, sandbox helper, `RELAY_TEST_STANDALONE=1` and `RELAY_TEST_CLI=1`, `npm run test:ember:xorg -- clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts ember-display.spec.ts objectgraph.spec.ts personal.spec.ts cli.spec.ts` passed 18 cases. The Xvfb-only resize case passed separately with `bash scripts/test-ember-x11.sh ember-display.spec.ts -g 'at 125%'`. No sample content appeared in a clean profile.
+- Two network-disabled KVM guests verified the checksum, read-only FUSE mount, renderer sandbox, SQLite, FTS5 and clean startup. Ten startup samples per guest found no Chromium web requests or owned TCP or UDP sockets. The 1,024 MiB guest passed seven desktop cases including continuous chat, plus virtual display removal, scaling from 100% to 200% and back, and window restoration. The 1,152 MiB guest passed one reviewed OpenCode edit, private checks and undo with a simulated loopback response. Guest harnesses were local. Both guests shut down before their disposable disks were removed.
+
+### Remaining Phase 10 work
+
+The [optional real model check](RELAY-CORE.md#repeat-the-local-model-check) remains unverified on alpha.18. The earlier run timed out under memory pressure. Before this run the required model alone occupied about 1,841 MiB on disk and the host had 1,708 MiB available. No model was resident. Defer generation until memory recovers, then run `npm run test:opencode-ollama` separately from builds. The installed CLI and simulated model checks above do not establish real inference. No live account prompt was sent.
+
+The [roadmap](ROADMAP.md#phase-10) still requires two physical displays. Live Codex replies need separate approval. Native OpenCode account tasks remain blocked until the runtime confirms effective tool restrictions. Repeat clean main checks if application code changes.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md on main. Continue Phase 10 from the alpha.18 clean verification record. Check available memory and physical displays first. Limit live Codex access to sign-in and catalog checks.” Use low GPT-6.3 Astra effort for routine review and high for remaining Phase 10 verification.
+
 ## 23 December 2026 · Continuous personal chat
 
 **Phase 10 remains open.** Resume on `feat/continuous-personal-chat` with tested code `5b19740f46b5138c0ec4dec3608f4298c3ca2864`. The branch includes the [OpenCode validation work](#23-december-2026--opencode-message-validation). Main stays at `6ac7ac7`. No stable tag.
