@@ -2,12 +2,13 @@ import { setup } from "./login-cli.mjs";
 import { discover } from "../src/main/discovery.ts";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { codexLogin, codexAccountVersion } from "../src/shared/connections.ts";
+import { codexLogin, supportsCodexAccount } from "../src/shared/connections.ts";
 import {
   stopGroup,
   codexAccountSandbox,
   codexAccountRevision,
 } from "../src/core/adapters/isolation.ts";
+const cli = discover();
 // CLI exit status alone can accept an empty JSON object. Require an App Server account.
 async function verify(spec, online) {
   const child = spawn(spec.command, spec.args, {
@@ -54,7 +55,8 @@ async function verify(spec, online) {
         if (
           id === 1 &&
           !initialized &&
-          result?.userAgent?.includes("/" + codexAccountVersion + " ")
+          typeof result?.userAgent === "string" &&
+          result.userAgent.includes("/" + cli.version + " ")
         ) {
           initialized = true;
           stage = "ChatGPT account status";
@@ -79,10 +81,7 @@ await setup({
   revision: codexAccountRevision,
   name: "Codex",
   folder: "relay-codex",
-  find: () => {
-    const cli = discover();
-    return cli?.version === codexAccountVersion ? cli.path : undefined;
-  },
+  find: () => (cli && supportsCodexAccount(cli.version) ? cli.path : undefined),
   help: "docs/RELAY-CORE.md",
   instruction:
     "Use a ChatGPT account with paid overages disabled. Complete the CLI device login privately. Never share the code.",

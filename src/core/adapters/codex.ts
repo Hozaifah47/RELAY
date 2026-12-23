@@ -16,7 +16,7 @@ import {
 import {
   modelName,
   codexLogin,
-  codexAccountVersion,
+  supportsCodexAccount,
   catalogModel,
   type Connection,
 } from "../../shared/connections";
@@ -33,7 +33,12 @@ const quota = z.object({
     rateLimitReachedType: z.string().nullable(),
   }),
 });
-type Account = { profile: string; revision: string; recheck: () => void };
+type Account = {
+  profile: string;
+  revision: string;
+  version: string;
+  recheck: () => void;
+};
 const rpcId = z.union([z.string(), z.number().int()]);
 const frame = z
   .object({
@@ -149,6 +154,7 @@ export class Codex implements AgentAdapter {
     const account = this.account;
     if (
       !account ||
+      !supportsCodexAccount(account.version) ||
       !("binary" in this.launch) ||
       codexAccountRevision(this.launch.binary, account.profile) !==
         account.revision
@@ -287,7 +293,7 @@ export class Codex implements AgentAdapter {
   async accountCatalog() {
     this.verifyAccount();
     const hello = await this.initialize(undefined, true);
-    if (!hello.includes("/" + codexAccountVersion + " "))
+    if (!this.account || !hello.includes("/" + this.account.version + " "))
       throw new ModelError("policy");
     const status = codexLogin.safeParse(
       await this.call("account/read", { refreshToken: false }).catch(
@@ -333,7 +339,7 @@ export class Codex implements AgentAdapter {
   async openEmpty(version: string, onExit: () => void, model?: string) {
     if (!("binary" in this.launch)) throw Error("Installation required.");
     if (this.account) throw new ModelError("policy");
-    const isolated = version === codexAccountVersion;
+    const isolated = supportsCodexAccount(version);
     const hello = await this.initialize(onExit, isolated);
     if (!hello.includes("/" + version + " "))
       throw Error("Unexpected runtime version.");

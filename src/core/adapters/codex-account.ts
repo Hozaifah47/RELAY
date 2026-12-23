@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import {
-  codexAccountVersion,
+  supportsCodexAccount,
   type Installation,
 } from "../../shared/connections";
 import type { Catalog, Candidate } from "../../shared/delegation";
@@ -19,7 +19,7 @@ export function codexAccounts(
   if (!profileReady(profile)) return [];
   const { path: binary, version } = installation;
   const revision = codexAccountRevision(binary, profile);
-  const supported = !!revision && version === codexAccountVersion;
+  const supported = !!revision && supportsCodexAccount(version);
   const provider = "Codex-Account";
   const initial: Catalog = {
     provider,
@@ -35,7 +35,7 @@ export function codexAccounts(
     if (!supported || !revision) throw new ModelError("policy");
     return new Codex("/tmp", {
       binary,
-      account: { profile, revision, recheck },
+      account: { profile, revision, version, recheck },
     });
   }
   return [

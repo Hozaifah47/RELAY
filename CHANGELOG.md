@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 0.1.0-alpha.19 candidate
+
+- Support Codex 0.180.0 alongside 0.179.0 for dedicated Team tasks. Reject unknown versions and mismatches between the installed package and App Server. Check isolation offline with `npm run test:codex-local`.
+- Verify one live Team reply using the dedicated login, with no project context or tools.
+
 ### 0.1.0-alpha.18 candidate
 
 - Keep the disposable OpenCode desktop test profile in the project cache so copying the executable avoids memory-backed `/tmp`.

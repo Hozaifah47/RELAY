@@ -110,7 +110,9 @@ Use **Settings → Tool to block → Agent files** to block a provider or all pr
 
 ### Dedicated Codex account
 
-**Experimental · Ubuntu x64 · Codex 0.179.0.** The installed CLI confirmed its tool restrictions on an empty thread. RELAY verified a dedicated device login, model discovery and quota access with the installed CLI. Reply generation was tested with a simulated account only.
+**Experimental · Ubuntu x64 · Codex 0.179.0 and 0.180.0.** The installed App Server must match the version discovered on disk. After updating Codex, run `npm run test:codex-local` to check the isolated empty thread offline. An unverified version blocks the dedicated account route.
+
+With 0.180.0, RELAY checked quota eligibility and received `READY` from a single approved Team task. The request used the standard instructions with no project, files, memory or conversation history. The desktop approval flow uses a simulated account in automated tests.
 
 This optional Team route uses [Codex device authentication](https://developers.openai.com/codex/auth/). Use a trusted installation and an account with paid overages disabled. Account checks contact OpenAI. Requests can consume quota and be retained. RELAY checks eligibility for ordinary usage and cannot enforce a spending cap.
 

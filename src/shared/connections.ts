@@ -1,5 +1,8 @@
 import { z } from "zod";
-export const codexAccountVersion = "0.179.0";
+// Only versions checked against the isolated thread and account contracts.
+export function supportsCodexAccount(version: string) {
+  return version === "0.179.0" || version === "0.180.0";
+}
 export const codexLogin = z.object({
   account: z.object({
     type: z.literal("chatgpt"),

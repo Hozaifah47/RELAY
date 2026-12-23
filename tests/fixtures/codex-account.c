@@ -29,7 +29,8 @@ int main(int argc, char **argv) {
     if(!key) continue;
     int id=atoi(key+5);
     if(strstr(line,"\"initialize\"") && strstr(line,"\"experimentalApi\":true"))
-      printf("{\"id\":%d,\"result\":{\"userAgent\":\"relay/0.179.0 test\"}}\n",id);
+      printf("{\"id\":%d,\"result\":{\"userAgent\":\"relay/%s test\"}}\n",id,
+        !strcmp(mode,"legacy") ? "0.179.0" : "0.180.0");
     else if(strstr(line,"account/read"))
       printf("{\"id\":%d,\"result\":{\"account\":{\"type\":\"%s\",\"planType\":\"free\",\"email\":\"ignored@example.invalid\"},\"requiresOpenaiAuth\":true}}\n",id, !strcmp(mode,"key")?"apiKey":"chatgpt");
     else if(strstr(line,"account/rateLimits/read"))

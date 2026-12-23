@@ -14,7 +14,7 @@ export function accountRuntime(home: string) {
   mkdirSync(bin, { recursive: true });
   writeFileSync(entry, "");
   symlinkSync(entry, join(bin, "codex"));
-  const version = "0.179.0";
+  const version = "0.180.0";
   writeFileSync(
     join(root, "package.json"),
     JSON.stringify({ name: "@openai/codex", version }),

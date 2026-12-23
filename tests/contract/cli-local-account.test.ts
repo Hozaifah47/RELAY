@@ -28,6 +28,34 @@ beforeEach(() => {
   installation = accountRuntime(home);
 });
 afterEach(() => rmSync(home, { force: true, recursive: true }));
+it("requires a supported installation and matching App Server version", async () => {
+  accountProfile(home, "legacy");
+  const [previous] = codexAccounts(home, {
+    ...installation,
+    version: "0.179.0",
+  });
+  expect((await previous.discover(signal)).status).toBe("ready");
+  const [mismatch] = codexAccounts(home, installation);
+  expect(mismatch.initial.status).toBe("unchecked");
+  expect((await mismatch.discover(signal)).status).toBe("unavailable");
+  const [unknown] = codexAccounts(home, {
+    ...installation,
+    version: "0.181.0",
+  });
+  expect(unknown.initial.status).toBe("unavailable");
+  expect((await unknown.discover(signal)).models).toEqual([]);
+  const login = spawnSync(
+    process.execPath,
+    ["scripts/login-codex.mjs", "--status"],
+    {
+      env: { HOME: home, PATH: join(home, ".local/bin") + ":/usr/bin:/bin" },
+      timeout: 6000,
+      encoding: "utf8",
+    },
+  );
+  expect(login.status).toBe(1);
+  expect(login.stderr).toContain("Cannot verify App Server startup");
+});
 it("checks an empty JSON login through the installed offline App Server", () => {
   const cli = discover();
   if (!cli) throw Error("Missing Codex");
