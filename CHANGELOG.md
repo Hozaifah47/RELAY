@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 0.1.0-alpha.18 candidate
+
+- Stop reviewed OpenCode turns on malformed or oversized messages, mismatched response IDs and unapproved session settings. Accept valid UTF-8 split across reads.
+
 ### 0.1.0-alpha.17 candidate
 
 - Add `npm run dist:linux:repro` to compare two Linux x64 AppImages with fixed timestamps and save the matching image and checksum. Exclude inferred update metadata from local Linux builds.

@@ -8,21 +8,7 @@ import type { AgentAdapter, AgentEvent } from "./agent";
 import { modelName, type Installation } from "../../shared/connections";
 import { z } from "zod";
 import { Transient } from "../orchestration";
-// Check the decoded frame before SDK dispatch. Otherwise a malformed notification
-// can be logged and skipped, leaving a later answer eligible for completion.
-const reviewedUpdate = z.object({
-  sessionId: z.string().min(1),
-  update: z.discriminatedUnion("sessionUpdate", [
-    z.object({
-      sessionUpdate: z.literal("available_commands_update"),
-      availableCommands: z.array(z.unknown()),
-    }),
-    z.object({
-      sessionUpdate: z.literal("agent_message_chunk"),
-      content: z.object({ type: z.literal("text"), text: z.string() }),
-    }),
-  ]),
-});
+import { reviewedStream } from "./reviewed-stream";
 
 export const profiles = { OpenCode: "opencode", Antigravity: "agy" } as const;
 export class Acp implements AgentAdapter {
@@ -84,28 +70,15 @@ export class Acp implements AgentAdapter {
     processChild.stderr.resume();
     processChild.on("error", () => this.connection?.close());
     processChild.stdin.on("error", () => this.connection?.close());
-    const stream = acp.ndJsonStream(
-      Writable.toWeb(processChild.stdin) as WritableStream<Uint8Array>,
-      Readable.toWeb(processChild.stdout) as ReadableStream<Uint8Array>,
-    );
-    if (this.bridge) {
-      stream.readable = stream.readable.pipeThrough(
-        new TransformStream({
-          transform: (frame, controller) => {
-            if (
-              "method" in frame &&
-              ("id" in frame ||
-                frame.method !== "session/update" ||
-                !reviewedUpdate.safeParse(frame.params).success)
-            ) {
-              this.close();
-              return;
-            }
-            controller.enqueue(frame);
-          },
-        }),
-      );
-    }
+    const output = Writable.toWeb(
+      processChild.stdin,
+    ) as WritableStream<Uint8Array>;
+    const input = Readable.toWeb(
+      processChild.stdout,
+    ) as ReadableStream<Uint8Array>;
+    const stream = this.bridge
+      ? reviewedStream(output, input, () => this.close())
+      : acp.ndJsonStream(output, input);
     const connection = (this.connection = acp
       .client()
       .onRequest("session/request_permission", () => ({

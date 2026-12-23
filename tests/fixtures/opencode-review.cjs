@@ -41,6 +41,16 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     if (scenario === "second model")
       configOptions.push(option("model", "other"));
     if (scenario === "missing") configOptions.pop();
+    if (scenario === "malformed duplicate")
+      configOptions.push({ id: "model", currentValue: "other" });
+    if (scenario === "extra policy")
+      configOptions.push(option("permissions", "allow"));
+    if (scenario === "default effort" || scenario === "duplicate effort")
+      configOptions.splice(1, 0, option("effort", "default"));
+    if (scenario === "duplicate effort")
+      configOptions.push(option("effort", "default"));
+    if (scenario === "changed effort")
+      configOptions.push(option("effort", "high"));
     const modes =
       scenario === "conflicting mode"
         ? {
@@ -48,13 +58,56 @@ createInterface({ input: process.stdin }).on("line", (line) => {
             availableModes: [{ id: "build", name: "Build" }],
           }
         : undefined;
-    send({ id, result: { sessionId, configOptions, modes } });
+    const result = { sessionId, configOptions, modes };
+    if (scenario === "malformed mode")
+      result.modes = { currentModeId: "build" };
+    if (scenario === "conflicting model")
+      result.models = { currentModelId: "other" };
+    send({ id, result });
     update({
       sessionUpdate: "available_commands_update",
       availableCommands: [],
     });
   }
   if (method !== "session/prompt") return;
+  if (scenario === "invalid JSON") process.stdout.write("{broken\n");
+  if (scenario === "batch") process.stdout.write("[]\n");
+  if (scenario === "wrong response") send({ id: "unknown", result: {} });
+  if (scenario === "oversize")
+    send({
+      method: "session/update",
+      params: {
+        sessionId,
+        update: {
+          sessionUpdate: "available_commands_update",
+          availableCommands: ["x".repeat(1048576)],
+        },
+      },
+    });
+  if (scenario === "invalid UTF8")
+    process.stdout.write(Buffer.from([34, 255, 34, 10]));
+  if (scenario === "fragmented") {
+    const frame = Buffer.from(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: {
+          sessionId,
+          update: {
+            ...message,
+            content: { type: "text", text: "café" },
+          },
+        },
+      }) + "\r\n",
+    );
+    const split = frame.indexOf(0xc3) + 1;
+    process.stdout.write(frame.subarray(0, split));
+    setTimeout(() => {
+      process.stdout.write(frame.subarray(split));
+      send({ id, result: { stopReason: "end_turn" } });
+    }, 15);
+    return;
+  }
   if (scenario === "partial") {
     update(message);
     update({ sessionUpdate: "tool_call_update", toolCallId: "id" });

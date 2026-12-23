@@ -26,14 +26,18 @@ function reviewed(scenario: string) {
   );
 }
 
-it("accepts the reviewed OpenCode text once", async () => {
-  const cli = reviewed("text");
+it.each([
+  ["text", "Reviewed"],
+  ["default effort", "Reviewed"],
+  ["fragmented", "café"],
+])("accepts the reviewed OpenCode %s once", async (scenario, text) => {
+  const cli = reviewed(scenario);
   try {
     await cli.open();
     const events = [];
     for await (const event of cli.runTurn("text")) events.push(event);
     expect(events).toEqual([
-      { kind: "message", text: "Reviewed" },
+      { kind: "message", text },
       { kind: "end", status: "completed" },
     ]);
     await expect(cli.runTurn("again").next()).rejects.toThrow();
@@ -42,18 +46,26 @@ it("accepts the reviewed OpenCode text once", async () => {
   }
 });
 
-it.each(["missing", "duplicate", "second model", "conflicting mode"])(
-  "blocks %s OpenCode settings before dispatch",
-  async (scenario) => {
-    const cli = reviewed(scenario);
-    try {
-      await expect(cli.open()).rejects.toThrow();
-      await expect(cli.runTurn("text").next()).rejects.toThrow();
-    } finally {
-      cli.close();
-    }
-  },
-);
+it.each([
+  "missing",
+  "duplicate",
+  "second model",
+  "conflicting mode",
+  "malformed duplicate",
+  "malformed mode",
+  "conflicting model",
+  "extra policy",
+  "duplicate effort",
+  "changed effort",
+])("blocks %s OpenCode settings before dispatch", async (scenario) => {
+  const cli = reviewed(scenario);
+  try {
+    await expect(cli.open()).rejects.toThrow();
+    await expect(cli.runTurn("text").next()).rejects.toThrow();
+  } finally {
+    cli.close();
+  }
+});
 
 it.each([
   "mode",
@@ -66,6 +78,11 @@ it.each([
   "invalid",
   "extension",
   "partial",
+  "invalid JSON",
+  "batch",
+  "invalid UTF8",
+  "oversize",
+  "wrong response",
 ])(
   "discards the reviewed OpenCode answer after an unexpected event (%s)",
   async (scenario) => {
