@@ -1,5 +1,40 @@
 # RELAY · alpha.18 candidate
 
+## 23 December 2026 · OpenCode desktop edits
+
+**Phase 10 remains open.** Tested commit `7204ee78f3f2aa95e6337ee4c0fbb2f5f0eb12f4` on `test/opencode-desktop` includes the [startup check](#23-december-2026--opencode-startup-without-a-prompt) at `1333690`. This change adds a test and documentation. Application sources, lockfile, profiles and launcher are unchanged.
+
+### Reviewed edits
+
+- Run `npm run build` and `npm run test:opencode-desktop`. The [test](../tests/e2e/opencode.spec.ts) passed on the production desktop build with installed OpenCode 2.2.7, Bubblewrap, a disposable project and a simulated loopback model. It uses the [shared CLI fixture](../tests/e2e/installed-clis.ts) to install only OpenCode in the test profile. No account, live model, Codex prompt or external submission.
+- The server received two identical requests. Each matched the operator preview and omitted the filename, directory, test input and expected results. QuickJS reported a mismatch for the first private expectation and RELAY withheld Apply. The second expectation passed against the same draft. The original stayed unchanged until review. Apply wrote the draft and Undo restored the original bytes.
+
+### Offline recovery and packaging
+
+Restored `1333690` from the previous private Git bundle, installed 584 packages with `npm ci --offline --no-audit --no-fund` and used cached Chromium and Electron. With Node 24.24.0, npm 10.9.9 and Electron 45.8.1, [two builds](../README.md#reproduce-a-linux-appimage) using `SOURCE_DATE_EPOCH=1798014096` matched the saved [alpha.18 image](#23-december-2026--alpha18-clean-main-verification) byte for byte. Electron-builder used its dependency traversal fallback.
+
+Repeated `npm run dist:linux:repro` on the clean restored `7204ee7` checkout with the same epoch and verified Electron archive. Both new builds passed the package checks and matched the mounted image byte for byte. All four builds have SHA-256 `7174a775a988b6a05b7e4f1a827627ed2c6d22a4698f2bf1b7ad1019ee9e8c71`.
+
+In a network-disabled KVM guest the mounted image passed read-only FUSE, renderer sandbox, offline startup, SQLite, FTS5 and exit checks. Seven production desktop cases passed, including an empty profile. Ember followed virtual output removal, scaled from 224 to 448 pixels and back, and closed on restore. X11 logged transient window errors. These virtual displays do not cover the physical test.
+
+The OpenCode case then hit a renderer crash in the same 1,152 MiB guest. The unchanged test passed in 13 seconds in a separate 1,536 MiB guest with disk-backed temporary files, the same mounted image and no network adapter. The crash cause remains unconfirmed. To repeat that setup, point `TMPDIR` at a writable directory on disk and `RELAY_BINARY` at the AppImage. The disposable test profile includes a copy of the OpenCode executable.
+
+### Local verification
+
+At `1333690`, `npm run test:opencode-preflight` passed three cases. The OpenCode filter on `tests/contract/cli-local.test.ts` passed four and excluded four Codex or combined cases. The workflow, tools, team, gateway, ObjectGraph and local Antigravity suites passed 14, 13, 25, 22, 38 and 5 cases. Ember passed 10 runtime and 3 integration checks. Foundation passed 24 focused and 25 desktop cases with 12 conditional skips. `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` passed four cases and skipped two display-specific cases. Counts overlap.
+
+Updated the restored checkout to `7204ee7` from a local bundle. The first integrity check reported an unavailable pack index. A repeat `git fsck --full`, `git multi-pack-index verify` and `git verify-pack` passed. The worktree was clean. `npm test -- --maxWorkers=1` passed 339 cases and `npm run test:opencode-desktop` passed again in 11.6 seconds. `npm run bench:team` measured 209 and 180 ms. `npm run bench:og` retrieved 3/3 targets from 1,204 nodes using 296 of 54,692 tokens with 10/11 cache hits, 8.17 ms warm median and 8.79 ms dispatch.
+
+`npm run verify:foundation` passed the runtime, types, lint, formatting, builds, 24 focused tests and 25 desktop cases. The 13 conditional skips include the separately tested OpenCode scenario. Yggdrasil opened 1,000 nodes in 191 ms.
+
+### Handoff
+
+All 69 local tips and 65 cached remote tips are contained in this branch. Main and cached origin/main remain at `fc6e70c`. No GitHub fetch, push, merge or tag. Keep the bundle private. From `release/`, run `sha256sum --check Relay-alpha.18-opencode-desktop.bundle.sha256` and `git clone --branch test/opencode-desktop Relay-alpha.18-opencode-desktop.bundle RELAY-recovered` into a new folder. Its origin points to the local bundle.
+
+Next, run the [attended monitor check](EMBER-REVIEW.md#physical-monitors) on two physical displays under composited Xorg. This host has one connected display on Wayland. Keep native OpenCode accounts blocked until effective tool restrictions are verifiable. A live Codex reply needs separate authorization and confirmed disabled overages. When synchronization is authorized, check all upstream branches before integration and repeat acceptance and packaging from the exact clean main revision.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md on test/opencode-desktop. Continue Phase 10 only. Keep work local and send no Codex prompt.” Use low GPT-6.3 Astra effort for routine review and high for remaining Phase 10 verification.
+
 ## 23 December 2026 · OpenCode startup without a prompt
 
 **Phase 10 remains open.** Tested commit `f494dc6bd275645756e4fe28dc9a032d2e1c9ace` on `test/opencode-preflight` includes the [guided monitor check](#23-december-2026--guided-physical-display-verification) at `a74c5ca`. This checkpoint adds a test command, contract coverage and documentation. Application sources, CLI behavior, profiles and the desktop launcher are unchanged.
