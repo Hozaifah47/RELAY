@@ -1,4 +1,23 @@
-# RELAY · alpha.17
+# RELAY · alpha.18 candidate
+
+## 23 December 2026 · OpenCode message validation
+
+**Phase 10 remains open.** Resume on `fix/opencode-frame-validation` at tested code commit `bb6a02d8ec0589f74641be9970baa272cf2c5971`. The branch is on GitHub. Main remains at the [verified alpha.17 handoff](#23-december-2026--reproducible-linux-packages) at `6ac7ac7`. No new package, launcher change or stable tag.
+
+The [reviewed stream](../src/core/adapters/reviewed-stream.ts) checks individual ACP frames, UTF-8, request IDs and session settings before SDK dispatch. A malformed frame cannot be followed by an accepted reply. OpenCode 2.2.7 exposed an optional default effort setting in reviewed mode. A separate, isolated no-prompt handshake still supplied no proof of effective tool restrictions. Keep native account execution blocked.
+
+### Focused checks
+
+- Seven new cases reproduced incorrect acceptance on the previous adapter. `node_modules/.bin/vitest run tests/unit/opencode-review.test.ts` passed 28 cases after the fix, including fragmented UTF-8 and rejection of unexpected effort selections.
+- The initial validation rejected three installed CLI cases because it did not account for the default effort option. After the correction, `node_modules/.bin/vitest run tests/contract/cli-local.test.ts -t 'opencode|OpenCode'` passed all four selected cases. These used isolated OpenCode and simulated replies where applicable. Four other cases were excluded.
+- `npm run typecheck` passed during development. Targeted ESLint and Prettier checks and `git diff --check` passed. No live account request was sent.
+- `npm run test:opencode-ollama` reached the loopback model but timed out after 91 seconds under memory pressure. No edit was applied. This candidate still needs a successful real local reply.
+
+### Pending before integration
+
+When memory pressure subsides, repeat the [local model check](RELAY-CORE.md#repeat-the-local-model-check) separately from builds. Run `npm test -- --maxWorkers=1`, focused Phase 10 suites, both benchmarks, `npm run verify:foundation` and private desktop acceptance. Fix any failures before merging. Verify all branch tips and repeat acceptance, reproducible packaging and mounted guest checks from the exact integrated main revision. The physical display and account restrictions in the [roadmap](ROADMAP.md#phase-10) still apply.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md on fix/opencode-frame-validation. Continue Phase 10 from the alpha.18 acceptance checks. Keep live Codex access limited to sign-in and catalog checks.” Use low GPT-6.3 Astra effort for review and high for the remaining Phase 10 work.
 
 ## 23 December 2026 · Reproducible Linux packages
 

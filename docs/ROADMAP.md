@@ -35,6 +35,8 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 - [x] Verify dedicated Codex device login, recovery after an offline workspace timeout, model discovery and quota access with the installed CLI. Keep the profile private and outside Git.
 - [ ] Verify a live Codex text turn only with separate approval and paid overages disabled. Current approval covers sign-in and catalog verification.
 - [x] Restrict each [reviewed OpenCode session](ARCHITECTURE.md#reviewed-opencode-sessions) to one text turn. Test conflicting settings, permission requests, unexpected messages, cancellation and the installed CLI's empty-session boundary.
+- [x] Reject malformed, oversized and unrelated replies before SDK dispatch. Check [reviewed settings and fragmented text](STATUS.md#23-december-2026--opencode-message-validation) with the installed CLI and a disposable peer.
+- [ ] Repeat the real local edit check and full acceptance for alpha.18, then integrate and verify clean main packaging.
 - [x] Verify the [mounted alpha.17 candidate](STATUS.md#22-december-2026--mounted-alpha17-and-offline-recovery) in offline guests. Check the renderer sandbox, virtual monitor removal, live scaling and an isolated OpenCode edit with a simulated reply.
 - [x] Exercise the alpha.17 OpenCode session checks with [local Ollama](RELAY-CORE.md#repeat-the-local-model-check). Verify the extracted desktop edit and undo. Replay the same model output with a changed private check in the automated test.
 - [ ] Keep native OpenCode account tasks blocked until the transport confirms effective tool restrictions. OpenCode 2.2.7 ACP exposed mode and model without this evidence. Preserve the reviewed local and API paths.
