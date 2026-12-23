@@ -1,5 +1,32 @@
 # RELAY · alpha.18 candidate
 
+## 23 December 2026 · Guided physical display verification
+
+**Phase 10 remains open.** Tested commit `c912cb93d1ef149d11e0d726adba5b12a865b438` on `test/ember-physical-displays` includes [local inference at `c5ad4ba`](#23-december-2026--alpha18-local-inference). The changes cover test tooling and documentation. RELAY application sources, the supplied Ember runtime, launcher and profiles are unchanged.
+
+### Display checks
+
+- Added [an attended Xorg procedure](EMBER-REVIEW.md#physical-monitors) and `npm run test:ember:physical`. The [preflight](../tests/e2e/physical-display.ts) checks the login, compositor, RandR outputs and active Linux DRM connectors. The [desktop test](../tests/e2e/ember-display.spec.ts) moves and minimizes a temporary window, waits for the operator to disconnect the secondary display and change scale, then restores the window. Only the existing private test controls display settings.
+- This host had one active display on Wayland. The attended command refused the session before launching Electron. **No two-monitor hardware pass.** The [guard tests](../tests/unit/physical-display.test.ts) distinguish disabled and disconnected connectors and reject virtual outputs and stale display configurations.
+- An initial GDK probe reported compositing even on bare Xvfb. With an explicit X11 backend and a minimal environment, it correctly reported false on bare Xvfb and true after starting xcompmgr on the same private display.
+- With `RELAY_BINARY` set to the existing extracted alpha.18 launcher, `npm run test:ember:xorg -- ember-display.spec.ts companion.spec.ts clean.spec.ts --reporter=list` passed five cases, including empty startup, click-through and live display changes. The physical and Xvfb cases skipped. On the virtual secondary output the overlay measured 1280 × 224 at (1600, 576). On the primary it measured 1600 × 224 at (0, 726), then 800 × 224 at (0, 251) at 200%, then returned to the first primary bounds. These are logical units. Chromium reported software compositing. `bash scripts/test-ember-x11.sh ember-display.spec.ts --reporter=list` passed the Xvfb resize at 125%, with two skips. Both private runs logged transient X11 warnings. The existing desktop and reproducible images passed their checksum checks.
+
+### Regression results
+
+Used Node 24.24.0, npm 10.9.9 and Electron 45.8.1. Counts overlap. No Codex prompt, provider generation, external submission or host display change.
+
+- `npm run test:ember` passed ten supplied and three integration tests. `npm test -- --maxWorkers=1` passed 339 tests including the three new guard cases.
+- `npm run bench:team` measured 192 and 154 ms. `npm run bench:og` retrieved 3/3 targets from 1,204 nodes using 301 of 54,697 tokens with 10/11 cache hits, 6 ms warm median and 8 ms dispatch.
+- `npm run verify:foundation` passed runtime checks, types, lint, formatting, builds, 24 focused tests and 25 desktop cases. Twelve conditional cases were skipped, including the new physical check. The 1,000-node Yggdrasil view opened in 137 ms.
+
+### Handoff
+
+Main and cached origin/main remain at `fc6e70c`. No fetch, push, integration or tag. Keep the local Git bundle private. In `release/`, run `sha256sum --check Relay-alpha.18-display-check.bundle.sha256` and clone to a fresh folder with `git clone --branch test/ember-physical-displays Relay-alpha.18-display-check.bundle RELAY-recovered`. The recovered clone uses the bundle as its origin.
+
+Next, run the attended procedure on two physical displays under composited Xorg and record desktop, driver, focus and placement results. Keep native OpenCode accounts blocked pending effective tool restrictions. Live Codex generation still needs separate approval and confirmed disabled overages. Check upstream when synchronization is authorized and repeat clean acceptance and packaging on the integrated main revision.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md on test/ember-physical-displays. Continue Phase 10 only. Keep work local and send no Codex prompt.” Use low GPT-6.3 Astra effort for routine review and high for remaining Phase 10 verification.
+
 ## 23 December 2026 · Alpha.18 local inference
 
 **Phase 10 remains open.** The [real local edit check](RELAY-CORE.md#repeat-the-local-model-check) that timed out earlier passed on clean main at `fc6e70c44508ef924da1f3e23ba831356b891f99`. The only changes since [clean acceptance at `2ec48a3`](#23-december-2026--alpha18-clean-main-verification) were documentation. Both checks below used the installed `qwen2.5-coder:3b` through Ollama at `http://127.0.0.1:11434/v1`, Node 24.24.0 and disposable profiles. No Codex prompt, signed-in generation or external submission.

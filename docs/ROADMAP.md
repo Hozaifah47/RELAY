@@ -44,7 +44,8 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 - [ ] Keep native OpenCode account tasks blocked until the transport confirms effective tool restrictions. OpenCode 2.2.7 ACP exposed mode and model without this evidence. Preserve the reviewed local and API paths.
 - [x] Verify a live [Antigravity](ANTIGRAVITY.md) chat with explicit one-turn consent and owner-confirmed disabled billing. Hydrogen High replied through Core. Helium remains untested live.
 - [x] Measure Ember renderer CPU and Chromium private footprint on the 8 GB laptop under [private composited Ubuntu Xorg](EMBER-REVIEW.md#private-xorg-on-the-laptop). Exercise two virtual outputs, monitor removal, live 100% to 200% scaling and restore.
-- [ ] Verify the same placement, scaling and restore sequence on two physical displays in a composited Xorg desktop session. Record desktop and GPU differences.
+- [x] Add a guided [physical display check](EMBER-REVIEW.md#physical-monitors). Require native Xorg, compositing, active physical connectors and a reported disconnect. Exercise the shared geometry checks on private Xorg.
+- [ ] Run `npm run test:ember:physical` on two physical displays in a composited Xorg desktop session. Record desktop and GPU differences, placement, live scaling and restore.
 - [x] Integrate all six pending alpha.17 commits, verify every branch tip and [repeat acceptance and Linux packaging on clean main](STATUS.md#23-december-2026--clean-main-verification-for-alpha17) at `b6d2369`. Verify the mounted image in offline guests.
 - [x] [Reproduce the Linux x64 AppImage](STATUS.md#23-december-2026--reproducible-linux-packages) at `fd31080`. Compare four builds across two checkouts with a fixed timestamp, reject inferred update metadata and repeat mounted guest acceptance.
 - [ ] Repeat clean main verification if code changes. Complete the remaining release checks before tagging a stable version.
