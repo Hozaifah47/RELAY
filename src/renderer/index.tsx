@@ -632,6 +632,10 @@ export function App() {
   const page = prefs.view,
     budget = prefs.budget;
   const personal = page === "Core" && !data?.conversation?.linked;
+  const chatSession = personal ? data?.conversation?.session : undefined;
+  const replying =
+    page === "Core" &&
+    data?.delegation?.tasks.some((t) => t.turn && t.status === "running");
   const goal = personal ? personalDraft : workGoal;
   const type = personal ? setPersonalDraft : setWorkGoal;
   const patch = (change: Partial<Layout>) =>
@@ -882,6 +886,12 @@ export function App() {
       return;
     }
     if (intent.kind === "plan" && page === "Core" && !mission) {
+      if (replying) {
+        fail(
+          "Wait for the reply or interrupt it before sending another message.",
+        );
+        return;
+      }
       if (
         !busy &&
         data &&
@@ -889,10 +899,13 @@ export function App() {
           api.chatPost({
             project: data.conversation?.linked ?? null,
             text: intent.text,
+            session: chatSession?.id,
           }),
         ))
-      )
-        type("");
+      ) {
+        type((current) => (current === raw ? "" : current));
+        focus();
+      }
       return;
     }
     if (intent.kind === "plan") {
@@ -1782,9 +1795,13 @@ export function App() {
               palette && options[cursor] ? "opt" + cursor : undefined
             }
             value={goal}
-            maxLength={3000}
+            maxLength={page === "Core" ? 1600 : 3000}
             placeholder={
-              page === "Core" ? "Message RELAY · /help" : "Goal or /help"
+              chatSession
+                ? "Message RELAY · Enter to send"
+                : page === "Core"
+                  ? "Message RELAY · /help"
+                  : "Goal or /help"
             }
             onChange={(e) => {
               type(e.target.value);
@@ -1824,9 +1841,26 @@ export function App() {
             </button>
           )}
           <button
-            aria-label={page === "Core" ? "Prepare reply" : "Preview mission"}
-            title={page === "Core" ? "Prepare reply" : "Preview mission"}
-            disabled={!goal.trim()}
+            aria-label={
+              chatSession
+                ? "Send message"
+                : page === "Core"
+                  ? "Prepare reply"
+                  : "Preview mission"
+            }
+            title={
+              chatSession
+                ? "Send message"
+                : page === "Core"
+                  ? "Prepare reply"
+                  : "Preview mission"
+            }
+            disabled={
+              !goal.trim() ||
+              (page === "Core" &&
+                !goal.trimStart().startsWith("/") &&
+                (!!replying || busy))
+            }
             onClick={() => submit()}
           >
             <ArrowUp />

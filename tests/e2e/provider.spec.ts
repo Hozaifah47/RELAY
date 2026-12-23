@@ -273,6 +273,32 @@ test("Core connects to strict Antigravity chat and reviews an offline message be
       await expect(
         main.getByText(/gemini-4-hydrogen-low · 23 tokens/),
       ).toBeVisible();
+      await app.evaluate(({ dialog }) => {
+        let approved = false;
+        dialog.showMessageBox = async (...args: unknown[]) => {
+          const box = args.at(-1) as Electron.MessageBoxOptions;
+          if (
+            approved ||
+            box.message !== "Start continuous personal chat?" ||
+            !box.detail?.includes("Antigravity")
+          )
+            throw Error("Unexpected chat review");
+          approved = true;
+          return { response: 1, checkboxChecked: false };
+        };
+      });
+      await button("Start continuous chat").click();
+      await expect(button("End chat")).toBeVisible();
+      const answers = main.getByText("Fixture complete", { exact: true });
+      await input.fill("New fixture request");
+      await input.press("Enter");
+      await expect(answers).toHaveCount(2);
+      // The fake CLI requires the phrase from the preceding turn.
+      await input.fill("Could you clarify that?");
+      await input.press("Enter");
+      await expect(answers).toHaveCount(3);
+      await button("End chat").click();
+      await expect(button("Connect Antigravity")).toBeVisible();
       expect(errors).toEqual([]);
     } finally {
       await app.close();

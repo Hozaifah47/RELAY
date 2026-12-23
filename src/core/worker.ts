@@ -274,6 +274,8 @@ function start() {
             return;
           }
           const previous = policy.project;
+          if (cmd.op === "chatStart" && r.grant === "once")
+            agents.startChat(cmd.args);
           if (cmd.op === "chatProject") {
             if (cmd.args.project !== core.active?.id)
               throw Error("Workspace changed.");
@@ -300,29 +302,68 @@ function start() {
                 agents.state.tasks.some((t) => t.turn && t.status === "running")
               )
                 throw Error("Interrupt the current reply first.");
+              if (cmd.op === "chatRetry") chat.endSession();
               if (cmd.op === "chatRetry" && cmd.args.edit)
                 chat.revise(
                   cmd.args.id,
                   cmd.args.edit.question,
                   cmd.args.edit.direction,
                 );
+              const sessionId =
+                cmd.op === "chatPost" ? cmd.args.session : undefined;
+              if (sessionId && chat.session?.id !== sessionId) {
+                throw Error("Chat ended. Start a new chat before sending.");
+              }
               const id =
-                cmd.op === "chatPost" ? chat.post(cmd.args.text) : cmd.args.id;
+                cmd.op === "chatPost"
+                  ? chat.post(cmd.args.text, sessionId)
+                  : cmd.args.id;
               if (chat.linked ? gateway.state.localOnly : !chat.personalEnabled)
                 chat.notice =
                   "Saved locally. Connect a model to receive a reply.";
               else
                 try {
-                  await agents.converse(id, controller.signal);
+                  const task = await agents.converse(id, controller.signal);
+                  if (sessionId) {
+                    if (
+                      core.singleWorker &&
+                      (gateway.running ||
+                        ["running", "stopping"].includes(
+                          team?.state?.status ?? "",
+                        ) ||
+                        [
+                          "starting",
+                          "running",
+                          "waiting",
+                          "interrupting",
+                        ].includes(session?.state?.status ?? ""))
+                    )
+                      throw Error(
+                        "Worker limit reached. Pause other work first.",
+                      );
+                    await agents.dispatch(
+                      task.id,
+                      task.digest,
+                      controller.signal,
+                      sessionId,
+                    );
+                    if (task.failure) chat.endSession();
+                  }
                 } catch (e) {
                   controller.signal.throwIfAborted();
+                  if (sessionId) {
+                    chat.endSession();
+                    agents.dismissChatPreviews();
+                  }
                   chat.notice =
                     e instanceof Error &&
                     /^(No eligible|Review |Context exceeds|Reduce the|Worker limit)/.test(
                       e.message,
                     )
                       ? e.message
-                      : "Check your model and memory permissions before retrying.";
+                      : sessionId
+                        ? "Chat stopped. Your message was saved. Check the model before retrying."
+                        : "Check your model and memory permissions before retrying.";
                 }
             }
           }

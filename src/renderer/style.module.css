@@ -852,12 +852,80 @@ footer button {
   max-width: 88ch;
   overflow-wrap: anywhere;
 }
+.chatBar {
+  position: sticky;
+  top: -14px;
+  z-index: 1;
+  background: var(--ink);
+  border-bottom: 1px solid var(--edge);
+  padding: 10px 0;
+  margin-bottom: 12px;
+}
+.chatBar h1 {
+  margin: 0;
+}
+.chatBar[data-active="true"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  align-items: center;
+}
+.chatBar[data-active="true"] h1 {
+  font-size: 24px;
+}
+.chatBar[data-active="true"] > div:last-child {
+  flex: 1 1 32ch;
+  margin: 0;
+}
+@media (max-width: 780px) {
+  .chatBar {
+    top: -9px;
+    padding: 5px 0;
+  }
+  .chatBar h1 {
+    font-size: 23px;
+  }
+  .chatBar[data-active="true"] > div:first-child {
+    width: 100%;
+  }
+}
+.chatBar > div + div {
+  margin-top: 8px;
+}
+.chatModel {
+  display: flex;
+  flex: 1 1 29ch;
+  gap: 8px;
+  align-items: center;
+}
+.chatModel select {
+  flex: 1;
+}
+.speaker {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.dialogue .question,
 .dialogue .response {
   white-space: pre-wrap;
+  color: var(--paper);
+  line-height: 1.7;
+}
+.dialogue .question {
+  border-left: 2px solid var(--edge);
+  padding-left: 12px;
+}
+.dialogue article > .row {
+  margin-top: 6px;
+  color: var(--dim);
+  font-size: 13px;
 }
 .dialogue article {
   border-top: 0;
   margin-top: 0;
+  padding-bottom: 6px;
 }
 .dialogue article strong {
   color: var(--clay);

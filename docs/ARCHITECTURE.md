@@ -10,6 +10,8 @@ The conversation service uses the local history by default. A project attachment
 
 Desktop review and worker dispatch both use the [connection check](../src/shared/delegation.ts). Personal access covers an explicitly requested personal catalog and identified personal reply turns. Agent tasks and project chat require the workspace gateway. The worker rechecks the selected chat before editing or compiling a message. Personal replies also respect blocks in the local scope while another workspace is active.
 
+For [continuous personal chat](RELAY-CORE.md#continuous-personal-chat), main checks the destination and settings against the worker snapshot and requests native approval. The worker creates a random session ID with a 30-minute deadline. Only a matching personal post can dispatch directly. The worker pins one eligible model, rechecks its catalog and policy for every message and excludes files, graph context and automatic fallback. Only the current session's completed exchanges contribute to follow-up history. The ID and turn list live in worker memory. The transcript persists independently. Disconnect cancels active personal work. Expiry blocks new sends.
+
 ## Desktop boundary
 
 Electron main owns the window, native dialogs and one supervised utility process. Built pages load at `relay://app/index.html` in an in-memory session. A [custom protocol](https://www.electronjs.org/docs/latest/api/protocol) serves the entry page and named build assets. Response headers restrict scripts and block renderer connections. The development server is restricted to its exact loopback origin. Packaged builds ignore the development URL.

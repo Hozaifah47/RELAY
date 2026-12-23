@@ -8,7 +8,7 @@
 
 ## From a thought to a task
 
-1. **Talk.** Open [RELAY Core](docs/RELAY-CORE.md). Enter saves a message locally. For replies, choose **Connect Antigravity** or check another provider in **Models and instructions**. Choose **Review reply request** to confirm the prompt and destination.
+1. **Talk.** In [RELAY Core](docs/RELAY-CORE.md#continuous-personal-chat), choose **Connect local model** or **Connect Antigravity**. Pick a model and approve **Start continuous chat**. Press Enter to send and watch the reply stream in. The session lasts up to 30 minutes. You can also stay offline or review each message individually.
 2. **Bring in context.** Attach a folder only for project work. Choose **Settings → Open project chat** to use that history and relevant [Yggdrasil](docs/OBJECTGRAPH.md) branches. Return to personal chat at any time after a reply.
 3. **Delegate.** Choose **Prepare agent task** for a reviewed text request, or **Create mission** to prepare a digest from approved notes. Review the diff before writing. Follow work in **Agents** while you chat. Minimize to let [Ember](docs/EMBER-REVIEW.md) signal when you’re needed.
 4. **Come back tomorrow.** Search the conversation, check **Team → Recent tasks**, reopen a mission or review a reminder in **Tools → Routines**. Schedules run while RELAY is open with their workspace selected.

@@ -5,8 +5,8 @@
 **Antigravity 1.6.1 supports reviewed RELAY Core chat.** Use the dedicated, unbilled profile below. Each application restart begins offline. Your login, history and model preferences stay on this computer. Google can retain prompts submitted to it.
 
 1. In personal chat choose **Connect Antigravity** and approve the account check. This enables personal model access. No message is sent. For project chat use **Models and instructions → Enable model connections → Check Antigravity**.
-2. Use **Automatic** or pick a listed Hydrogen or Helium variant in **Models and instructions → Primary model**. An existing selection for another provider still applies until you change it.
-3. Press Enter to save a question. Connecting can rebuild the latest unanswered personal message. After changing a selection, choose **Rebuild prompt**. Inspect **Compiled prompt** and choose **Review reply request → Allow once**. The CLI rechecks quota before it starts. Use **Interrupt reply** to stop a running turn. Recheck the catalog after five minutes.
+2. For [continuous personal chat](RELAY-CORE.md#continuous-personal-chat), select one model and approve **Start continuous chat**. Enter sends each new message directly for up to 30 minutes. For individual reviews, leave continuous chat off and use **Automatic** or pick a listed Hydrogen or Helium variant in **Models and instructions → Primary model**.
+3. For individual reviews, press Enter to save a question. Connecting can rebuild the latest unanswered personal message. After changing a selection, choose **Rebuild prompt**. Inspect **Compiled prompt** and choose **Review reply request → Allow once**. The CLI rechecks quota before it starts. Use **Interrupt reply** to stop a running turn. Recheck the catalog after five minutes.
 
 Agent tasks remain preview-only with 1.6.1. Their startup check still requires an empty tool list. Selecting a model in chat cannot enable native tools or grant file access.
 

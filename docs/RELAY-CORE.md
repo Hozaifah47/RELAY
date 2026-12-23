@@ -6,7 +6,20 @@ Start Relay, select the RELAY mark, or enter `/core`. On a narrow screen open In
 
 To discuss a folder, select it for a mission and use **Settings → Open project chat**. Finish or interrupt any active reply first. The folder name identifies project chat. **Return to personal chat** restores personal history and the unsent draft. Switching folders also exits project chat. Existing project conversations stay available when you reopen their folder and chat.
 
-Model choices, system instructions and personal preferences apply across chats. Earlier project preferences are shown for reference in project chat. Check the compiled text before sharing. The personal connection applies only to personal chat. Project chat shares its connection with **F2 → Model gateway** and agent tasks. Both connections start disabled on restart. Provider checks and sends still require separate approval.
+Model choices, system instructions and personal preferences apply across chats. Earlier project preferences are shown for reference in project chat. The personal connection applies only to personal chat. Project chat shares its connection with **F2 → Model gateway** and agent tasks. Both connections start disabled on restart. Checking a provider never sends a message.
+
+### Continuous personal chat
+
+1. Choose **Connect local model** for a running local server or **Connect Antigravity** for a [dedicated account](ANTIGRAVITY.md#setup). Approve the connection check. You can also check a configured Compatible service in **Models and instructions**. Only use a trusted model with billing disabled. Providers may retain messages and consume quota.
+2. Select **Chat model**, then **Start continuous chat**. Check the destination, instructions and personal preferences before approving. The header shows the model and when direct sending ends.
+3. Type a message and press Enter or click the send arrow. Each reply streams below its question. Scroll up to read earlier messages or return to the bottom to follow the reply. Wait for completion or choose **Interrupt reply** before sending again.
+4. Choose **End chat** to stop the reply and take personal chat offline. This keeps your transcript. Messages already sent cannot be recalled.
+
+Approval covers new messages to that model for 30 minutes. Follow-ups include excerpts from up to four completed exchanges and earlier topics in this session. Previous notes, project files and Yggdrasil stay out of the request. To ask about an offline message, choose **Edit as new message** and send it again. There is no automatic fallback. Changing settings, entering project chat, global Stop or restarting ends direct sending.
+
+### Review each message
+
+Leave continuous chat off to inspect each request before sending. Project chat always uses this workflow.
 
 1. Type an idea or question and press Enter. Relay records it in local history. Offline, messages remain available for later review. No generated reply appears until a model is connected.
 2. With a [dedicated Antigravity login](ANTIGRAVITY.md#setup), choose **Connect Antigravity** in personal chat and approve the account check. This can rebuild your latest unanswered question for review. For other providers or a project chat, open **Models and instructions**, select **Enable model connections** and check the intended provider. Each check can contact that service. Choose a primary model or leave automatic routing enabled. With a primary selected, optionally choose a fallback. Save style preferences, personal context, decisions and the memory setting here.
@@ -90,7 +103,7 @@ Use **Settings → Tool to block → Agent files** to block a provider or all pr
 
 | Source | How it works | Limits |
 | --- | --- | --- |
-| [Antigravity](ANTIGRAVITY.md) | Select a listed Helium or Hydrogen variant for chat. Hydrogen High returned a verified live reply. | Version 1.6.1 requires a dedicated login, strict mode and fresh approval per message. Agent tasks on this version are preview-only. Other versions must confirm zero tools before receiving text. |
+| [Antigravity](ANTIGRAVITY.md) | Select a listed Helium or Hydrogen variant for chat. Hydrogen High returned a verified live reply. | Version 1.6.1 requires a dedicated login, strict mode and approval per message or per continuous personal chat. Agent tasks on this version are preview-only. Other versions must confirm zero tools before receiving text. |
 | Local | The default endpoint is `http://127.0.0.1:11434/v1`. Start a compatible server separately and select **Check Local**. | No model installation, scanning or background probing. Loopback also requires explicit connection and send approvals. |
 | Compatible API | Launch with `RELAY_COMPATIBLE_URL` set to a trusted HTTPS endpoint ending in `/v1`. An optional `RELAY_COMPATIBLE_KEY` is used only with the configured endpoint. | Only use a trusted, unbilled service. Relay cannot impose a billing cap or guarantee provider retention practices. No automatic retry or credential forwarding on redirects. |
 | Codex and OpenCode | Choose a local model or an [explicit API route](#api-tasks-through-an-installed-cli) for a reviewed turn through App Server or ACP. **Installed CLI sessions** separately starts and stops empty sessions. | These local and API routes do not use terminal logins or mount a project. Codex stages requested drafts inside a private sandbox. RELAY stages OpenCode drafts. Each turn starts fresh. |

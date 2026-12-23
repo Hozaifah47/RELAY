@@ -3,6 +3,7 @@ import {
   settings,
   conversation,
   type CoreSettings,
+  type ChatSession,
 } from "../shared/conversation";
 import type { Task, TaskDraft } from "../shared/delegation";
 import { prompt } from "../shared/gateway";
@@ -30,6 +31,35 @@ export class ConversationService {
   offset = 0;
   notice?: string;
   personalEnabled = false;
+  private active?: ChatSession;
+  private sessionTurns: string[] = [];
+  get session() {
+    if (
+      this.active &&
+      (this.active.expires <= Date.now() ||
+        !this.personalEnabled ||
+        this.linked)
+    )
+      this.endSession();
+    return this.active;
+  }
+  startSession(model: ChatSession["model"]) {
+    if (this.session || this.linked || !this.personalEnabled)
+      throw Error("Check your personal connection first.");
+    this.active = {
+      model,
+      id: randomUUID(),
+      expires: Date.now() + 30 * 60 * 1000,
+    };
+    this.sessionTurns = [];
+    this.notice = undefined;
+    this.search = "";
+    this.offset = 0;
+  }
+  endSession() {
+    this.active = undefined;
+    this.sessionTurns = [];
+  }
   private attachment: string | null = null;
   constructor(private core: Relay) {}
   get linked() {
@@ -39,6 +69,7 @@ export class ConversationService {
     if (project && project !== this.core.active?.id)
       throw Error("Select that project first.");
     this.attachment = project;
+    this.endSession();
     this.search = "";
     this.offset = 0;
     this.notice = undefined;
@@ -57,6 +88,7 @@ export class ConversationService {
     return this.preferences("local") ?? settings.parse({});
   }
   save(value: CoreSettings) {
+    this.endSession();
     this.core.run(
       "INSERT OR REPLACE INTO settings VALUES(?,?)",
       "conversation:local",
@@ -81,6 +113,7 @@ export class ConversationService {
       settings: this.profile,
       linked: this.linked,
       personalEnabled: this.personalEnabled,
+      session: this.session,
       previousSettings: this.linked ? this.preferences(this.linked) : undefined,
       search: this.search,
       turns: results.slice(0, 30),
@@ -92,7 +125,9 @@ export class ConversationService {
       notice: this.notice,
     });
   }
-  post(text: string) {
+  post(text: string, session?: string) {
+    if (session !== this.session?.id)
+      throw Error("Chat changed. Check the current model.");
     const question = prompt.parse(text),
       id = randomUUID();
     this.search = "";
@@ -117,6 +152,7 @@ export class ConversationService {
         topics.join(" · "),
       );
     });
+    if (session) this.sessionTurns = [...this.sessionTurns.slice(-13), id];
     return id;
   }
   revise(id: string, question: string, direction: string) {
@@ -153,20 +189,33 @@ export class ConversationService {
     return String(t.answer).slice(0, 1200);
   }
   compile(id: string) {
-    const [turn, ...past] = this.recent("", 5);
+    const session = this.session;
+    const [turn, ...past] = this.recent("", session ? 14 : 5);
     if (!turn || turn.id !== id || turn.answer !== null)
       throw Error("Review the latest question first.");
     const { instructions, context } = this.profile;
+    const history = session
+      ? past.filter((t) => this.sessionTurns.includes(String(t.id)) && t.answer)
+      : past;
     return {
       instructions,
       preferences: context,
       requestInstructions: turn.direction,
-      summary: this.state.summary,
+      summary: session
+        ? history
+            .slice(4)
+            .reverse()
+            .map((t) => String(t.question).slice(0, 100))
+            .join(" · ")
+        : this.state.summary,
       intent: turn.intent,
-      history: past.reverse().map((t) => ({
-        question: String(t.question).slice(0, 600),
-        answer: this.authorizedAnswer(t),
-      })),
+      history: history
+        .slice(0, 4)
+        .reverse()
+        .map((t) => ({
+          question: String(t.question).slice(0, 600),
+          answer: this.authorizedAnswer(t),
+        })),
     };
   }
   async draft(id: string, signal: AbortSignal): Promise<TaskDraft> {
@@ -180,7 +229,7 @@ export class ConversationService {
       goal,
       project: p?.id ?? null,
       role: "auto",
-      preferred: profile.primary,
+      preferred: this.session?.model ?? profile.primary,
     };
     if (!p || !profile.memory || !this.core.graphs.authorized(p.id))
       return draft;

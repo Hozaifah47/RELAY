@@ -8,6 +8,7 @@ import {
   type Task,
 } from "../shared/delegation";
 import { exercises } from "../shared/build";
+import { chatModel } from "../shared/conversation";
 import { checkLines } from "../shared/source-check";
 import {
   app,
@@ -254,6 +255,8 @@ async function openWindow() {
           "agentDismiss",
           "modelPrivacy",
           "chatProject",
+          "chatStart",
+          "chatSettings",
           "revokeReview",
           "forgetNode",
           "clearTool",
@@ -264,6 +267,49 @@ async function openWindow() {
         toolGeneration++;
       const reviewGeneration = toolGeneration;
       let grant: "once" | "day" | undefined;
+      if (cmd.op === "chatStart") {
+        const { model, endpoint, settings } = cmd.args;
+        const state = await supervisor.invoke({ op: "agentStatus", args: {} });
+        const c = state.delegation?.catalogs.find(
+          (c) => c.provider === model.provider,
+        );
+        const chat = state.conversation;
+        if (
+          !chat?.personalEnabled ||
+          chat.linked ||
+          chat.session ||
+          !chatModel(c, model.id) ||
+          c?.endpoint !== endpoint ||
+          JSON.stringify(settings) !== JSON.stringify(chat.settings)
+        )
+          throw Error("Check the personal chat model again.");
+        const deadline = Date.now() + 120000;
+        checkCaller();
+        const { response } = await ask({
+          type: "question",
+          message: "Start continuous personal chat?",
+          detail: [
+            [model.provider, model.id, endpoint].filter(Boolean).join(" · "),
+            "For 30 minutes, each new personal message you send goes directly to this model without another review. It receives recent replies and topic excerpts from this session only, plus the instructions and preferences below. No previous notes, project files or tools.",
+            "The service may retain messages or consume quota. Only use a trusted, unbilled model. End chat stops further sends and cannot recall submitted text.",
+            settings.instructions,
+            settings.context,
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+          buttons: ["Cancel", "Start chat"],
+          defaultId: 0,
+          cancelId: 0,
+        });
+        checkCaller();
+        if (
+          response !== 1 ||
+          reviewGeneration !== toolGeneration ||
+          Date.now() >= deadline
+        )
+          throw Error("Chat approval cancelled or expired.");
+        grant = "once";
+      }
       if (
         cmd.op === "agentCatalog" ||
         cmd.op === "agentDispatch" ||

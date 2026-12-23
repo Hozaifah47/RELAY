@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { preference } from "./delegation";
+import { canSend, preference, type Catalog } from "./delegation";
 import { prompt } from "./gateway";
 export const identity =
   "You are RELAY, a warm, concise personal assistant. Converse naturally, ask useful questions and help reason through decisions. Give plans as proposals. Never claim to have used a tool, changed files or completed a mission. Only RELAY can authorize actions.";
@@ -11,6 +11,36 @@ export const settings = z.strictObject({
   memory: z.boolean().default(true),
 });
 export type CoreSettings = z.infer<typeof settings>;
+export function chatModel(c: Catalog | undefined, id: string) {
+  if (
+    !c ||
+    !canSend(c, true) ||
+    c.cli ||
+    !c.models.some(
+      (m) =>
+        m.id === id &&
+        m.provider === c.provider &&
+        !m.cost &&
+        m.remaining !== 0,
+    )
+  )
+    return false;
+  return c.provider === "Antigravity"
+    ? !!c.strictChat
+    : (c.provider === "Local" || c.provider === "Compatible") && !!c.endpoint;
+}
+const chatStart = z.strictObject({
+  model: preference,
+  endpoint: z.string().max(300).optional(),
+  settings,
+});
+export type ChatStart = z.infer<typeof chatStart>;
+const session = z.strictObject({
+  id: z.uuid(),
+  model: preference,
+  expires: z.number(),
+});
+export type ChatSession = z.infer<typeof session>;
 const turn = z.object({
   id: z.uuid(),
   question: prompt,
@@ -25,6 +55,7 @@ export const conversation = z.strictObject({
   settings,
   linked: z.uuid().nullable(),
   personalEnabled: z.boolean(),
+  session: session.optional(),
   previousSettings: settings.optional(),
   turns: z.array(turn),
   summary: z.string(),
@@ -37,7 +68,12 @@ export type Conversation = z.infer<typeof conversation>;
 const scope = { project: z.uuid().nullable() };
 export const conversationCommands = {
   chatProject: z.strictObject({ project: z.uuid(), linked: z.boolean() }),
-  chatPost: z.strictObject({ ...scope, text: prompt }),
+  chatStart,
+  chatPost: z.strictObject({
+    ...scope,
+    text: prompt,
+    session: z.uuid().optional(),
+  }),
   chatRetry: z.strictObject({
     ...scope,
     id: z.uuid(),

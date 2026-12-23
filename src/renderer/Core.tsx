@@ -1,6 +1,7 @@
 import { CliPanel } from "./CliPanel";
 import { canSend, catalogRestriction, manualCli } from "../shared/delegation";
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { chatModel } from "../shared/conversation";
 import type { Controls } from "./Permissions";
 import type { CoreSettings } from "../shared/conversation";
 import type { View } from "./terminal";
@@ -20,6 +21,46 @@ export function Core({
     project = data.project;
   const [query, search] = useState(chat?.search ?? "");
   const [checking, check] = useState("");
+  const [selection, select] = useState("");
+  const transcript = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  const latest = chat?.turns[0];
+  const reply = data.delegation?.tasks.findLast(
+    (t) => latest && t.turn === latest.id,
+  );
+  const session = chat?.session;
+  useEffect(() => {
+    if (!session) return;
+    const timer = setTimeout(
+      () => void run(api.snapshot({})),
+      Math.max(1, session.expires - Date.now() + 20),
+    );
+    return () => clearTimeout(timer);
+  }, [session?.expires]);
+  useLayoutEffect(() => {
+    const panel = transcript.current?.closest("main");
+    if (!panel || chat?.search || chat?.offset) return;
+    follow.current = true;
+    if (latest) panel.scrollTop = panel.scrollHeight;
+    const scroll = () => {
+      follow.current =
+        panel.scrollHeight - panel.scrollTop - panel.clientHeight < 64;
+    };
+    panel.addEventListener("scroll", scroll);
+    const observer = new ResizeObserver(() => {
+      if (follow.current && session) panel.scrollTop = panel.scrollHeight;
+    });
+    observer.observe(panel);
+    return () => {
+      panel.removeEventListener("scroll", scroll);
+      observer.disconnect();
+    };
+  }, [latest?.id, chat?.search, chat?.offset, session?.id]);
+  useLayoutEffect(() => {
+    const panel = transcript.current?.closest("main");
+    if (panel && follow.current && !chat?.search && !chat?.offset)
+      panel.scrollTop = panel.scrollHeight;
+  }, [reply?.output, reply?.status]);
   if (!chat) return null;
   const { settings, turns, linked } = chat;
   const providers =
@@ -28,6 +69,24 @@ export function Core({
   const options = providers.flatMap((c) => (canSend(c, true) ? c.models : []));
   const workspaceOffline = data.gateway?.localOnly !== false;
   const local = linked ? workspaceOffline : !chat.personalEnabled;
+  const available =
+    local || linked
+      ? []
+      : options.filter((m) =>
+          chatModel(
+            providers.find((c) => c.provider === m.provider),
+            m.id,
+          ),
+        );
+  const modelKey = (m: { provider: string; id: string }) =>
+    JSON.stringify([m.provider, m.id]);
+  const selected =
+    available.find((m) => modelKey(m) === selection) ??
+    available.find(
+      (m) => settings.primary && modelKey(m) === modelKey(settings.primary),
+    ) ??
+    available[0];
+  const direct = providers.find((c) => c.provider === "Local");
   const save = (next: Partial<CoreSettings>) =>
     run(
       api.chatSettings({ project: linked, settings: { ...settings, ...next } }),
@@ -57,7 +116,7 @@ export function Core({
           );
         return;
       }
-      if (!connect) return;
+      if (!connect || provider === "Local") return;
       const snapshot = await request;
       const catalog = snapshot.delegation?.catalogs.find(
         (c) => c.provider === provider,
@@ -113,38 +172,130 @@ export function Core({
     );
   }
   return (
-    <div className={s.dialogue}>
-      <div className={s.row}>
-        <h1 className={s.fill}>RELAY Core</h1>
-        <small>
-          {local
-            ? "Local only"
-            : (settings.primary?.id ??
-              (options.length ? "Automatic routing" : "No model connected"))}
-        </small>
-      </div>
-      {!linked &&
-        agy &&
-        agy.status !== "absent" &&
-        (local || !options.length) && (
+    <div className={s.dialogue} ref={transcript}>
+      <div className={s.chatBar} data-active={!!session}>
+        <div className={s.row}>
+          <h1 className={s.fill}>RELAY Core</h1>
+          <small>
+            {session
+              ? "Continuous chat"
+              : local
+                ? "Local only"
+                : (settings.primary?.id ??
+                  (options.length
+                    ? "Automatic routing"
+                    : "No model connected"))}
+          </small>
+        </div>
+        {session ? (
           <div className={s.row}>
+            <div className={s.fill}>
+              <strong>
+                {session.model.provider} · {session.model.id}
+              </strong>
+              <small>
+                Direct send until{" "}
+                {new Date(session.expires).toLocaleTimeString([], {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </small>
+            </div>
             <button
-              disabled={busy}
-              onClick={() => checkProvider(agy.provider, true)}
+              className={s.clearReads}
+              onClick={() =>
+                run(
+                  api.modelPrivacy({
+                    project,
+                    personal: true,
+                    localOnly: true,
+                  }),
+                )
+              }
             >
-              {checking === agy.provider
-                ? "Checking Antigravity…"
-                : "Connect Antigravity"}
+              End chat
             </button>
-            <small>
-              {!local && agy.status !== "unchecked"
-                ? agy.status === "ready"
-                  ? catalogRestriction(agy, true)
-                  : "Antigravity · " + agy.status
-                : "Enable personal chat and check your account. Review each message before sending."}
-            </small>
           </div>
+        ) : selected ? (
+          <div className={s.row}>
+            <label className={s.chatModel}>
+              Chat model
+              <select
+                value={modelKey(selected)}
+                onChange={(e) => select(e.target.value)}
+              >
+                {available.map((m) => (
+                  <option key={modelKey(m)} value={modelKey(m)}>
+                    {m.provider} · {m.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              className={s.primary}
+              disabled={busy}
+              onClick={async () => {
+                const { provider, id } = selected;
+                if (
+                  await run(
+                    api.chatStart({
+                      model: { provider, id },
+                      endpoint: providers.find((c) => c.provider === provider)
+                        ?.endpoint,
+                      settings,
+                    }),
+                  )
+                )
+                  document.getElementById("relay-prompt")?.focus();
+              }}
+            >
+              Start continuous chat
+            </button>
+          </div>
+        ) : (
+          !linked &&
+          direct && (
+            <div className={s.row}>
+              <button
+                className={s.clearReads}
+                disabled={busy}
+                onClick={() => checkProvider("Local", true)}
+              >
+                {checking === "Local"
+                  ? "Checking local models…"
+                  : "Connect local model"}
+              </button>
+              <small className={s.fill}>
+                {!local && direct.status !== "unchecked"
+                  ? "No local model available. Check your server and try again."
+                  : "Use a model running on this device."}
+              </small>
+            </div>
+          )
         )}
+        {!linked &&
+          agy &&
+          agy.status !== "absent" &&
+          (local || !options.length) && (
+            <div className={s.row}>
+              <button
+                disabled={busy}
+                onClick={() => checkProvider(agy.provider, true)}
+              >
+                {checking === agy.provider
+                  ? "Checking Antigravity…"
+                  : "Connect Antigravity"}
+              </button>
+              <small>
+                {!local && agy.status !== "unchecked"
+                  ? agy.status === "ready"
+                    ? catalogRestriction(agy, true)
+                    : "Antigravity · " + agy.status
+                  : "Check your dedicated account for chat models."}
+              </small>
+            </div>
+          )}
+      </div>
       {!local && agy?.strictChat && canSend(agy, true) && (
         <small>
           Antigravity · strict chat · {agy.models.length} models · tool requests
@@ -195,7 +346,9 @@ export function Core({
         <summary>Models and instructions</summary>
         <p>
           Your instructions and model choices apply across chats. A model
-          receives only the prompt you approve.
+          receives the prompt you approve or the messages you send in continuous
+          chat.
+          {session && " Changing settings ends continuous chat."}
           {linked
             ? " This connection also controls model access for project tasks."
             : " Personal chat can stay connected across projects. Task connections are separate."}
@@ -374,180 +527,202 @@ export function Core({
           <p>{chat.summary}</p>
         </details>
       )}
-      {chat.notice && <p role="status">{chat.notice}</p>}
-      {turns.map((t, i) => {
-        const task = tasks.findLast((a) => a.turn === t.id);
-        const running = task?.status === "running";
-        const answer = t.answer ?? task?.output;
-        return (
-          <article key={t.id}>
-            <small>
-              You · {t.intent} · {new Date(t.stamp).toLocaleString()}
-            </small>
-            <p>{t.question}</p>
-            {task && task.status !== "completed" && (
-              <p role="status">
-                {task.model.id} · {task.log.join(" ")}
-              </p>
-            )}
-            {task?.wire && (
-              <details>
-                <summary>
-                  Compiled prompt · {task.estimate} estimated tokens
-                </summary>
-                <pre>{task.wire}</pre>
-                <form
-                  key={task.id}
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const form = new FormData(e.currentTarget);
-                    void run(
-                      api.chatRetry({
-                        project: linked,
-                        id: t.id,
-                        edit: {
-                          question: String(form.get("question")),
-                          direction: String(form.get("direction")).trim(),
-                        },
-                      }),
-                    );
-                  }}
-                >
-                  <label>
-                    Question
-                    <textarea
-                      required
-                      name="question"
-                      maxLength={1600}
-                      defaultValue={t.question}
-                    />
-                  </label>
-                  <label>
-                    Instructions for this reply
-                    <textarea
-                      name="direction"
-                      maxLength={1600}
-                      defaultValue={t.direction}
-                    />
-                  </label>
-                  <button>Apply prompt edits</button>
-                </form>
-              </details>
-            )}
-            {answer && (
-              <>
-                <strong>RELAY</strong>
-                <p className={s.response}>{answer}</p>
-                <small>
-                  {t.model ?? task?.model.id} ·{" "}
-                  {t.tokens ?? task?.tokens ?? "Unknown"} tokens
-                </small>
-              </>
-            )}
-            <div className={s.row}>
-              {task?.wire &&
-                !providers.some(
-                  (c) => c.provider === task.model.provider && canSend(c, true),
-                ) && (
-                  <p>
-                    Sending is unavailable. Check model connections or choose
-                    another provider.
-                  </p>
-                )}
+      {chat.notice &&
+        (!available.length || !chat.notice.startsWith("Saved locally")) && (
+          <p role="status">{chat.notice}</p>
+        )}
+      <div role="log" aria-label="Conversation">
+        {turns.toReversed().map((t, i) => {
+          const task = tasks.findLast((a) => a.turn === t.id);
+          const running = task?.status === "running";
+          const answer = t.answer ?? task?.output;
+          return (
+            <article key={t.id}>
+              <div className={s.speaker}>
+                <b>You</b>
+                <small>{new Date(t.stamp).toLocaleString()}</small>
+              </div>
+              <p className={s.question}>{t.question}</p>
+              {task && task.status !== "completed" && (
+                <p role="status">
+                  {session && running
+                    ? answer
+                      ? "Replying…"
+                      : "Waiting for a reply…"
+                    : task.model.id + " · " + task.log.join(" ")}
+                </p>
+              )}
               {task?.wire && (
-                <button
-                  className={s.primary}
-                  disabled={
-                    !providers.some(
-                      (c) =>
-                        c.provider === task.model.provider && canSend(c, true),
-                    )
-                  }
-                  onClick={() =>
-                    run(
-                      api.agentDispatch({
-                        project,
-                        id: task.id,
-                        digest: task.digest,
-                      }),
-                    )
-                  }
-                >
-                  Review reply request
-                </button>
-              )}
-              {running && (
-                <button
-                  onClick={() =>
-                    run(api.agentDismiss({ project, id: task.id }))
-                  }
-                >
-                  Interrupt reply
-                </button>
-              )}
-              {!running &&
-                !answer &&
-                !chat.search &&
-                !chat.offset &&
-                i === 0 && (
-                  <button
-                    disabled={local}
-                    onClick={() =>
-                      run(api.chatRetry({ project: linked, id: t.id }))
-                    }
+                <details>
+                  <summary>
+                    Compiled prompt · {task.estimate} estimated tokens
+                  </summary>
+                  <pre>{task.wire}</pre>
+                  <form
+                    key={task.id}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const form = new FormData(e.currentTarget);
+                      void run(
+                        api.chatRetry({
+                          project: linked,
+                          id: t.id,
+                          edit: {
+                            question: String(form.get("question")),
+                            direction: String(form.get("direction")).trim(),
+                          },
+                        }),
+                      );
+                    }}
                   >
-                    Rebuild prompt
-                  </button>
-                )}
-              <button onClick={() => compose(t.question, false)}>
-                Edit as new message
-              </button>
-              <button onClick={() => compose(t.question, true)}>
-                {t.intent === "execution"
-                  ? "Delegate as mission"
-                  : "Create mission"}
-              </button>
-              {t.intent === "execution" && (
-                <button
-                  disabled={
-                    workspaceOffline || !providers.some((c) => canSend(c))
-                  }
-                  onClick={async () => {
-                    if (
-                      await run(
-                        api.agentPreview({
+                    <label>
+                      Question
+                      <textarea
+                        required
+                        name="question"
+                        maxLength={1600}
+                        defaultValue={t.question}
+                      />
+                    </label>
+                    <label>
+                      Instructions for this reply
+                      <textarea
+                        name="direction"
+                        maxLength={1600}
+                        defaultValue={t.direction}
+                      />
+                    </label>
+                    <button>Apply prompt edits</button>
+                  </form>
+                </details>
+              )}
+              {answer && (
+                <>
+                  <div className={s.speaker}>
+                    <strong>RELAY</strong>
+                    <small>
+                      {t.model ??
+                        (task && task.model.provider + " · " + task.model.id)}
+                      {!running &&
+                        (t.tokens ?? task?.tokens) != null &&
+                        " · " + (t.tokens ?? task?.tokens) + " tokens"}
+                    </small>
+                  </div>
+                  <p className={s.response}>{answer}</p>
+                </>
+              )}
+              <div className={s.row}>
+                {task?.wire &&
+                  !providers.some(
+                    (c) =>
+                      c.provider === task.model.provider && canSend(c, true),
+                  ) && (
+                    <p>
+                      Sending is unavailable. Check model connections or choose
+                      another provider.
+                    </p>
+                  )}
+                {task?.wire && (
+                  <button
+                    className={s.primary}
+                    disabled={
+                      !providers.some(
+                        (c) =>
+                          c.provider === task.model.provider &&
+                          canSend(c, true),
+                      )
+                    }
+                    onClick={() =>
+                      run(
+                        api.agentDispatch({
                           project,
-                          goal: t.question,
-                          role: "auto",
-                          preferred: settings.primary,
+                          id: task.id,
+                          digest: task.digest,
                         }),
                       )
-                    )
-                      navigate("Agents");
-                  }}
-                >
-                  Prepare agent task
-                </button>
-              )}
-              {t.intent === "research" && (
-                <button onClick={() => navigate("Tools")}>
-                  Review research tools
-                </button>
-              )}
-              {task?.suggestion && (
-                <button
-                  disabled={task.saved}
-                  onClick={() =>
-                    run(api.agentRemember({ project, id: task.id }))
-                  }
-                >
-                  {task.saved ? "Note saved" : "Review memory note"}
-                </button>
-              )}
-            </div>
-          </article>
-        );
-      })}
+                    }
+                  >
+                    Review reply request
+                  </button>
+                )}
+                {running && (
+                  <button
+                    onClick={() =>
+                      run(api.agentDismiss({ project, id: task.id }))
+                    }
+                  >
+                    Interrupt reply
+                  </button>
+                )}
+                {!running &&
+                  !answer &&
+                  !chat.search &&
+                  !chat.offset &&
+                  !session &&
+                  i === turns.length - 1 && (
+                    <button
+                      disabled={local}
+                      onClick={() =>
+                        run(api.chatRetry({ project: linked, id: t.id }))
+                      }
+                    >
+                      Rebuild prompt
+                    </button>
+                  )}
+                {(!session || !running) && (
+                  <div className={s.row}>
+                    <button onClick={() => compose(t.question, false)}>
+                      Edit as new message
+                    </button>
+                    <button onClick={() => compose(t.question, true)}>
+                      {t.intent === "execution"
+                        ? "Delegate as mission"
+                        : "Create mission"}
+                    </button>
+                  </div>
+                )}
+                {t.intent === "execution" && (
+                  <button
+                    disabled={
+                      workspaceOffline || !providers.some((c) => canSend(c))
+                    }
+                    onClick={async () => {
+                      if (
+                        await run(
+                          api.agentPreview({
+                            project,
+                            goal: t.question,
+                            role: "auto",
+                            preferred: settings.primary,
+                          }),
+                        )
+                      )
+                        navigate("Agents");
+                    }}
+                  >
+                    Prepare agent task
+                  </button>
+                )}
+                {t.intent === "research" && (
+                  <button onClick={() => navigate("Tools")}>
+                    Review research tools
+                  </button>
+                )}
+                {task?.suggestion && (
+                  <button
+                    disabled={task.saved}
+                    onClick={() =>
+                      run(api.agentRemember({ project, id: task.id }))
+                    }
+                  >
+                    {task.saved ? "Note saved" : "Review memory note"}
+                  </button>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </div>
     </div>
   );
 }

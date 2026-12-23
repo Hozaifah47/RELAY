@@ -8,6 +8,8 @@ import { Delegation } from "../../src/core/delegation";
 import { CompatibleProvider } from "../../src/core/adapters/compatible";
 import { settings } from "../../src/shared/conversation";
 import { modelAccessAllowed } from "../../src/shared/delegation";
+import { request } from "../../src/shared/protocol";
+import { randomUUID } from "node:crypto";
 
 const signal = new AbortController().signal;
 const local = { provider: "Local", id: "small" };
@@ -45,9 +47,97 @@ beforeEach(async () => {
     await agents.discover(provider, signal);
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   agents.clear();
   core.db.close();
   rmSync(home, { recursive: true, force: true });
+});
+function startChat() {
+  agents.chat.personalEnabled = true;
+  const args = {
+    model: local,
+    endpoint: "http://127.0.0.1:8080/v1",
+    settings: agents.chat.state.settings,
+  };
+  agents.startChat(args);
+  return agents.chat.session!.id;
+}
+it("requires a native chat grant and pins the checked endpoint and settings", () => {
+  const chat = agents.chat;
+  const args = {
+    model: local,
+    endpoint: "http://127.0.0.1:8080/v1",
+    settings: chat.state.settings,
+  };
+  const command = { op: "chatStart", id: randomUUID(), args };
+  expect(request.safeParse(command).success).toBe(false);
+  expect(request.safeParse({ ...command, grant: "once" }).success).toBe(true);
+  expect(() => agents.startChat(args)).toThrow();
+  chat.personalEnabled = true;
+  expect(() =>
+    agents.startChat({ ...args, endpoint: "https://other.invalid/v1" }),
+  ).toThrow();
+  expect(() =>
+    agents.startChat({
+      ...args,
+      model: { provider: "Codex-Account", id: "small" },
+    }),
+  ).toThrow();
+  chat.save({ ...args.settings, context: "Updated instructions" });
+  expect(() => agents.startChat(args)).toThrow();
+  expect(sent).toEqual([]);
+});
+it("sends only the new session's conversation and keeps replies in follow-ups", async () => {
+  const chat = agents.chat;
+  for (let i = 0; i < 9; i++) chat.post("private earlier text " + i);
+  chat.save(settings.parse({ primary: remote }));
+  const session = startChat();
+  expect(sent).toHaveLength(0);
+  expect(() => chat.post("stale")).toThrow();
+  for (let i = 0; i < 6; i++) {
+    const task = await agents.converse(
+      chat.post("New message " + i, session),
+      signal,
+    );
+    expect(task.model.provider).toBe("Local");
+    await agents.dispatch(task.id, task.digest, signal, session);
+    await vi.waitFor(() => expect(task.status).toBe("completed"));
+  }
+  expect(sent).toHaveLength(6);
+  expect(sent.join("")).not.toContain("private earlier text");
+  expect(sent[5]).toContain("New message 0");
+  expect(sent[5]).toContain("Test response");
+  agents.disconnect(true, true);
+  expect(chat.state.session).toBeUndefined();
+  expect(() => chat.post("later", session)).toThrow();
+});
+it.each([
+  "expired",
+  "changed settings",
+  "stopped",
+  "wrong id",
+  "missing model",
+])("blocks an automatic reply after %s", async (reason) => {
+  const session = startChat();
+  const task = await agents.converse(
+    agents.chat.post("No fallback", session),
+    signal,
+  );
+  if (reason === "expired")
+    vi.spyOn(Date, "now").mockReturnValue(agents.chat.session!.expires);
+  if (reason === "changed settings")
+    agents.chat.save(settings.parse({ primary: remote }));
+  if (reason === "stopped") agents.clear();
+  if (reason === "missing model") available = false;
+  const result = agents.dispatch(
+    task.id,
+    task.digest,
+    signal,
+    reason === "wrong id" ? randomUUID() : session,
+  );
+  if (reason === "missing model") await result;
+  else await expect(result).rejects.toThrow();
+  expect(sent).toHaveLength(0);
 });
 it("separates conversation, planning, research and execution without launching work", () => {
   expect(

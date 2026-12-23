@@ -160,8 +160,9 @@ test("Core keeps a conversation through switching, streamed replies, background 
       desk.page.getByText("Answer 2", { exact: true }),
     ).toBeVisible();
     await desk.page
+      .getByRole("article")
+      .filter({ hasText: "What about the second one?" })
       .getByRole("button", { name: "Create mission" })
-      .first()
       .click();
     await expect(desk.page.getByLabel("Mission goal")).toHaveValue(
       "What about the second one?",
@@ -338,6 +339,158 @@ test("personal chat streams across a project switch and keeps project history se
     expect(desk.errors).toEqual([]);
   } finally {
     await desk.app.close();
+    server.close();
+    server.closeAllConnections();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("continuous personal chat reviews once, remembers replies and ends on disconnect or restart", async ({}, info) => {
+  const home = await mkdtemp(join(tmpdir(), "relay-chat-session-"));
+  const calls: string[] = [];
+  const server = createServer(async (req, res) => {
+    if (req.url === "/v1/models") {
+      res.end(JSON.stringify({ data: [{ id: "first" }, { id: "second" }] }));
+      return;
+    }
+    if (req.url !== "/v1/chat/completions" || req.method !== "POST") {
+      res.writeHead(404).end();
+      return;
+    }
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    calls.push(body);
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    if (body.includes("Wait here")) {
+      res.write('data: {"choices":[{"delta":{"content":"Working"}}]}\n\n');
+      return;
+    }
+    const answer =
+      calls.length === 1
+        ? "How about the riverside trail?"
+        : "It takes about an hour.";
+    res.end(
+      "data: " +
+        JSON.stringify({
+          choices: [{ delta: { content: answer }, finish_reason: "stop" }],
+        }) +
+        "\n\ndata: [DONE]\n\n",
+    );
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw Error();
+  const launch = () => launchDesktop(home, home, false, address.port);
+  let desk = await launch();
+  try {
+    const { app, page } = desk;
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true }).first();
+    const input = page.locator("#relay-prompt");
+    const send = async (text: string) => {
+      await input.fill(text);
+      await input.press("Enter");
+    };
+    await app.evaluate(({ dialog }) => {
+      let denied = false;
+      dialog.showMessageBox = async (...args: unknown[]) => {
+        const options = args.at(-1) as { message: string; detail?: string };
+        if (options.message === "Start continuous personal chat?") {
+          if (!options.detail?.includes("second"))
+            throw Error("Wrong destination");
+          if (!denied) {
+            denied = true;
+            return { response: 0, checkboxChecked: false };
+          }
+        } else if (options.message !== "Check account for personal chat?") {
+          throw Error("Unexpected per-message confirmation");
+        }
+        return { response: 1, checkboxChecked: false };
+      };
+    });
+    await send("Keep this earlier note private");
+    await expect(page.getByText(/Saved locally/)).toBeVisible();
+    await button("Connect local model").click();
+    await expect(button("Start continuous chat")).toBeVisible();
+    await page
+      .getByRole("combobox", { name: "Chat model", exact: true })
+      .selectOption({ label: "Local · second" });
+    await button("Start continuous chat").click();
+    await expect(page.getByText(/Chat approval cancelled/)).toBeVisible();
+    expect(calls).toHaveLength(0);
+    await button("Start continuous chat").click();
+    await expect(button("End chat")).toBeVisible();
+    await expect(input).toBeFocused();
+    expect(calls).toHaveLength(0);
+    await send("Suggest a walk");
+    await expect(
+      page.getByText("How about the riverside trail?", { exact: true }),
+    ).toBeVisible();
+    await input.fill("How long does that take?");
+    await button("Send message").click();
+    await expect(
+      page.getByText("It takes about an hour.", { exact: true }),
+    ).toBeVisible();
+    await expect(input).toBeFocused();
+    expect(calls.map((body) => JSON.parse(body).model)).toEqual([
+      "second",
+      "second",
+    ]);
+    expect(calls[1]).toContain("How about the riverside trail?");
+    expect(calls.join("")).not.toContain("Keep this earlier note private");
+    await expect(
+      page.getByRole("log", { name: "Conversation" }).locator("article").last(),
+    ).toContainText("It takes about an hour.");
+    await expect(button("Review reply request")).toHaveCount(0);
+    for (const [width, height] of [
+      [1366, 768],
+      [360, 640],
+    ]) {
+      await app.evaluate(
+        ({ BrowserWindow }, size) =>
+          BrowserWindow.getAllWindows()[0].setContentSize(size[0], size[1]),
+        [width, height],
+      );
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+      await expect
+        .poll(() =>
+          page
+            .locator("main")
+            .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+        )
+        .toBe(true);
+      await expect(
+        page.getByText("It takes about an hour.", { exact: true }),
+      ).toBeInViewport();
+      await page.screenshot({
+        path: info.outputPath("chat-" + width + ".png"),
+      });
+    }
+    await send("Wait here");
+    await expect(button("Interrupt reply")).toBeVisible();
+    await button("Interrupt reply").click();
+    await expect(button("Interrupt reply")).toHaveCount(0);
+    await button("End chat").click();
+    await expect(button("Connect local model")).toBeVisible();
+    await send("An offline note");
+    await expect(page.getByText(/Saved locally/)).toBeVisible();
+    expect(calls).toHaveLength(3);
+    await button("Connect local model").click();
+    await button("Start continuous chat").click();
+    await expect(button("End chat")).toBeVisible();
+    expect(desk.errors).toEqual([]);
+    await app.close();
+    desk = await launch();
+    await expect(
+      desk.page.getByText("It takes about an hour.", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      desk.page.getByRole("button", { name: "End chat", exact: true }),
+    ).toHaveCount(0);
+    expect(calls).toHaveLength(3);
+  } finally {
+    await desk.app.close().catch(() => {});
     server.close();
     server.closeAllConnections();
     await rm(home, { recursive: true, force: true });
