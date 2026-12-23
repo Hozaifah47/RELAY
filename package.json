@@ -36,6 +36,7 @@
     "test:team": ". ./scripts/node-path.sh && vitest run tests/unit/team --reporter=verbose",
     "test:cli-local": ". ./scripts/node-path.sh && vitest run tests/contract/cli-local --reporter=verbose --silent=false",
     "test:opencode-preflight": ". ./scripts/node-path.sh && vitest run tests/contract/cli-local-opencode-preflight.test.ts --reporter=verbose --silent=false",
+    "test:opencode-desktop": ". ./scripts/node-path.sh && RELAY_TEST_OPENCODE=1 playwright test opencode.spec.ts --reporter=list",
     "test:opencode-ollama": ". ./scripts/node-path.sh && RELAY_TEST_OLLAMA=1 vitest run tests/contract/opencode-ollama.test.ts --reporter=verbose",
     "login:codex": ". ./scripts/node-path.sh && node scripts/login-codex.mjs",
     "login:antigravity": ". ./scripts/node-path.sh && node scripts/login-antigravity.mjs",

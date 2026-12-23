@@ -79,6 +79,8 @@ Use `RELAY_TEST_SUSTAINED=1` for 30 seconds per motion setting and two Chromium 
 
 Optional checks require additional resources. Run `npm run test:cli-local` with Codex, OpenCode, Bubblewrap and Ubuntu's system Python 3. The tests run both installed CLIs with synthetic requests and simulated local and authenticated API responses. The dedicated Codex tests need a C compiler with static libc and util-linux `script`. A disposable App Server double covers sign-in and account turns. Set `RELAY_TEST_CLI=1` for the corresponding desktop scenarios during foundation verification. The suite checks refusal with a generated test key and copies the executables into a disposable profile under `.cache`. Run `npm run test:catalog` only for an authorized public metadata check. It performs anonymous GETs with no message or generation.
 
+To test a reviewed edit through OpenCode alone, run `npm run build` followed by `npm run test:opencode-desktop` on a Linux desktop with OpenCode, Bubblewrap and system Python 3. Set `RELAY_BINARY` to an absolute executable path to test a package instead. The [desktop test](tests/e2e/opencode.spec.ts) uses a disposable project and a loopback server that returns the same JavaScript twice. It checks the exact requests against their previews, changes a private QuickJS expectation, verifies that a mismatch blocks Apply and restores the original file after a passing edit. It needs no Codex installation, account or model download.
+
 To check an edit with a real local model, run `npm run test:opencode-ollama` separately from builds. It requires installed OpenCode, Bubblewrap, system Python 3 and a local Ollama server with `qwen2.5-coder:3b` already installed. The [test and manual steps](docs/RELAY-CORE.md#repeat-the-local-model-check) use a disposable project. No Codex installation or account is needed. The [alpha.18 results](docs/STATUS.md#23-december-2026--alpha18-local-inference) include memory use, edit recovery and a separate two-turn conversation with local Qwen.
 
 ## Permissions and test isolation
@@ -114,7 +116,7 @@ Builds stay in `release/`. The package script disables publishing. The extractio
 
 ### Reproduce a Linux AppImage
 
-The [alpha.18 clean main check](docs/STATUS.md#23-december-2026--alpha18-clean-main-verification) records the tested revision, build timestamp, checksum and mounted guest results.
+The [alpha.18 clean main check](docs/STATUS.md#23-december-2026--alpha18-clean-main-verification) records the tested revision, build timestamp, checksum and mounted guest results. To compare a later checkout with that image, use `SOURCE_DATE_EPOCH=1798014096 npm run dist:linux:repro`. This fixes the timestamp at commit `2ec48a3` even when a later commit changes only tests or documentation.
 
 On Linux x64, run `npm run dist:linux:repro` to build twice in separate directories. The [build check](scripts/reproduce-appimage.mjs) compares both filenames and SHA-256 digests, including the embedded block map. On success it prints a fresh `release/repro-*` directory containing the AppImage and its checksum. In that directory run `sha256sum --check *.AppImage.sha256`. Keep previous builds for comparison.
 
