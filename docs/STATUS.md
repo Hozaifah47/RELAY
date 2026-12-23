@@ -1,5 +1,28 @@
 # RELAY · alpha.18 candidate
 
+## 23 December 2026 · OpenCode startup without a prompt
+
+**Phase 10 remains open.** Tested commit `f494dc6bd275645756e4fe28dc9a032d2e1c9ace` on `test/opencode-preflight` includes the [guided monitor check](#23-december-2026--guided-physical-display-verification) at `a74c5ca`. This checkpoint adds a test command, contract coverage and documentation. Application sources, CLI behavior, profiles and the desktop launcher are unchanged.
+
+### Startup and routing
+
+- `npm run test:opencode-preflight` passed three cases in 1.24 seconds. One used installed OpenCode 2.2.7 under Bubblewrap with an empty home and no external network. The [contract](../tests/contract/cli-local-opencode-preflight.test.ts) wrapped the real ACP SDK transport. Only initialization and creation of an empty session were allowed. No prompt, model server or account was needed. Two simulated cases checked an extra request and changed session settings.
+- The [startup fields](ARCHITECTURE.md#opencode-startup-check) included steering and child session updates. The only session settings were mode and model. These fields still give no evidence of effective tool restrictions. The preflight checks for changes to the known structure. It cannot authorize a signed-in turn. Keep native OpenCode account tasks blocked.
+- The [routing test](../tests/unit/cli-bridge.test.ts) checks both CLI names, explicit opt-in for keyed API routes and the absence of a route without a configured provider. The first restricted run interrupted 18 simulated handshakes. With local process access, `node_modules/.bin/vitest run tests/unit/cli-bridge.test.ts tests/unit/opencode-review.test.ts --maxWorkers=1` passed all 32 cases.
+- `node_modules/.bin/vitest run tests/contract/cli-local.test.ts -t 'opencode|OpenCode' --maxWorkers=1` passed four installed OpenCode contracts with simulated responses where applicable. Four Codex or combined cases were excluded. No Codex prompt, live model generation or external submission.
+
+### Local verification
+
+With Node 24.24.0, npm 10.9.9 and Electron 45.8.1, `npm test -- --maxWorkers=1` passed 339 unit tests. `npm run bench:team` measured 209 and 168 ms. `npm run bench:og` retrieved 3/3 targets from 1,204 nodes using 300 of 54,696 tokens with 10/11 cache hits, 6.7 ms warm median and 5.74 ms dispatch. `npm run verify:foundation` passed the runtime, types, lint, formatting, builds, 24 focused tests and 25 desktop cases. Twelve conditional cases were skipped. Yggdrasil opened 1,000 nodes in 208 ms. Counts overlap. No new package was built.
+
+### Handoff
+
+Main and cached origin/main remain at `fc6e70c`. No fetch, push, integration or tag. Keep the offline Git bundle private. From `release/`, run `sha256sum --check Relay-alpha.18-opencode-preflight.bundle.sha256` and clone into a new directory with `git clone --branch test/opencode-preflight Relay-alpha.18-opencode-preflight.bundle RELAY-recovered`. This clone uses the bundle as its origin.
+
+The host still has one connected monitor on Wayland. The [attended check](EMBER-REVIEW.md#physical-monitors) needs two physical displays in a composited Xorg login. A live Codex reply requires separate approval and confirmed disabled overages. When synchronization is authorized, check all upstream branches before integrating and repeat acceptance and packaging on clean main.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md on test/opencode-preflight. Continue Phase 10 only. Keep work local and send no Codex prompt.” Use low GPT-6.3 Astra effort for routine review and high for remaining Phase 10 verification.
+
 ## 23 December 2026 · Guided physical display verification
 
 **Phase 10 remains open.** Tested commit `c912cb93d1ef149d11e0d726adba5b12a865b438` on `test/ember-physical-displays` includes [local inference at `c5ad4ba`](#23-december-2026--alpha18-local-inference). The changes cover test tooling and documentation. RELAY application sources, the supplied Ember runtime, launcher and profiles are unchanged.
