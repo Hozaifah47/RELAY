@@ -26,7 +26,23 @@ Use the last command after [packaging](../README.md#linux-packaging). Adjust `RE
 
 The [monitor test](../tests/e2e/ember-display.spec.ts) checks the private server process, display, authority path and dummy output before changing the layout. It waits for RandR and Electron to report a second output, moves RELAY to it, then minimizes. Removing that output must move Ember to the primary work area. The private settings daemon switches the live display from 100% to 200% and back. At each change the test checks the actual Electron scale, the window count, work area alignment, visibility and focus. Restoring RELAY must remove Ember and leave its title bar reachable.
 
-For the physical check, use a composited Ubuntu Xorg session with two connected monitors and a disposable RELAY profile. Move the window to the external display, minimize, disconnect that display, change the desktop scale and restore. Confirm that the companion stays on the visible lower edge and that the main window returns within reach. Record the hardware, desktop scale and any placement or focus issue. Leave the original desktop configuration in place after testing.
+## Physical monitors
+
+This attended check needs a local composited Ubuntu Xorg login, two physical monitors in extended mode, `xdpyinfo`, `xrandr`, system Python 3 with PyGObject and GTK 3 introspection, and readable Linux DRM connector state under `/sys/class/drm`. The [preflight](../tests/e2e/physical-display.ts) checks active outputs and the X11 compositor before launching. Wayland, XWayland, private test servers and unsandboxed runs are ineligible. Some docks and virtual GPU drivers expose different connector names or remove the connector entirely on unplug. Record an unsupported configuration if the check cannot read a disconnected connector.
+
+Note the original layout and scale before starting. Set both displays to 100% and make the display that will stay connected the primary one. Keep the terminal on that display. From a built checkout, run `npm run test:ember:physical`. To check a [packaged build](../README.md#linux-packaging), set `RELAY_BINARY` to its absolute executable path, for example
+
+```sh
+RELAY_BINARY="$PWD/release/linux-unpacked/relay" npm run test:ember:physical
+```
+
+The [test](../tests/e2e/ember-display.spec.ts) uses a temporary profile, leaves GPU acceleration at its normal setting and moves its own window. It reads the display configuration without changing it. Allow up to 90 seconds per prompt.
+
+1. The window moves to the secondary display and minimizes. Check that Ember is visible at the lower edge without taking focus. Unplug that monitor when prompted. Disabling it in Settings leaves the physical connector attached and cannot satisfy the test.
+2. Check Ember on the remaining display. When prompted, use desktop settings to change scaling to 200% and confirm the change. At the next prompt, return to 100% and confirm again. Keep the desktop panel visible if it was visible at the start.
+3. The test restores RELAY and checks that the overlay disappears and the title bar is reachable. Reconnect the monitor and restore the original layout and scaling even if the test fails.
+
+Record the tested revision or package checksum, desktop, GPU driver, Chromium compositing status, scale and work area at each step. Electron reports geometry in device-independent pixels. The overlay should span the work area and occupy its bottom 224 units. Report any clipping, flicker or focus change you observe even if the automated checks pass. The private Xorg test uses the same placement checks and disables GPU acceleration. It cannot establish how the physical desktop renders the overlay.
 
 ## Ubuntu XWayland shortcut
 
@@ -80,4 +96,4 @@ With both virtual displays at 100%, the test moved RELAY to the right display an
 | Switch to 200% | 1600 × 950 | 1600 × 448 | 0, 502 |
 | Return to 100% | 1600 × 950 | 1600 × 224 | 0, 726 |
 
-The lower edge matched the display in each measurement. Restore removed the overlay. The main window returned at (500, 20) with size 1100 × 720. The guest logged transient X11 compositor warnings. The [physical monitor check](#private-xorg-on-the-laptop) remains open.
+The lower edge matched the display in each measurement. Restore removed the overlay. The main window returned at (500, 20) with size 1100 × 720. The guest logged transient X11 compositor warnings. The [physical monitor check](#physical-monitors) remains open.

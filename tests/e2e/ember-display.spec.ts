@@ -5,6 +5,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { launchDesktop } from "./harness";
+import { physicalSetup, monitorRemoved } from "./physical-display";
 
 // Never resize the session that started the suite.
 function virtualDisplay(...args: string[]) {
@@ -31,6 +32,9 @@ function geometry(app: ElectronApplication, id: number) {
     const bounds = overlay?.getBounds();
     return {
       displays: screen.getAllDisplays().length,
+      displayId: display.id,
+      workArea: display.workArea,
+      overlay: bounds,
       x: display.bounds.x,
       scale: display.scaleFactor,
       width: display.bounds.width,
@@ -213,54 +217,14 @@ test("Ember follows a secondary Xorg monitor, removal and live scaling", async (
       .toMatch(/DUMMY1 1280\/\d+x800\/\d+\+1600\+0/);
     const { app, errors } = await launchDesktop(home, home);
     try {
-      const id = await app.evaluate(({ BrowserWindow }) => {
-        const win = BrowserWindow.getAllWindows()[0];
-        win.setBounds({ x: 1630, y: 20, width: 1100, height: 720 });
-        return win.id;
+      await checkMonitorChanges(app, {
+        remove: async () => monitor("--output", "DUMMY1", "--off"),
+        scale: async (scale) => {
+          await configure(scale);
+          expect(daemon.kill("SIGHUP")).toBe(true);
+          await expectScale(scale);
+        },
       });
-      const view = () => geometry(app, id);
-      await expect
-        .poll(view)
-        .toMatchObject({ displays: 2, x: 1600, width: 1280 });
-      await app.evaluate(
-        ({ BrowserWindow }, id) => BrowserWindow.fromId(id)!.minimize(),
-        id,
-      );
-      const check = async (
-        displays: number,
-        x: number,
-        width: number,
-        scale: number,
-      ) => {
-        await expect.poll(view).toMatchObject({
-          displays,
-          x,
-          width,
-          scale,
-          count: 2,
-          minimized: true,
-          visible: true,
-          focused: false,
-          aligned: true,
-        });
-        console.log("Ember display", { displays, x, width, scale });
-      };
-      await check(2, 1600, 1280, 1);
-      monitor("--output", "DUMMY1", "--off");
-      await check(1, 0, 1600, 1);
-      for (const scale of [2, 1]) {
-        await configure(scale);
-        expect(daemon.kill("SIGHUP")).toBe(true);
-        await expectScale(scale);
-        await check(1, 0, 1600 / scale, scale);
-      }
-      await app.evaluate(
-        ({ BrowserWindow }, id) => BrowserWindow.fromId(id)!.restore(),
-        id,
-      );
-      await expect
-        .poll(view)
-        .toMatchObject({ count: 1, minimized: false, reachable: true });
       expect(errors).toEqual([]);
     } finally {
       await app.close();
@@ -268,5 +232,133 @@ test("Ember follows a secondary Xorg monitor, removal and live scaling", async (
   } finally {
     daemon.kill();
     await rm(home, { recursive: true, force: true });
+  }
+});
+
+async function checkMonitorChanges(
+  app: ElectronApplication,
+  steps: {
+    remove: () => Promise<void>;
+    scale: (factor: number) => Promise<void>;
+    physical?: boolean;
+  },
+) {
+  const { id, primary, secondary, gpu } = await app.evaluate(
+    ({ BrowserWindow, screen, app }) => {
+      const win = BrowserWindow.getAllWindows()[0];
+      const primary = screen.getPrimaryDisplay();
+      const displays = screen.getAllDisplays();
+      const secondary = displays.find((d) => d.id !== primary.id);
+      if (
+        displays.length !== 2 ||
+        !secondary ||
+        displays.some((d) => d.scaleFactor !== 1)
+      )
+        throw Error("Start with two extended displays at 100% scale.");
+      const { x, y, width, height } = secondary.workArea;
+      win.setBounds({
+        x: x + 24,
+        y: y + 16,
+        width: Math.min(width - 48, 1100),
+        height: Math.min(height - 32, 720),
+      });
+      return {
+        id: win.id,
+        primary: primary.id,
+        secondary: secondary.id,
+        gpu: app.getGPUFeatureStatus().gpu_compositing,
+      };
+    },
+  );
+  console.log("GPU compositing", gpu);
+  const view = () => geometry(app, id);
+  await expect
+    .poll(view)
+    .toMatchObject({ displays: 2, displayId: secondary, reachable: true });
+  await app.evaluate(
+    ({ BrowserWindow }, id) => BrowserWindow.fromId(id)!.minimize(),
+    id,
+  );
+  const check = async (displays: number, scale: number) => {
+    await expect
+      .poll(view, { timeout: steps.physical ? 90000 : 5000 })
+      .toMatchObject({
+        displays,
+        displayId: displays === 2 ? secondary : primary,
+        ...(steps.physical
+          ? {}
+          : displays === 2
+            ? { x: 1600, width: 1280 }
+            : { x: 0, width: 1600 / scale }),
+        scale,
+        count: 2,
+        minimized: true,
+        visible: true,
+        focused: false,
+        aligned: true,
+      });
+    console.log("Ember display", await view());
+  };
+  await check(2, 1);
+  await steps.remove();
+  await check(1, 1);
+  for (const scale of [2, 1]) {
+    await steps.scale(scale);
+    await check(1, scale);
+  }
+  await app.evaluate(
+    ({ BrowserWindow }, id) => BrowserWindow.fromId(id)!.restore(),
+    id,
+  );
+  await expect
+    .poll(view)
+    .toMatchObject({ count: 1, minimized: false, reachable: true });
+}
+
+test("Ember on two physical Xorg displays", async () => {
+  test.skip(
+    process.env.RELAY_TEST_PHYSICAL !== "1",
+    "Requires an attended physical monitor check",
+  );
+  test.setTimeout(420000);
+  const connected = physicalSetup();
+  const home = await mkdtemp(join(tmpdir(), "relay-physical-"));
+  try {
+    const { app, errors } = await launchDesktop(
+      home,
+      home,
+      false,
+      undefined,
+      "physical",
+    );
+    try {
+      await checkMonitorChanges(app, {
+        physical: true,
+        remove: async () => {
+          console.log(
+            "Confirm Ember is visible on the secondary monitor. Unplug that monitor now.",
+          );
+          await expect
+            .poll(() => monitorRemoved(connected), { timeout: 90000 })
+            .toBe(true);
+        },
+        scale: async (factor) => {
+          expect(monitorRemoved(connected)).toBe(true);
+          console.log(
+            "Confirm placement on the remaining display. Set desktop scale to " +
+              factor * 100 +
+              "% and keep the change.",
+          );
+        },
+      });
+      expect(errors).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  } finally {
+    await rm(home, { recursive: true, force: true });
+    console.log(
+      "Reconnect the monitor and restore your original layout and scale.",
+    );
   }
 });

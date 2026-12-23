@@ -7,7 +7,7 @@ export async function launchDesktop(
   notes: string,
   localCli = false,
   modelPort?: number | { reviewKey: string },
-  scale?: 1.25,
+  display?: 1.25 | "physical",
 ) {
   const begin = Date.now();
   const app = await electron.launch({
@@ -23,8 +23,10 @@ export async function launchDesktop(
             ),
           ]),
       "--user-data-dir=" + join(home, "profile"),
-      "--disable-gpu",
-      ...(scale ? ["--force-device-scale-factor=" + scale] : []),
+      ...(display === "physical" ? [] : ["--disable-gpu"]),
+      ...(typeof display === "number"
+        ? ["--force-device-scale-factor=" + display]
+        : []),
     ],
     env: {
       HOME: home,
@@ -38,7 +40,10 @@ export async function launchDesktop(
           ? { RELAY_COMPATIBLE_URL: "http://127.0.0.1:" + modelPort + "/v1" }
           : {}),
       DISPLAY: process.env.DISPLAY!,
-      XDG_SESSION_TYPE: process.env.RELAY_TEST_X11 === "1" ? "x11" : "wayland",
+      XDG_SESSION_TYPE:
+        display === "physical" || process.env.RELAY_TEST_X11 === "1"
+          ? "x11"
+          : "wayland",
       XAUTHORITY:
         process.env.XAUTHORITY || join(process.env.HOME!, ".Xauthority"),
       PATH: (localCli ? join(home, ".local/bin") + ":" : "") + "/usr/bin:/bin",

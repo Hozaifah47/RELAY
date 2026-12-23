@@ -4,6 +4,7 @@
 
 ### 0.1.0-alpha.18 candidate
 
+- Add `npm run test:ember:physical` to guide an operator through monitor removal, live scaling and window restoration on a two-display Xorg desktop.
 - Add continuous personal chat with one model for up to 30 minutes. Press Enter to send follow-ups, interrupt a reply or end the session. Earlier notes stay local. The transcript now shows the newest reply at the bottom.
 - Stop reviewed OpenCode turns on malformed or oversized messages, mismatched response IDs and unapproved session settings. Accept valid UTF-8 split across reads.
 
