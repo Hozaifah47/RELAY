@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add isolated OpenCode Console device sign-in for OpenCode 2.2.7 with offline status and recovery commands. Test the installed CLI against a simulated OAuth service. Native account tasks remain disabled.
 - Verify that concurrent dispatches and replay after HTTP 503 cannot reuse one OpenCode-API approval. Exercise OpenCode's built-in provider separately with a synthetic key and a private test server.
 - Test OpenCode v2 session permissions offline. Verify that a denied read keeps a synthetic file private and reproduce a retry after HTTP 503 even with a one-step agent.
 

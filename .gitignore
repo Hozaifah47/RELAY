@@ -43,3 +43,7 @@ relay-codex/
 relay-codex.pending/
 relay-codex.setup-*/
 relay-codex.backup.*/
+relay-opencode/
+relay-opencode.pending/
+relay-opencode.setup-*/
+relay-opencode.backup.*/

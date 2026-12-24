@@ -127,6 +127,16 @@ RELAY clears an unfinished reply if the stream fails verification. A model rerou
 
 Missing usage authorization, an exhausted limit, an API key login, an unsupported version or a failed isolation check blocks the turn. The CLI has read-only access to its dedicated login file during a task. A login that needs a persistent refresh can fail. If you replace or upgrade the CLI, restart RELAY. To disconnect, quit RELAY and move the dedicated directory to a private location outside the workspace. The setup command never overwrites an existing profile. Use it again for a fresh device login if needed.
 
+### Dedicated OpenCode login
+
+**Sign-in only.** The desktop cannot submit tasks with this credential. Local and OpenCode-API tasks use their existing separate routes. The offline test covers the installed OpenCode 2.2.7 CLI on Ubuntu x64 with a simulated Console service. Live login remains unverified.
+
+1. For an optional live login, use a private terminal at the repository root with the pinned Node toolchain and Bubblewrap. Run `npm run login:opencode`. The installed CLI contacts OpenCode Console. Follow its device instructions on the trusted OpenCode site. Keep the code private. No model task runs.
+2. Run `npm run login:opencode -- --status` to check for a saved OAuth connection offline. This cannot check expiry, revocation, billing or model access. An API key alone fails the check. Repeating the setup command with an existing profile only checks that profile.
+3. If login completed but verification failed, run `npm run login:opencode -- --resume`. This checks the pending database offline and activates it only if the database and executable stay unchanged. It refuses to replace an existing profile.
+
+The private profile lives at `~/.local/share/relay-opencode`. A pending login uses `~/.local/share/relay-opencode.pending`. Keep both outside Git. The normal OpenCode profile stays separate. To disconnect locally, close any setup process and move the dedicated directory to secure storage. Revoke the connection with the provider if needed. Moving a local profile does not revoke server access.
+
 ### Local CLI tasks
 
 Use a trusted local server with a streaming chat model already installed. The default address is `http://127.0.0.1:11434/v1`. A loopback address identifies the server on this computer. The server controls any further processing, storage or forwarding. Choose a model that runs locally without charges. Install the CLI you want to use, Bubblewrap and the Ubuntu system Python 3 runtime before starting RELAY.

@@ -19,6 +19,8 @@
 
 To check installed OpenCode without a prompt, run `npm run test:opencode-preflight`. It requires OpenCode and Bubblewrap on Linux x64. The [startup check](docs/ARCHITECTURE.md#opencode-startup-check) uses an empty home and needs no account, model server or Codex installation.
 
+For optional [OpenCode Console device sign-in](docs/RELAY-CORE.md#dedicated-opencode-login), run `npm run login:opencode` in a private terminal. This contacts OpenCode and creates a separate login. Use `npm run login:opencode -- --status` for an offline check of the saved credential. To exercise setup without an account, run `node_modules/.bin/vitest run tests/contract/opencode-login.test.ts`. The desktop cannot send tasks through this login.
+
 For the [OpenCode v2 permission and retry check](docs/ARCHITECTURE.md#opencode-v2-session-permissions), run `node_modules/.bin/vitest run tests/contract/opencode-session.test.ts --reporter=verbose --silent=false`. This offline test uses the installed CLI, system Python 3, a disposable key and a simulated model. It compares how many requests reach the model after HTTP 503 with and without a [one-use check](docs/ARCHITECTURE.md#opencode-provider-retries). Signed-in OpenCode tasks remain disabled.
 
 With two checked files in Team, choose a second task under **Review with** to [review both edits](docs/RELAY-CORE.md#review-two-edits-together). RELAY checks both originals before writing. An interruption can leave a partial change. Inspect both files before continuing.

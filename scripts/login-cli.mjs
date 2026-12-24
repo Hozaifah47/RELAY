@@ -20,6 +20,10 @@ export async function setup({
   instruction,
   verify,
   revision,
+  pendingFile = "auth.json",
+  onlineHelp,
+  preserveFailed = true,
+  success = "Isolated " + name + " sign-in verified.",
 }) {
   function login(binary, profile, option) {
     const spec = launch(binary, profile, option);
@@ -37,7 +41,7 @@ export async function setup({
   }
 
   async function run(args) {
-    const online = revision && args.at(-1) === "--online";
+    const online = onlineHelp && args.at(-1) === "--online";
     if (online) args = args.slice(0, -1);
     const check = online ? "--online" : "--status";
     const statusOnly = args.length === 1 && args[0] === "--status";
@@ -46,7 +50,9 @@ export async function setup({
       return (
         "Usage: npm run login:" +
         name.toLowerCase() +
-        (revision ? " [-- [--status|--resume] [--online]]" : " [-- --status]")
+        (revision
+          ? " [-- [--status|--resume]" + (onlineHelp ? " [--online]" : "") + "]"
+          : " [-- --status]")
       );
     if (
       !statusOnly &&
@@ -69,7 +75,8 @@ export async function setup({
     const retry =
       "The private login is inactive. Retry verification with npm run login:" +
       name.toLowerCase() +
-      " -- --resume. For a workspace check that contacts OpenAI, add --online.";
+      " -- --resume." +
+      (onlineHelp ? " " + onlineHelp : "");
     if (resume && present)
       return "A dedicated profile already exists. Both profiles were left unchanged.";
     if (resume && !exists(pending)) return "No pending profile found.";
@@ -112,7 +119,11 @@ export async function setup({
     try {
       console.log(instruction);
       const signedIn = await login(binary, fresh, "login");
-      if (revision && exists(join(fresh, "auth.json"))) {
+      if (
+        revision &&
+        (signedIn || preserveFailed) &&
+        exists(join(fresh, pendingFile))
+      ) {
         keep = true;
         if (exists(pending) || exists())
           return "Another login appeared. Existing profiles were preserved.";
@@ -136,7 +147,7 @@ export async function setup({
     if (error) {
       console.error(error);
       process.exitCode = 1;
-    } else console.log("Isolated " + name + " sign-in verified.");
+    } else console.log(success);
   } catch {
     console.error(
       "Cannot prepare the isolated profile. Check Bubblewrap and directory permissions.",

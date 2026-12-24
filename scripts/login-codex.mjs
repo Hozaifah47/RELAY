@@ -79,6 +79,7 @@ async function verify(spec, online) {
 await setup({
   verify,
   revision: codexAccountRevision,
+  onlineHelp: "For a workspace check that contacts OpenAI, add --online.",
   name: "Codex",
   folder: "relay-codex",
   find: () => (cli && supportsCodexAccount(cli.version) ? cli.path : undefined),

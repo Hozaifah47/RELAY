@@ -39,6 +39,7 @@
     "test:opencode-desktop": ". ./scripts/node-path.sh && RELAY_TEST_OPENCODE=1 playwright test opencode.spec.ts --reporter=list",
     "test:opencode-ollama": ". ./scripts/node-path.sh && RELAY_TEST_OLLAMA=1 vitest run tests/contract/opencode-ollama.test.ts --reporter=verbose",
     "login:codex": ". ./scripts/node-path.sh && node scripts/login-codex.mjs",
+    "login:opencode": ". ./scripts/node-path.sh && node scripts/login-opencode.mjs",
     "login:antigravity": ". ./scripts/node-path.sh && node scripts/login-antigravity.mjs",
     "test:antigravity-catalog": ". ./scripts/node-path.sh && RELAY_AGY_METADATA=1 vitest run tests/contract/agy-catalog --reporter=verbose --silent=false",
     "test:antigravity-preflight": ". ./scripts/node-path.sh && RELAY_AGY_PREFLIGHT=1 vitest run tests/contract/agy-preflight --reporter=verbose --silent=false",

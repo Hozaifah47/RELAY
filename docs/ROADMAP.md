@@ -47,6 +47,7 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 - [x] Verify that [OpenCode 2.2.7 startup](ARCHITECTURE.md#opencode-startup-check) provides no confirmation of effective tool restrictions. Keep native account tasks blocked. The reviewed local and API paths remain separate.
 - [x] Verify [OpenCode v2 session denial and retry behavior](ARCHITECTURE.md#opencode-v2-session-permissions) offline. Confirm the control reads a marker, the locked sessions withhold it and a one-step agent repeats the request after HTTP 503.
 - [x] Test the [built-in OpenCode provider](ARCHITECTURE.md#opencode-provider-retries) with a synthetic key. Count retry attempts and deliveries independently. Verify that changed text stays local and that the desktop OpenCode-API route rejects concurrent reuse and replay.
+- [x] Implement [isolated OpenCode device sign-in](RELAY-CORE.md#dedicated-opencode-login), offline status and pending profile recovery. Exercise the installed CLI against a private simulated OAuth service and keep account execution disabled.
 - [x] Verify a live [Antigravity](ANTIGRAVITY.md) chat with explicit one-turn consent and owner-confirmed disabled billing. Hydrogen High replied through Core. Helium remains untested live.
 - [x] Measure Ember renderer CPU and Chromium private footprint on the 8 GB laptop under [private composited Ubuntu Xorg](EMBER-REVIEW.md#private-xorg-on-the-laptop). Exercise two virtual outputs, monitor removal, live 100% to 200% scaling and restore.
 - [x] Add a guided [physical display check](EMBER-REVIEW.md#physical-monitors). Require native Xorg, compositing, active physical connectors and a reported disconnect. Exercise the shared geometry checks on private Xorg.
@@ -62,7 +63,7 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 | Check | When it can run | Evidence needed |
 | --- | --- | --- |
 | Physical Ember placement | Two extended physical displays on a composited Xorg desktop | Run [the attended check](EMBER-REVIEW.md#physical-monitors). Record desktop, GPU, placement, unplug, live scaling and restore. |
-| Native OpenCode account support | The installed `opencode` integration advertises device OAuth after startup | Verify dedicated device login, credential isolation, destination binding, revocation and single submission through the account adapter before enabling it. The [offline retry checks](ARCHITECTURE.md#opencode-provider-retries) use a synthetic key and a simulated upstream. |
+| Native OpenCode account support | [Device login](ARCHITECTURE.md#isolated-opencode-device-login) works with a simulated Console. Live sign-in requires the owner in a private terminal. | Verify approved destination, single submission and revocation with an isolated OAuth session before enabling tasks. The [retry checks](ARCHITECTURE.md#opencode-provider-retries) used a synthetic key. Live login remains untested. |
 
 Repeat clean acceptance and packaging if the integrated code changes. Complete the outstanding release checks before tagging a stable version.
 
