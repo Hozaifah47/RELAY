@@ -34,6 +34,7 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 - [x] Verify conflict handling and recovery before enabling [two-file apply](RELAY-CORE.md#review-two-edits-together). Check both revisions, retain originals on interruption and prevent replay after restart or receipt loss.
 - [x] Add an opt-in [Codex account route](RELAY-CORE.md#dedicated-codex-account) for one explicit Team reply. Confirm tool isolation on the installed App Server and check account authorization, stream validation and cancellation with a simulated login.
 - [x] Verify dedicated Codex device login, recovery after an offline workspace timeout, model discovery and quota access with the installed CLI. Keep the profile private and outside Git.
+- [x] [Verify one live Codex Team reply](STATUS.md#23-december-2026--live-codex-reply) with separate approval and owner-confirmed disabled paid overages. Support the verified 0.180.0 handshake alongside 0.179.0. The approval is spent.
 - [x] Restrict each [reviewed OpenCode session](ARCHITECTURE.md#reviewed-opencode-sessions) to one text turn. Test conflicting settings, permission requests, unexpected messages, cancellation and the installed CLI's empty-session boundary.
 - [x] Reject malformed, oversized and unrelated replies before SDK dispatch. Check [reviewed settings and fragmented text](STATUS.md#23-december-2026--opencode-message-validation) with the installed CLI and a disposable peer.
 - [x] Integrate continuous chat and OpenCode validation at `2ec48a3`. [Verify clean main](STATUS.md#23-december-2026--alpha18-clean-main-verification), including installed CLI tests, packaged chat, reproducible builds, mounted virtual displays and a simulated OpenCode edit and undo.
@@ -51,6 +52,7 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 - [x] [Reproduce the Linux x64 AppImage](STATUS.md#23-december-2026--reproducible-linux-packages) at `fd31080`. Compare four builds across two checkouts with a fixed timestamp, reject inferred update metadata and repeat mounted guest acceptance.
 - [x] Integrate all nine pending alpha.18 commits on local main at `372a1a2`. Verify that every local and cached remote branch tip is included.
 - [x] [Verify clean local main](STATUS.md#23-december-2026--local-main-integration) at `372a1a2`. Repeat acceptance, benchmarks, reproducible packaging and mounted desktop checks including the OpenCode memory fix.
+- [x] [Verify alpha.19 on clean main](STATUS.md#24-december-2026--alpha19-package-verification) at `19a50cb`. Check the packaged Codex approval flow with a simulated account, reproduce the Linux image and complete mounted acceptance.
 - [x] [Publish the ten pending commits and six checkpoint branches](STATUS.md#23-december-2026--github-synchronization) to GitHub. Fetch again and verify matching revisions on main and the checkpoint branches.
 
 ### Remaining Phase 10 checks
@@ -58,7 +60,6 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 | Check | When it can run | Evidence needed |
 | --- | --- | --- |
 | Physical Ember placement | Two extended physical displays on a composited Xorg desktop | Run [the attended check](EMBER-REVIEW.md#physical-monitors). Record desktop, GPU, placement, unplug, live scaling and restore. |
-| Live Codex reply | The owner explicitly authorizes a prompt and confirms paid overages are disabled | Verify one reviewed text reply. Sign-in and catalog checks alone do not cover generation. |
 | Native OpenCode account support | The installed transport can confirm the effective tool restrictions before submission | Review the changed handshake and prove isolation before enabling account tasks. Keep them disabled in the meantime. |
 
 Repeat clean acceptance and packaging if the integrated code changes. Complete the outstanding release checks before tagging a stable version.

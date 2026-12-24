@@ -1,4 +1,46 @@
-# RELAY · alpha.18 candidate
+# RELAY · alpha.19 candidate
+
+## 24 December 2026 · Alpha.19 package verification
+
+**Mounted acceptance is complete for `19a50cb`.** The [alpha.19 package](#alpha19-package) ran in a 1,152 MiB KVM guest with no network adapter. The read-only FUSE mount, renderer sandbox, offline startup, SQLite, FTS5, clean exit and virtual display checks passed. Ember followed removal of the secondary output, scaled from 224 to 448 pixels and back, and closed on restore.
+
+The first run passed six desktop cases and hit a 15-second timeout when relaunching the companion settings test. All seven cases passed on the unchanged rerun, including empty-profile startup. The run was interrupted during the subsequent OpenCode case. On 24 December the same guest image completed that case separately in 15.4 seconds with simulated loopback replies. The disposable profile was removed and the kernel recorded zero out-of-memory kills. No additional Codex prompt was sent.
+
+The verification commit changes only the roadmap and this record. See the [two remaining checks](ROADMAP.md#remaining-phase-10-checks) and [resume instructions](#resume). No stable release has been tagged.
+
+## 23 December 2026 · Live Codex reply
+
+**The dedicated Codex Team route returned `READY` in 11.6 seconds.** The owner confirmed paid overages were disabled and authorized one prompt. RELAY verified the dedicated login, quota eligibility and nine visible models through the installed 0.180.0 App Server. A disposable [Team session](RELAY-CORE.md#dedicated-codex-account) selected the first catalog entry and verified the entire preview before dispatching `Reply with READY` once with RELAY's standard instructions. No project, file, memory, chat history or tools were included. No retry. The authorization is spent. No future live request is authorized by this result.
+
+The live check used the Team backend. The desktop approval and denial checks used a simulated account. No credentials, user identifiers or private account files are included in this record.
+
+### Codex 0.180.0 compatibility
+
+Tested main revision `19a50cb22c5cb80b51a4308ca82152d865da2939` on the alpha.19 candidate. Alpha.18 accepted only 0.179.0. Compared the installed experimental App Server schema with 0.179.0 and verified a new empty thread with no login or external network. The server confirmed isolated dynamic tools, read-only operation, no sandbox network, user review, an ephemeral thread and empty workspace roots, instruction sources and turn history.
+
+The [account adapter](../src/core/adapters/codex-account.ts) and [login command](../scripts/login-codex.mjs) accept 0.179.0 and 0.180.0 and require a matching runtime handshake. Other versions stay blocked for account use. Run `npm run test:codex-local` for offline installed discovery and thread isolation. Run `node_modules/.bin/vitest run tests/contract/cli-local-account.test.ts --maxWorkers=1` for the account contracts. Neither command submits a live task.
+
+### Verification
+
+On the fix branch, the two offline Codex tests and 24 account cases passed. The simulated Team desktop case checked both approval decisions, 1,366 and 360 pixel layouts and exclusion from Core. The build, 339 unit tests, both benchmarks and Foundation passed. Foundation ran 24 focused tests and 25 desktop cases with 13 conditional skips. Counts overlap.
+
+Repeated acceptance in a clean clone of main at `19a50cb` with Node 24.24.0, npm 10.9.9, Electron 45.8.1 and `npm ci --offline --no-audit --no-fund`. The Codex tests and simulated desktop check passed again. No live task was repeated.
+
+- `npm test -- --maxWorkers=1` passed 339 tests. `npm run verify:foundation` passed runtime checks, types, lint, formatting, builds, 24 focused tests and 25 desktop cases. Thirteen conditional cases were skipped. Yggdrasil opened 1,000 nodes in 149 ms.
+- OpenCode startup, the desktop edit and four OpenCode-only contracts passed. The workflows, tools, team, gateway, ObjectGraph and local Antigravity suites passed 14, 13, 25, 22, 38 and 5 cases. Ember passed 10 runtime and 3 integration checks. `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` passed four cases and `npm run test:ember:xorg -- ember-display.spec.ts --reporter=list` passed the virtual monitor case. Both skipped two display-specific cases.
+- `npm run bench:team` measured 197 and 162 ms. `npm run bench:og` retrieved 3/3 targets from 1,204 nodes using 302 of 54,698 tokens, with 10/11 cache hits, 6.83 ms warm median and 9.07 ms dispatch.
+
+### Alpha.19 package
+
+`SOURCE_DATE_EPOCH=1798047101 npm run dist:linux:repro` with a verified cached Electron zip produced two identical Linux x64 AppImages. Electron-builder used its dependency traversal fallback. The package checks passed for the launcher, icon, migration and license files. The [build procedure](../README.md#reproduce-a-linux-appimage) produced `Relay-0.1.0-alpha.19.AppImage` with SHA-256 `adbe51d294438925afd8d64c23aa83dadc2914775dba699ca6cebc78fcc78d83`. The local distribution copy and checksum are under `release/repro-alpha.19/`. No stable tag or release upload.
+
+The extracted desktop passed the simulated Codex account review on private Xorg with the host's existing Chromium sandbox helper linked only in the test extraction. The seven packaged Ember files matched their sources. X11 logged transient window errors.
+
+### Resume
+
+Two [Phase 10 checks](ROADMAP.md#remaining-phase-10-checks) still depend on the environment. This machine has one connected display on Wayland. The [attended Ember check](EMBER-REVIEW.md#physical-monitors) needs two physical displays in a composited Xorg login. OpenCode 2.2.7 still cannot confirm effective tool restrictions before a signed-in turn. Keep native OpenCode account tasks blocked.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md on main. Continue Phase 10 if the physical display setup or OpenCode capabilities changed. Do not send another Codex prompt.” Use low GPT-6.3 Astra effort for routine review and high for hardware or isolation checks.
 
 ## 23 December 2026 · GitHub synchronization
 
