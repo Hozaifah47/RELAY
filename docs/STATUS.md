@@ -1,5 +1,24 @@
 # RELAY · alpha.19 candidate
 
+## 25 December 2026 · Isolated OpenCode device login
+
+**Tested main revision `099cb53f4686d71ba1d0dc2e1ff9e16da3264046` adds `npm run login:opencode`.** The [command](../scripts/login-opencode.mjs) uses OpenCode 2.2.7 standalone device sign-in with a private profile. `--status` checks saved OAuth metadata offline. `--resume` rechecks a pending login before activation. The desktop does not use the credential. See the [operator instructions](RELAY-CORE.md#dedicated-opencode-login) and [isolation details](ARCHITECTURE.md#isolated-opencode-device-login).
+
+The owner chose offline verification and GitHub publication. The [installed CLI contract](../tests/contract/opencode-login.test.ts) used a [simulated Console](../tests/fixtures/opencode-device.py) on private loopback. It verified setup, status without changes to the original database, pending recovery, refusal to overwrite and rejection of unsafe paths, loose permissions, hard links, SQLite sidecars and unsupported versions. The [status parser](../tests/unit/opencode-login.test.mjs) rejected key-only and ambiguous connections. This check created no real account profile and sent no live prompts.
+
+### Clean checkout of the login revision
+
+Used Node 24.24.0, npm 10.9.9 and `npm ci --offline --no-audit --no-fund`. The clean install left the Electron executable unextracted. Verified the cached Linux x64 zip against Electron 45.8.1's checksums and extracted it into the clean checkout before desktop testing.
+
+- `node_modules/.bin/vitest run tests/contract/opencode-login.test.ts` passed on the feature branch and clean main. The clean run took 20.7 seconds. The Codex account contracts passed 24 cases after the shared setup change. OpenCode v2, `npm run test:opencode-preflight` and the OpenCode selection of `tests/contract/cli-local.test.ts` passed one, three and five cases.
+- `npm test -- --maxWorkers=1` passed 340 tests. `npm run bench:team` measured 224 and 166 ms. `npm run bench:og` retrieved 3/3 targets with 10/11 cache hits and a 6.81 ms warm median.
+- On private composited Xvfb with the existing Chromium sandbox helper, `RELAY_TEST_X11=1 npm run verify:foundation` passed runtime checks, types, lint, formatting, builds, 24 focused tests and 27 desktop cases with 11 conditional skips. `npm run test:opencode-desktop` passed the simulated edit and undo in 7.2 seconds.
+- `SOURCE_DATE_EPOCH=1798047101 npm run dist:linux:repro -- -c.electronDist="$zip"` used the verified Electron archive. Both builds matched the [previously mounted alpha.19 AppImage](#24-december-2026--alpha19-package-verification) byte for byte. SHA-256 was `adbe51d294438925afd8d64c23aa83dadc2914775dba699ca6cebc78fcc78d83`. The login command runs from the repository. The desktop package is unchanged.
+
+Native OpenCode account tasks remain disabled. Next, test the approved destination, revocation and single submission with a simulated OAuth session. Live sign-in remains untested. The [physical Ember check](EMBER-REVIEW.md#physical-monitors) requires two displays on composited Xorg. This session had one display on Wayland. No stable tag was created.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md. Continue Phase 10 from isolated OpenCode login. Keep provider checks offline and send no live prompts.” Use low GPT-6.3 Astra effort for routine review and high for isolation and hardware checks.
+
 ## 25 December 2026 · OpenCode provider retries and approval reuse
 
 **Test revision `3539e6f` verified one delivery per review on the existing OpenCode-API route.** With the installed CLI and a simulated HTTPS service, two concurrent dispatches produced one model request. After HTTP 503, replay failed. A new preview alone sent nothing. A new approval delivered the reviewed text once and returned the simulated reply.
