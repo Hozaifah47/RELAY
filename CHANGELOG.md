@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Test OpenCode v2 session permissions offline. Verify that a denied read keeps a synthetic file private and reproduce a retry after HTTP 503 even with a one-step agent.
+
 ### 0.1.0-alpha.19 candidate
 
 - Support Codex 0.180.0 alongside 0.179.0 for dedicated Team tasks. Reject unknown versions and mismatches between the installed package and App Server. Check isolation offline with `npm run test:codex-local`.

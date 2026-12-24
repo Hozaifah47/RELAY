@@ -114,6 +114,21 @@ Run `npm run test:opencode-preflight` after updating OpenCode. The [contract](..
 
 With an empty home, OpenCode 2.2.7 reported model and mode on `session/new`. Its `initialize` extensions described child session updates and steering. A pass confirms the expected startup structure. It does not establish which tools the agent can use. The test leaves authentication method details and individual model choices opaque. If the structure changes, review the new fields before updating the test. Closing a session after a tool event cannot undo an action the CLI has already taken. Signed-in OpenCode stays blocked.
 
+### OpenCode v2 session permissions
+
+The [v2 contract](../tests/contract/opencode-session.test.ts) runs `opencode serve` inside the same private Bubblewrap boundary as the local bridge. A [Python fixture](../tests/fixtures/opencode-session.py) starts the CLI with a disposable home and a tool-capable simulated model. Only the sandbox sees the server, model and test file. The desktop still uses ACP.
+
+OpenCode 2.2.7 accepts explicit `permissions` on `POST /api/session`. The test waits for agent registration and verifies the agent, model, location and rules on creation and readback. Before each prompt it submits seven permission evaluations, including an unknown action. The session permission GET endpoint lists pending requests. An empty list alone proves nothing about tool access.
+
+| Session | Simulated provider response | Observed result |
+| --- | --- | --- |
+| Default build agent | Read the test file | The next request included the random marker. |
+| Build agent with wildcard denial | Same read despite an empty tool list | The read was unavailable. A second model request carried the tool error without the marker. |
+| One-step agent with wildcard denial | Same read | One model request. The step limit prevented the read. OpenCode still reported a successful session. |
+| Same one-step agent | HTTP 503, then text | Two requests contained the same user message. |
+
+Check the tool records and request count independently of the session outcome. A limit of one agent step still permits a transport retry. The fixture measures the OpenAI-compatible loopback provider. A signed-in provider can have different behavior. Keep native accounts disabled until RELAY can enforce one outbound submission, validate the exact reviewed content and verify tool isolation on that route. The existing reviewed bridge already accepts only one request.
+
 ### Isolated Codex account tasks
 
 The [dedicated account provider](../src/core/adapters/codex-account.ts) registers only when a private, separately created login directory and an installation exist. [Setup](RELAY-CORE.md#dedicated-codex-account) delegates device authentication to Codex. A second process checks status before setup promotes the directory. The check is offline by default. An explicit `--online` enables the CLI's network access for workspace verification. Both checks call `account/read` without a thread or prompt. Device login itself requires a connection. Codex keeps an unverified login in a separate private pending directory. Explicit recovery rechecks the executable and login revisions around verification and refuses to replace an existing profile. Neither the worker nor the renderer reads tokens. Bubblewrap mounts only the CLI login file read-only inside an otherwise disposable home for catalog and turn requests. No host project, usual Codex configuration or inherited environment credentials enter the sandbox. The CLI process has network access to communicate with OpenAI. The thread itself must report a read-only sandbox without network access. The boundary relies on a trusted installed binary, a private login and trusted local users with write access to the installation.
