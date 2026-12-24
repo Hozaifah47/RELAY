@@ -1,5 +1,23 @@
 # RELAY · alpha.19 candidate
 
+## 25 December 2026 · OpenCode provider retries and approval reuse
+
+**Test revision `3539e6f` verified one delivery per review on the existing OpenCode-API route.** With the installed CLI and a simulated HTTPS service, two concurrent dispatches produced one model request. After HTTP 503, replay failed. A new preview alone sent nothing. A new approval delivered the reviewed text once and returned the simulated reply.
+
+The [built-in provider experiment](ARCHITECTURE.md#opencode-provider-retries) connected a disposable synthetic key to OpenCode 2.2.7 inside Bubblewrap. On HTTP 503 the CLI tried twice. The simulated model received two requests in the control and one through the test server's single-use check. Changed text produced zero deliveries. A requested file read failed without exposing the marker, even though OpenCode reported success. The plain text case returned the expected reply.
+
+The first nonempty integration list omitted device OAuth. A separate offline startup observation saw `key` and `env` after 0.2 seconds and `oauth/device` after 0.4 seconds for `opencode`. The [contract](../tests/contract/opencode-session.test.ts) now waits for device registration. The `opencode-go` entry exposed only `key` and `env`. No login was started and no external model or Codex prompt was sent.
+
+### Verification on 25 December
+
+- With Node 24.24.0 and npm 10.9.9, `node_modules/.bin/vitest run tests/contract/opencode-session.test.ts --reporter=verbose --silent=false` passed twice in fresh sandboxes after the final changes. `npm run test:opencode-preflight` passed three cases. `node_modules/.bin/vitest run tests/contract/cli-local.test.ts -t 'opencode|OpenCode'` passed five selected cases, including the [Team replay check](../tests/contract/cli-local.test.ts).
+- `npm test -- --maxWorkers=1` passed 339 tests. `npm run bench:team` measured 223 and 184 ms. `npm run bench:og` retrieved 3/3 targets from 1,204 nodes with 10/11 cache hits and a 5.36 ms warm median.
+- On private composited Xvfb with the existing Chromium sandbox helper, `npm run verify:foundation` passed runtime checks, types, lint, formatting, builds, 24 focused tests and 27 desktop cases with 11 conditional skips. `npm run test:opencode-desktop` passed the simulated edit and undo. Type checking, targeted ESLint and formatting passed again after adding sign-in discovery.
+
+Only tests and documentation changed. The [alpha.19 package](#alpha19-package) remains at `19a50cb`. Native account tasks stay disabled. The single-use server was an offline experiment and did not handle a real credential. Next, check whether device OAuth can stay isolated while RELAY enforces the approved destination and single submission. The [physical Ember check](EMBER-REVIEW.md#physical-monitors) still requires two displays on composited Xorg. This session had one display on Wayland.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md on main. Continue Phase 10 from OpenCode device OAuth discovery. Keep native execution disabled until verified and send no live prompts.” Use low GPT-6.3 Astra effort for routine review and high for isolation or hardware checks.
+
 ## 24 December 2026 · OpenCode v2 permissions and retries
 
 **Session denial worked offline. A one-step agent still retried after HTTP 503.** Test revision `3503875` adds a [contract](../tests/contract/opencode-session.test.ts) and [loopback fixture](../tests/fixtures/opencode-session.py) for the installed OpenCode 2.2.7 v2 server. No application, dependency or package changes. The verified alpha.19 AppImage still corresponds to `19a50cb`.
