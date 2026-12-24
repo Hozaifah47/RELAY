@@ -1,5 +1,21 @@
 # RELAY · alpha.19 candidate
 
+## 24 December 2026 · OpenCode v2 permissions and retries
+
+**Session denial worked offline. A one-step agent still retried after HTTP 503.** Test revision `3503875` adds a [contract](../tests/contract/opencode-session.test.ts) and [loopback fixture](../tests/fixtures/opencode-session.py) for the installed OpenCode 2.2.7 v2 server. No application, dependency or package changes. The verified alpha.19 AppImage still corresponds to `19a50cb`.
+
+The control read a random marker from a disposable test file. With explicit session denial, seven permission decisions returned deny before the prompt. No tools were advertised and the same read failed without disclosing the marker. A one-step agent prevented a follow-up after that failed tool call. In a separate case the simulated model returned HTTP 503 and received the same text twice. See the [four cases](ARCHITECTURE.md#opencode-v2-session-permissions). These results apply to the local fixture. No account, external model or live Codex prompt was used.
+
+Run `node_modules/.bin/vitest run tests/contract/opencode-session.test.ts --reporter=verbose --silent=false`. The test passed three consecutive reruns after adding a bounded wait for agent registration. Only read requests are polled. An empty session can exist before the registry is ready.
+
+With Node 24.24.0 and npm 10.9.9, `npm run test:opencode-preflight` passed three cases after one startup timeout. `node_modules/.bin/vitest run tests/contract/cli-local.test.ts -t 'opencode|OpenCode'` passed four selected cases. `npm test -- --maxWorkers=1` passed 339 tests on an unchanged rerun after one personal tools timeout. `npm run bench:team` measured 201 and 165 ms. `npm run bench:og` retrieved 3/3 targets from 1,204 nodes with 10/11 cache hits and a 6.01 ms warm median.
+
+On private Xvfb with Fluxbox, xcompmgr and `RELAY_TEST_X11=1`, `npm run verify:foundation` passed runtime checks, types, lint, formatting, builds, 24 focused tests and 27 desktop cases with 11 conditional skips. `npm run test:opencode-desktop` passed the simulated edit and undo case in 6.7 seconds. The first desktop attempt selected Wayland on Xvfb and failed at launch. The rerun explicitly selected X11 with the existing Chromium sandbox helper linked into a temporary Electron directory.
+
+Next, verify that a supported OpenCode account transport can enforce one submission of the reviewed text even after a provider failure. Verify tool denial on that route before enabling it. The [attended Ember check](EMBER-REVIEW.md#physical-monitors) still needs two physical displays on composited Xorg. This machine has one connected display on Wayland.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md on main. Continue Phase 10 from the OpenCode v2 retry evidence. Keep native accounts blocked until verified and send no live prompts.” Use low GPT-6.3 Astra effort for routine review and high for isolation or hardware checks.
+
 ## 24 December 2026 · Alpha.19 package verification
 
 **Mounted acceptance is complete for `19a50cb`.** The [alpha.19 package](#alpha19-package) ran in a 1,152 MiB KVM guest with no network adapter. The read-only FUSE mount, renderer sandbox, offline startup, SQLite, FTS5, clean exit and virtual display checks passed. Ember followed removal of the secondary output, scaled from 224 to 448 pixels and back, and closed on restore.
