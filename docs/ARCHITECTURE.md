@@ -145,7 +145,7 @@ The CLI adds a system message and an assistant message. A private test server ch
 | Model requested a file read | 1 | 1 | The read failed. OpenCode marked the session successful with no text reply. |
 | Plain text reply | 1 | 1 | The expected text arrived. |
 
-The private server is a test fixture. It has no external network and its upstream accepts no credentials. It cannot establish that a live account can authenticate through the same restrictions. Keep signed-in execution disabled. An account adapter must keep credentials within the supported login flow, bind each approval to the provider and reviewed request, and reject any tool event even if OpenCode reports success.
+The synthetic key stays at the test server. Its simulated upstream accepts no credentials in this test. The [device OAuth test](#opencode-oauth-delivery) checks a separate login and requires its disposable bearer token at the test server and simulated model.
 
 ### Isolated OpenCode device login
 
@@ -154,6 +154,26 @@ The [setup command](../scripts/login-opencode.mjs) pins OpenCode 2.2.7 and the O
 The [shared setup helper](../scripts/login-cli.mjs) stages a successful login for verification by a second CLI process. Bubblewrap copies the private database from a read-only file descriptor into a fresh memory-backed filesystem. This lets SQLite write temporary state without changing the original. The offline process runs `auth list --format json --standalone`. RELAY accepts one saved OAuth connection for `opencode`. It suppresses account labels and identifiers. It rejects symlinks, shared files, group or public access, databases over 64 MiB, SQLite sidecars and changes to the file or executable during verification.
 
 The [installed CLI test](../tests/contract/opencode-login.test.ts) substitutes a [private device service](../tests/fixtures/opencode-device.py) for login only. The [fixture launcher](../tests/fixtures/opencode-login.mjs) removes network sharing before substituting the loopback address. Production has no server override. Offline status establishes the local connection type only. The desktop never mounts the database. See [operator instructions](RELAY-CORE.md#dedicated-opencode-login).
+
+### OpenCode OAuth delivery
+
+The [session test](../tests/contract/opencode-session.test.ts) launches the installed OpenCode 2.2.7 CLI in a fresh Bubblewrap network. The [fixture](../tests/fixtures/opencode-session.py) signs in against the [simulated Console](../tests/fixtures/opencode-device.py), copies only `opencode.db` into a second temporary home and removes the login home. When the new server requests organization configuration, the Console returns HTTP 403. The CLI can still start a session and present the synthetic device token to a configured loopback provider.
+
+Before sending text, the test checks the provider, loopback URL, session model, one-step agent and permission denials. A single-threaded test server checks the bearer token, session ID, model, empty tool list and reviewed user message. It compares the approved destination with a fixed host, port and path. It consumes the approval before opening the connection and sends only the reviewed body and necessary headers. The simulated model checks the token and rejects CLI tracing and session headers.
+
+The OAuth model has no listening port. After the checks pass, the test server creates a private socket pair for that request. Neither endpoint is passed to OpenCode. The test probes the model port before and after running the CLI. The key control accepts both connections. The OAuth run requires both to fail with connection refused.
+
+| OAuth case | CLI attempts | Model requests | Result |
+| --- | ---: | ---: | --- |
+| HTTP 503 without the one-use check | 2 | 2 | Retry succeeded. |
+| HTTP 503 with the one-use check | 2 | 1 | The second attempt was refused. |
+| Different approved destination, session, model or text | 1 each | 0 | Each mismatch failed before delivery. |
+| Approval revoked while the request waited | 1 | 0 | The test paused after receipt, revoked approval and resumed the check. |
+| HTTP 307 to a second listener | 1 | 1 | The approved destination received the request. The redirect target received nothing. |
+| File read requested | 1 | 1 | The tool did not run. The CLI still reported success without a text reply. |
+| Text only | 1 | 1 | The expected reply arrived. |
+
+Revocation here cancels a pending local approval. It cannot recall an already delivered request or revoke the provider's OAuth grant. The test server and simulated model run in the same Python process with no external network. It does not prove that a live process must use a RELAY-controlled route, that a provider will accept the credential or that token refresh is safe. Native tasks stay disabled. Any future account adapter must enforce the route independently of the CLI, keep credentials private and reject tool events even when the CLI reports success.
 
 ### Isolated Codex account tasks
 

@@ -1,11 +1,17 @@
 """Exercise the installed v2 server and a simulated provider inside cliSandbox."""
 import base64
+import errno
 import http.client
 import http.server
 import json
 import os
+import runpy
 import secrets
+import shutil
+import socket
 import subprocess
+import sys
+import tempfile
 import threading
 import time
 
@@ -13,6 +19,8 @@ FILE = "/tmp/work/fixture.txt"
 MARKER = secrets.token_hex(16)
 MODEL = {"providerID": "relay", "id": "reviewed", "variant": "default"}
 BUILTIN = {"providerID": "opencode", "id": "big-pickle", "variant": "default"}
+UPSTREAM = ("127.0.0.1", 9821)
+COMPLETIONS = "/v1/chat/completions"
 PRIVATE_URL = "http://127.0.0.1:9822/v1"
 DENY = [{"action": "*", "resource": "*", "effect": "deny"}]
 LOCATION = {"directory": "/tmp/work"}
@@ -51,12 +59,22 @@ class Model(http.server.BaseHTTPRequestHandler):
         self.wfile.write(b"data: " + json.dumps(data).encode() + b"\n\n")
 
     def do_POST(self):
-        assert self.path == "/v1/chat/completions"
+        self.server.received += 1
+        assert self.path == COMPLETIONS
         size = int(self.headers["Content-Length"])
         assert 0 < size <= 262144
         body = json.loads(self.rfile.read(size))
-        assert "Authorization" not in self.headers
+        if self.server.access:
+            assert self.headers.get_all("Authorization") == ["Bearer " + self.server.access]
+            assert not any(h.lower().startswith(("x-", "trace", "b3")) for h in self.headers)
+        else:
+            assert "Authorization" not in self.headers
         self.server.calls.append(body)
+        if self.server.redirect:
+            self.send_response(307)
+            self.send_header("Location", "http://127.0.0.1:8532/unapproved")
+            self.end_headers()
+            return
         if self.server.busy and len(self.server.calls) == 1:
             self.send_error(503, "Fixture unavailable")
             return
@@ -75,6 +93,28 @@ class Model(http.server.BaseHTTPRequestHandler):
         self.wfile.write(b"data: [DONE]\n\n")
 
 
+def direct_connection():
+    with socket.socket() as direct:
+        direct.settimeout(1)
+        status = direct.connect_ex(UPSTREAM)
+        assert status in (0, errno.ECONNREFUSED)
+        return status == 0
+
+
+def upstream_connection(model):
+    conn = http.client.HTTPConnection(*UPSTREAM, timeout=3)
+    if model.access:
+        # Only the test server can open a channel to the OAuth model. No TCP listener.
+        client, peer = socket.socketpair()
+        client.settimeout(3)
+        peer.settimeout(3)
+        conn.auto_open = False
+        conn.sock = client
+        threading.Thread(target=model.process_request, args=(peer, UPSTREAM),
+                         daemon=True).start()
+    return conn
+
+
 class Boundary(http.server.BaseHTTPRequestHandler):
     """Test-only, single-threaded listener between OpenCode and the fake upstream."""
     def log_message(self, *args):
@@ -82,7 +122,8 @@ class Boundary(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         gate = self.server
-        assert self.path == "/v1/chat/completions"
+        assert self.path == COMPLETIONS
+        assert self.headers.get_all("Host") == ["127.0.0.1:9822"]
         assert self.headers.get_all("Authorization") == ["Bearer " + gate.key]
         size = int(self.headers["Content-Length"])
         assert 0 < size <= 262144
@@ -93,25 +134,42 @@ class Boundary(http.server.BaseHTTPRequestHandler):
         assert body.get("tools", []) == []
         assert [m["role"] for m in body["messages"]] == ["system", "user", "assistant"]
         gate.attempts += 1
+        if gate.pending:
+            gate.pending.set()
+            assert gate.resume.wait(3)
+        if gate.revoked:
+            return self.reject("revoked")
+        if gate.approved_destination != (*UPSTREAM, self.path):
+            return self.reject("destination")
+        if self.headers.get_all("x-opencode-session-id") != [gate.session]:
+            return self.reject("session")
+        if body["model"] != gate.review["model"]:
+            return self.reject("model")
         if body["messages"][1] != gate.review["messages"][0]:
-            self.send_error(403, "Review mismatch")
-            return
+            return self.reject("changed")
         if gate.guarded and gate.spent:
-            self.send_error(403, "Review already consumed")
-            return
-        # Consume before I/O. Never forward CLI headers or its additional messages.
+            return self.reject("spent")
+        # The single-threaded listener consumes the review before any upstream I/O.
         gate.spent = True
-        conn = http.client.HTTPConnection("127.0.0.1", 9821, timeout=3)
+        headers = {"Content-Type": "application/json"}
+        if gate.oauth:
+            headers["Authorization"] = self.headers["Authorization"]
+        conn = upstream_connection(gate.model)
         try:
-            conn.request("POST", self.path, json.dumps(gate.review),
-                         {"Content-Type": "application/json"})
+            conn.request("POST", COMPLETIONS, json.dumps(gate.review), headers)
             response = conn.getresponse()
+            if 300 <= response.status < 400:
+                return self.reject("redirect")
             self.send_response(response.status)
             self.send_header("Content-Type", response.getheader("Content-Type"))
             self.end_headers()
             self.wfile.write(response.read())
         finally:
             conn.close()
+
+    def reject(self, reason):
+        self.server.rejected.append(reason)
+        self.send_error(403)
 
 
 def prepare(model, denied, agent, selected):
@@ -143,8 +201,12 @@ def prepare(model, denied, agent, selected):
     return path
 
 
-def submit(path, prompt):
+def submit(path, prompt, gate=None):
     api(path + "/prompt", {"text": prompt})
+    if gate and gate.pending:
+        assert gate.pending.wait(3)
+        gate.revoked = True
+        gate.resume.set()
     for _ in range(180):
         state = api(path)
         if state.get("outcome"):
@@ -211,51 +273,80 @@ def sign_in_methods():
     raise TimeoutError("Review OpenCode device sign-in availability")
 
 
+def built_in_case(model, gate, case):
+    before = model.received
+    model.redirect = case == "redirect"
+    gate.approved_destination = (*UPSTREAM, COMPLETIONS)
+    if case == "destination":
+        gate.approved_destination = ("127.0.0.1", 8532, COMPLETIONS)
+    gate.revoked = False
+    gate.pending = threading.Event() if case == "revoked" else None
+    gate.resume = threading.Event()
+    gate.rejected = []
+    model.calls = []
+    model.busy = case in ("unguarded", "guarded")
+    model.tool = case == "tool"
+    gate.guarded = case != "unguarded"
+    gate.spent = False
+    gate.attempts = 0
+    prompt = "Synthetic review " + secrets.token_hex(8)
+    gate.review = {
+        "model": BUILTIN["id"], "stream": True, "max_tokens": 1024,
+        "messages": [{"role": "user", "content": prompt}],
+    }
+    path = prepare(model, True, "single", BUILTIN)
+    gate.session = path.split("/")[1]
+    if case == "session":
+        path = prepare(model, True, "single", BUILTIN)
+    if case == "model":
+        gate.review["model"] = "other"
+    provider = api("provider/opencode")
+    assert provider["integrationID"] == "opencode"
+    assert provider["settings"]["baseURL"] == PRIVATE_URL
+    assert gate.attempts == 0
+    state = submit(path, prompt + " changed" if case == "changed" else prompt, gate)
+    assert model.received - before == len(model.calls)
+    rejected = {"guarded": "spent", "unguarded": None,
+                "text": None, "tool": None}.get(case, case)
+    assert gate.rejected == ([rejected] if rejected else []), case
+    assert state["permissions"] == DENY and state["model"] == BUILTIN
+    assert all(body == gate.review for body in model.calls)
+    messages = api(path + "/message")
+    assert MARKER not in json.dumps(messages)
+    assert gate.key not in json.dumps(messages)
+    tools = [item for msg in messages for item in msg.get("content", [])
+             if item["type"] == "tool"]
+    if case == "tool":
+        assert len(tools) == 1 and tools[0]["name"] == "read"
+        assert not tools[0]["executed"] and tools[0]["state"]["status"] == "error"
+        assert tools[0]["state"]["input"] == {"path": FILE}
+    else:
+        assert not tools
+    replies = [item["text"] for msg in messages if msg["type"] == "assistant"
+               for item in msg["content"] if item["type"] == "text"]
+    assert replies == (["ok"] if case in ("unguarded", "text") else [])
+    return {
+        "attempts": gate.attempts, "forwarded": len(model.calls),
+        "outcome": state["outcome"],
+    }
+
+
 def built_in(model):
-    results = {"methods": sign_in_methods()}
+    methods = sign_in_methods()
+    results = {} if model.access else {"methods": methods}
     with http.server.HTTPServer(("127.0.0.1", 9822), Boundary) as gate:
-        gate.key = secrets.token_hex(32)
-        api("integration/opencode/connect/key", {"key": gate.key})
+        gate.model = model
+        gate.oauth = bool(model.access)
+        gate.key = model.access or secrets.token_hex(32)
+        if not gate.oauth:
+            api("integration/opencode/connect/key", {"key": gate.key})
         threading.Thread(target=gate.serve_forever, daemon=True).start()
         try:
-            for case in ("unguarded", "guarded", "changed", "tool", "text"):
-                model.calls = []
-                model.busy = case in ("unguarded", "guarded")
-                model.tool = case == "tool"
-                gate.guarded = case != "unguarded"
-                gate.spent = False
-                gate.attempts = 0
-                prompt = "Synthetic review " + secrets.token_hex(8)
-                gate.review = {
-                    "model": BUILTIN["id"], "stream": True, "max_tokens": 1024,
-                    "messages": [{"role": "user", "content": prompt}],
-                }
-                path = prepare(model, True, "single", BUILTIN)
-                provider = api("provider/opencode")
-                assert provider["integrationID"] == "opencode"
-                assert provider["settings"]["baseURL"] == PRIVATE_URL
-                assert gate.attempts == 0
-                state = submit(path, prompt + " changed" if case == "changed" else prompt)
-                assert state["permissions"] == DENY and state["model"] == BUILTIN
-                assert all(body == gate.review for body in model.calls)
-                messages = api(path + "/message")
-                assert MARKER not in json.dumps(messages)
-                assert gate.key not in json.dumps(messages)
-                tools = [item for msg in messages for item in msg.get("content", [])
-                         if item["type"] == "tool"]
-                if case == "tool":
-                    assert len(tools) == 1 and tools[0]["name"] == "read"
-                    assert not tools[0]["executed"] and tools[0]["state"]["status"] == "error"
-                    assert tools[0]["state"]["input"] == {"path": FILE}
-                else:
-                    assert not tools
-                replies = [item["text"] for msg in messages if msg["type"] == "assistant"
-                           for item in msg["content"] if item["type"] == "text"]
-                assert replies == (["ok"] if case in ("unguarded", "text") else [])
-                results[case] = {
-                    "attempts": gate.attempts, "forwarded": len(model.calls),
-                    "outcome": state["outcome"],
-                }
+            cases = ("unguarded", "guarded", "changed", "tool", "text")
+            if gate.oauth:
+                cases += ("destination", "session", "model", "revoked", "redirect")
+            for case in cases:
+                results[case] = built_in_case(model, gate, case)
         finally:
             gate.shutdown()
     return results
@@ -271,13 +362,15 @@ def run(model):
         time.sleep(0.1)
     else:
         raise TimeoutError("OpenCode server did not become ready")
+    if model.access:
+        return built_in(model)
     return {"control": exercise(model, False), "denied": exercise(model, True),
             "single": exercise(model, True, "single"),
             "busy": exercise(model, True, "single", busy=True),
             "builtIn": built_in(model)}
 
 
-def main():
+def main(access=None):
     assert os.getcwd() == "/tmp/work" and os.environ["HOME"] == "/tmp"
     with open(FILE, "x") as file:
         file.write(MARKER)
@@ -297,15 +390,22 @@ def main():
     os.makedirs("/tmp/.config/opencode")
     with open("/tmp/.config/opencode/opencode.json", "x") as file:
         json.dump(config, file)
-    with http.server.HTTPServer(("127.0.0.1", 9821), Model) as model:
-        threading.Thread(target=model.serve_forever, daemon=True).start()
+    with http.server.HTTPServer(UPSTREAM, Model, bind_and_activate=not access) as model:
+        model.access = access
+        model.received = 0
+        model.redirect = False
+        if not access:
+            threading.Thread(target=model.serve_forever, daemon=True).start()
+        assert direct_connection() == (not access)
         server = subprocess.Popen(
             ["/bin/opencode", "serve", "--hostname", "127.0.0.1", "--port", "4199"],
             env={**os.environ, "OPENCODE_SERVER_PASSWORD": password},
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         try:
-            print(json.dumps(run(model)))
+            report = run(model)
+            report["directConnection"] = direct_connection()
+            print(json.dumps(report))
         finally:
             server.terminate()
             try:
@@ -315,4 +415,36 @@ def main():
                 server.wait()
 
 
-main()
+def oauth_session():
+    device = runpy.run_path("/device.py")
+    blocked = []
+
+    class Denied(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            blocked.append((self.command, self.path))
+            self.send_error(403)
+
+        do_POST = do_GET
+
+    with http.server.HTTPServer(("127.0.0.1", 8532), device["Console"]) as console:
+        threading.Thread(target=console.serve_forever, daemon=True).start()
+        with tempfile.TemporaryDirectory() as home:
+            device["login"](["/bin/opencode", "auth", "login", "opencode", "--method", "device",
+                             "--answer", "server=" + device["origin"], "--standalone"], home)
+            data = "/.local/share/opencode"
+            os.makedirs("/tmp" + data)
+            db = data + "/opencode.db"
+            shutil.copyfile(home + db, "/tmp" + db)
+        console.RequestHandlerClass = Denied
+        main(device["access"])
+        console.shutdown()
+        assert set(blocked) == {("GET", "/console/api/v2/config")}
+
+
+if sys.argv[1] == "oauth":
+    oauth_session()
+else:
+    main()

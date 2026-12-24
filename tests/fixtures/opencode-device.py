@@ -53,12 +53,18 @@ class Console(http.server.BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(data).encode())
 
 
-assert os.environ["HOME"] == "/tmp" and os.getcwd() == "/tmp/work"
-assert "OPENCODE_API_KEY" not in os.environ
-with http.server.HTTPServer(("127.0.0.1", 8532), Console) as server:
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    result = subprocess.run(sys.argv[1:], capture_output=True, input=b"", timeout=20)
+def login(command, home="/tmp"):
+    assert os.environ["HOME"] == "/tmp" and os.getcwd() == "/tmp/work"
+    assert "OPENCODE_API_KEY" not in os.environ
+    result = subprocess.run(command, capture_output=True, input=b"", timeout=20,
+                            env={**os.environ, "HOME": home})
     assert result.returncode == 0
     assert paths[:2] == ["/console/auth/device/code", "/console/auth/device/token"]
     assert "/console/api/user" in paths and "/console/api/orgs" in paths
     assert not any(p.endswith("/completions") for p in paths)
+
+
+if __name__ == "__main__":
+    with http.server.HTTPServer(("127.0.0.1", 8532), Console) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        login(sys.argv[1:])
