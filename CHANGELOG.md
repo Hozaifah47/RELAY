@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Verify that concurrent dispatches and replay after HTTP 503 cannot reuse one OpenCode-API approval. Exercise OpenCode's built-in provider separately with a synthetic key and a private test server.
 - Test OpenCode v2 session permissions offline. Verify that a denied read keeps a synthetic file private and reproduce a retry after HTTP 503 even with a one-step agent.
 
 ### 0.1.0-alpha.19 candidate

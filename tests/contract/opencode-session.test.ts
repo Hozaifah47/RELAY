@@ -43,7 +43,7 @@ it("checks OpenCode v2 session permissions against a tool-capable loopback model
       env: sandbox.env,
       input: readFileSync("tests/fixtures/opencode-session.py"),
       encoding: "utf8",
-      timeout: 30000,
+      timeout: 50000,
       killSignal: "SIGKILL",
     },
   );
@@ -56,11 +56,22 @@ it("checks OpenCode v2 session permissions against a tool-capable loopback model
     single: { read: "unavailable", marker: false, requests: 1 },
     // Characterize the installed retry behavior. A passing check cannot authorize account use.
     busy: { requests: 2 },
+    builtIn: {
+      methods: {
+        opencode: ["env", "key", "oauth/device"],
+        "opencode-go": ["env", "key"],
+      },
+      unguarded: { attempts: 2, forwarded: 2, outcome: "succeeded" },
+      guarded: { attempts: 2, forwarded: 1, outcome: "failed" },
+      changed: { attempts: 1, forwarded: 0, outcome: "failed" },
+      tool: { attempts: 1, forwarded: 1, outcome: "succeeded" },
+      text: { attempts: 1, forwarded: 1, outcome: "succeeded" },
+    },
   });
   console.log(
     "OpenCode",
     installed.version,
     "offline v2 session results",
-    report,
+    JSON.stringify(report),
   );
-}, 35000);
+}, 55000);

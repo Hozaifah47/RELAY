@@ -169,6 +169,90 @@ it.each(["codex", "opencode"] as const)(
   25000,
 );
 
+it("forwards one OpenCode-API request on concurrent dispatch and rejects replay after HTTP 503", async () => {
+  const home = mkdtempSync(join(tmpdir(), "relay-opencode-retry-"));
+  const core = new Relay(home, "migrations");
+  const key = crypto.randomUUID();
+  const endpoint = "https://example.invalid/v1";
+  const posts: string[] = [];
+  const api = new CompatibleProvider(endpoint, key, async (url, init) => {
+    expect(init?.redirect).toBe("error");
+    expect(new Headers(init?.headers).get("Authorization")).toBe(
+      "Bearer " + key,
+    );
+    if (String(url) === endpoint + "/models")
+      return Response.json({ data: [{ id: "sample" }] });
+    expect(String(url)).toBe(endpoint + "/chat/completions");
+    expect(init?.method).toBe("POST");
+    posts.push(String(init?.body));
+    if (posts.length === 1) return new Response(null, { status: 503 });
+    return new Response(
+      'data: {"choices":[{"delta":{"content":"Recovered"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+    );
+  });
+  const route = new CliModelProvider(
+    {
+      name: "opencode",
+      installation: discover(undefined, undefined, "opencode")!,
+      backing: "Compatible",
+    },
+    api,
+  );
+  const agents = new Delegation(core, [route], 20000);
+  const signal = new AbortController().signal;
+  const provider = route.initial.provider;
+  const input = {
+    goal: "Review a synthetic request",
+    project: null,
+    role: "auto" as const,
+    preferred: { provider, id: "sample" },
+  };
+  try {
+    await agents.discover(provider, signal);
+    const job = await agents.preview(input, signal);
+    const expected = {
+      model: "sample",
+      messages: [{ role: "user", content: job.wire }],
+      stream: true,
+      max_tokens: 1024,
+    };
+    const send = () => agents.dispatch(job.id, job.digest, signal);
+    const attempts = await Promise.allSettled([send(), send()]);
+    expect(attempts.map((a) => a.status).sort()).toEqual([
+      "fulfilled",
+      "rejected",
+    ]);
+    await vi.waitFor(() => expect(job.status).toBe("failed"), {
+      timeout: 21000,
+    });
+    expect(job.failure).toBe("unavailable");
+    expect(job.output).toBe("");
+    await expect(send()).rejects.toThrow("Review the current task first");
+    expect(posts.map((body) => JSON.parse(body))).toEqual([expected]);
+
+    await agents.discover(provider, signal);
+    const fresh = await agents.preview(input, signal);
+    expect(fresh.id).not.toBe(job.id);
+    expect(posts).toHaveLength(1);
+    const reviewed = fresh.wire;
+    await agents.dispatch(fresh.id, fresh.digest, signal);
+    await vi.waitFor(() => expect(fresh.status).toBe("completed"), {
+      timeout: 21000,
+    });
+    expect(fresh.output).toBe("Recovered");
+    expect(posts).toHaveLength(2);
+    expect(JSON.parse(posts[1])).toEqual({
+      ...expected,
+      messages: [{ role: "user", content: reviewed }],
+    });
+    expect(JSON.stringify(agents.state)).not.toContain(key);
+  } finally {
+    agents.clear();
+    core.db.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+}, 50000);
+
 it.each(["codex", "opencode"] as const)(
   "runs an isolated %s text task, checking policy and cancelling pending work",
   async (name) => {

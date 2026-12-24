@@ -129,6 +129,24 @@ OpenCode 2.2.7 accepts explicit `permissions` on `POST /api/session`. The test w
 
 Check the tool records and request count independently of the session outcome. A limit of one agent step still permits a transport retry. The fixture measures the OpenAI-compatible loopback provider. A signed-in provider can have different behavior. Keep native accounts disabled until RELAY can enforce one outbound submission, validate the exact reviewed content and verify tool isolation on that route. The existing reviewed bridge already accepts only one request.
 
+### OpenCode provider retries
+
+The [installed CLI contract](../tests/contract/cli-local.test.ts) exercises the desktop's OpenCode-API route through Team with a simulated HTTPS service. Two concurrent dispatches of the same review produce one model request. After HTTP 503 the task fails, its output stays empty and another dispatch of that review fails. Refreshing the catalog and preparing a new preview send no model request. A new approval permits one more. The test compares both request bodies with the corresponding reviewed text.
+
+The [v2 fixture](../tests/fixtures/opencode-session.py) checks the installed OpenCode 2.2.7 catalog in a disposable home. Both `opencode` and `opencode-go` report `key` and `env` sign-in methods. The `opencode` integration also registers device OAuth. The first nonempty catalog can omit it, so the test waits for the method without starting a login. It then connects a random synthetic key through `/api/integration/opencode/connect/key` and verifies the provider's loopback destination before submitting synthetic text.
+
+The CLI adds a system message and an assistant message. A private test server checks the synthetic authorization header, model, empty tool list and exact user message. It builds a new request from the reviewed fields and strips all CLI headers. A separate simulated model counts deliveries.
+
+| Built-in provider case | CLI attempts | Model requests | Observation |
+| --- | ---: | ---: | --- |
+| HTTP 503, control | 2 | 2 | The retry returned text. |
+| HTTP 503, review consumed before forwarding | 2 | 1 | The test server rejected the retry. The session failed. |
+| Text changed after review | 1 | 0 | The session failed before forwarding. |
+| Model requested a file read | 1 | 1 | The read failed. OpenCode marked the session successful with no text reply. |
+| Plain text reply | 1 | 1 | The expected text arrived. |
+
+The private server is a test fixture. It has no external network and its upstream accepts no credentials. It cannot establish that a live account can authenticate through the same restrictions. Keep signed-in execution disabled. An account adapter must keep credentials within the supported login flow, bind each approval to the provider and reviewed request, and reject any tool event even if OpenCode reports success.
+
 ### Isolated Codex account tasks
 
 The [dedicated account provider](../src/core/adapters/codex-account.ts) registers only when a private, separately created login directory and an installation exist. [Setup](RELAY-CORE.md#dedicated-codex-account) delegates device authentication to Codex. A second process checks status before setup promotes the directory. The check is offline by default. An explicit `--online` enables the CLI's network access for workspace verification. Both checks call `account/read` without a thread or prompt. Device login itself requires a connection. Codex keeps an unverified login in a separate private pending directory. Explicit recovery rechecks the executable and login revisions around verification and refuses to replace an existing profile. Neither the worker nor the renderer reads tokens. Bubblewrap mounts only the CLI login file read-only inside an otherwise disposable home for catalog and turn requests. No host project, usual Codex configuration or inherited environment credentials enter the sandbox. The CLI process has network access to communicate with OpenAI. The thread itself must report a read-only sandbox without network access. The boundary relies on a trusted installed binary, a private login and trusted local users with write access to the installation.
