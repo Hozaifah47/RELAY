@@ -3,9 +3,17 @@ import { bridgeRuntime } from "../../src/core/adapters/cli-bridge";
 import { cliSandbox } from "../../src/core/adapters/isolation";
 import { discover } from "../../src/main/discovery";
 
-export function sessionSandbox(
-  mode: "key" | "oauth" | "team" | "refresh" | "expired",
-) {
+export type SessionMode =
+  | "key"
+  | "oauth"
+  | "team"
+  | "refresh"
+  | "expired"
+  | "rotated"
+  | "checkpointed"
+  | "stale"
+  | "interrupted";
+export function sessionSandbox(mode: SessionMode) {
   const installed = discover(undefined, undefined, "opencode");
   const runtime = bridgeRuntime();
   if (!installed || !runtime)

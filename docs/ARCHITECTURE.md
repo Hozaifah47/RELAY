@@ -194,7 +194,22 @@ Inside [Bubblewrap](../tests/fixtures/opencode-sandbox.ts), the simulated provid
 
 The adapter checks the result before exposing text. It requires the same session, a successful outcome, zero tool events and one nonempty reply. [Unit tests](../tests/unit/opencode-account.test.ts) cover mismatches, repeated authorization, late completion and invalid or sensitive replies.
 
-The [renewal tests](../tests/contract/opencode-session.test.ts) expire a one-second synthetic credential before starting a new CLI process. The simulated Console checks the refresh token. When it issues a new access token, the model requires that token for the single request. When the Console refuses renewal, no model request reaches even the test server. This does not verify live renewal, provider-side revocation or persistence of rotated credentials. The test database is disposable.
+The [renewal tests](../tests/contract/opencode-session.test.ts) expire a one-second synthetic credential before starting a new CLI process. The simulated Console checks the refresh token. When it issues a new access token, the model requires that token for the single request. When the Console refuses renewal, no model request reaches even the test server. The test database is disposable.
+
+### OpenCode credential recovery
+
+The [restart tests](../tests/contract/opencode-session.test.ts) use OpenCode 2.2.7 and synthetic credentials. Opening an empty session triggers renewal. The [fixture](../tests/fixtures/opencode-session.py) waits until the CLI presents the new access token for organization configuration, then kills the server before answering. After the access token expires, the simulated Console accepts only the replacement refresh token. No model listener exists during the first session.
+
+| Restart condition | Observation | Model deliveries |
+| --- | --- | ---: |
+| Reopen the whole disposable data directory | The CLI renews with the replacement. | 1 |
+| Run standalone status, then copy only the recovered database into a fresh data directory | Status leaves no SQLite sidecars. The new server renews with the replacement. | 1 |
+| Restore the pre-rotation database | The Console rejects the retired credential. | 0 |
+| Kill the CLI before the renewal reply arrives | The restarted server answers session queries but the configured agent stays unavailable for 80 polls. The fixture withholds text. | 0 |
+
+Even `auth list --format json --standalone` attempted renewal when it could reach the simulated Console. The fixture checks the credential and closes that connection without issuing a token. Production status stays isolated from the network and works on a private copy. Its success cannot establish that a provider will accept the saved credential.
+
+These cases do not establish live provider behavior, durable updates to the dedicated profile, or safe recovery during concurrent use. Never replace a login with a session database. It can also contain conversation data. Keep native account tasks disabled until a supported transport isolates the login from task content and enforces the reviewed destination and request.
 
 ### Isolated Codex account tasks
 

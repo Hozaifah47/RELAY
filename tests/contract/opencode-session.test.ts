@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { sessionSandbox } from "../fixtures/opencode-sandbox";
+import { sessionSandbox, type SessionMode } from "../fixtures/opencode-sandbox";
 
-function runSession(mode: "key" | "oauth" | "refresh" | "expired") {
+function runSession(mode: Exclude<SessionMode, "team">) {
   const sandbox = sessionSandbox(mode);
   const { installed } = sandbox;
   const result = spawnSync(sandbox.command, sandbox.args, {
@@ -75,5 +75,29 @@ it("sends nothing when the private Console refuses renewal", () => {
     attempts: 0,
     forwarded: 0,
     outcome: "failed",
+  });
+}, 55000);
+
+it.each(["rotated", "stale", "checkpointed"] as const)(
+  "checks OAuth restart after renewal (%s)",
+  (mode) => {
+    const saved = mode !== "stale";
+    expect(runSession(mode)).toEqual({
+      directConnection: false,
+      attempts: saved ? 1 : 0,
+      forwarded: saved ? 1 : 0,
+      outcome: saved ? "succeeded" : "failed",
+      credential: saved ? "replacement" : "retired",
+    });
+  },
+  55000,
+);
+
+it("withholds the prompt when interrupted renewal leaves the session unready", () => {
+  expect(runSession("interrupted")).toEqual({
+    directConnection: false,
+    attempts: 0,
+    forwarded: 0,
+    outcome: "agent-unavailable",
   });
 }, 55000);

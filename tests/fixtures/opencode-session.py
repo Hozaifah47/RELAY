@@ -1,5 +1,6 @@
 """Exercise the installed v2 server and a simulated provider inside cliSandbox."""
 import base64
+from contextlib import contextmanager
 import errno
 import http.client
 import http.server
@@ -15,8 +16,11 @@ import tempfile
 import threading
 import time
 
-REFRESH = sys.argv[1] in ("refresh", "expired")
-TEAM = sys.argv[1] == "team"
+MODE = sys.argv[1]
+SAVED = MODE in ("rotated", "checkpointed")
+RESTART = SAVED or MODE in ("stale", "interrupted")
+REFRESH = RESTART or MODE in ("refresh", "expired")
+TEAM = MODE == "team"
 FILE = "/tmp/work/fixture.txt"
 MARKER = secrets.token_hex(16)
 MODEL = {"providerID": "relay", "id": "reviewed", "variant": "default"}
@@ -182,18 +186,23 @@ class Boundary(http.server.BaseHTTPRequestHandler):
         self.send_error(403)
 
 
+def wait_for_agent(agent):
+    # Empty sessions can precede agent registration. Only poll the read endpoint.
+    for _ in range(80):
+        agents = [a for a in api("agent") if a["id"] == agent]
+        if agents:
+            return agents
+        time.sleep(0.05)
+    return []
+
+
 def prepare(model, denied, agent, selected):
     options = {"location": LOCATION, "agent": agent, "model": selected}
     if denied:
         options["permissions"] = DENY
     session = api("session", options)
     path = "session/" + session["id"]
-    # Empty sessions can precede agent registration. Only poll the read endpoint.
-    for _ in range(80):
-        agents = [a for a in api("agent") if a["id"] == agent]
-        if agents:
-            break
-        time.sleep(0.05)
+    agents = wait_for_agent(agent)
     assert len(agents) == 1, "Missing or duplicate session agent"
     if agent == "single":
         assert agents[0]["steps"] == 1
@@ -299,6 +308,13 @@ def built_in_case(model, gate, case):
     gate.guarded = case != "unguarded"
     gate.spent = False
     gate.attempts = 0
+    if MODE == "interrupted":
+        session = empty_session()
+        assert not wait_for_agent("single")
+        path = "session/" + session["id"]
+        assert api(path)["id"] == session["id"] and not api(path + "/message")
+        return {"attempts": gate.attempts, "forwarded": model.received - before,
+                "outcome": "agent-unavailable"}
     path = prepare(model, True, "single", BUILTIN)
     gate.session = path.split("/")[1]
     if TEAM:
@@ -365,7 +381,7 @@ def built_in(model):
                 assert case in ("text", "tool", "guarded")
                 return built_in_case(model, gate, case)
             if REFRESH:
-                case = "text" if sys.argv[1] == "refresh" else "expired"
+                case = "text" if (MODE == "refresh" or SAVED) else "expired"
                 return built_in_case(model, gate, case)
             cases = ("unguarded", "guarded", "changed", "tool", "text")
             if gate.oauth:
@@ -377,7 +393,7 @@ def built_in(model):
     return results
 
 
-def run(model):
+def wait_ready():
     for _ in range(120):
         try:
             api("session")
@@ -387,6 +403,10 @@ def run(model):
         time.sleep(0.1)
     else:
         raise TimeoutError("OpenCode server did not become ready")
+
+
+def run(model):
+    wait_ready()
     if model.access:
         return built_in(model)
     return {"control": exercise(model, False), "denied": exercise(model, True),
@@ -395,7 +415,7 @@ def run(model):
             "builtIn": built_in(model)}
 
 
-def main(access=None):
+def configure():
     assert os.getcwd() == "/tmp/work" and os.environ["HOME"] == "/tmp"
     with open(FILE, "x") as file:
         file.write(MARKER)
@@ -415,6 +435,9 @@ def main(access=None):
     os.makedirs("/tmp/.config/opencode")
     with open("/tmp/.config/opencode/opencode.json", "x") as file:
         json.dump(config, file)
+
+
+def main(access=None):
     with http.server.HTTPServer(UPSTREAM, Model, bind_and_activate=not access) as model:
         model.access = access
         model.received = 0
@@ -422,25 +445,110 @@ def main(access=None):
         if not access:
             threading.Thread(target=model.serve_forever, daemon=True).start()
         assert direct_connection() == (not access)
-        server = subprocess.Popen(
-            ["/bin/opencode", "serve", "--hostname", "127.0.0.1", "--port", "4199"],
-            env={**os.environ, "OPENCODE_SERVER_PASSWORD": password},
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        try:
+        with cli_server():
             report = run(model)
             if TEAM:
                 assert not direct_connection()
             else:
                 report["directConnection"] = direct_connection()
-            print(json.dumps(report))
+            return report
+
+
+@contextmanager
+def cli_server():
+    server = subprocess.Popen(
+        ["/bin/opencode", "serve", "--hostname", "127.0.0.1", "--port", "4199"],
+        env={**os.environ, "OPENCODE_SERVER_PASSWORD": password},
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        yield server
+    finally:
+        server.terminate()
+        try:
+            server.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait()
+
+
+def empty_session():
+    return api("session", {"location": LOCATION, "agent": "single", "model": BUILTIN,
+                           "permissions": DENY})
+
+
+def rotate_once(console, previous, replacement):
+    """Start a fresh CLI with no model listener. Kill it at a known point in renewal."""
+    issued = threading.Event()
+    configured = threading.Event()
+    release = threading.Event()
+    access = secrets.token_hex(24)
+
+    class Rotate(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            assert self.path == "/console/auth/device/token"
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            assert body["refresh_token"] == previous and not issued.is_set()
+            issued.set()
+            if MODE == "interrupted":
+                assert release.wait(12)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(dict(access_token=access, refresh_token=replacement,
+                                             token_type="Bearer", expires_in=1)).encode())
+
+        def do_GET(self):
+            assert self.path == "/console/api/v2/config"
+            assert self.headers.get_all("Authorization") == ["Bearer " + access]
+            configured.set()
+            assert release.wait(12)
+
+    console.RequestHandlerClass = Rotate
+    with cli_server() as server:
+        try:
+            wait_ready()
+            sign_in_methods()
+            empty_session()
+            assert issued.wait(5), "No renewal for the empty session"
+            if MODE != "interrupted":
+                assert configured.wait(8), "New access token not used"
+            server.kill()
+            server.wait(timeout=3)
         finally:
-            server.terminate()
-            try:
-                server.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                server.kill()
-                server.wait()
+            release.set()
+    time.sleep(1.5)
+
+
+def checkpoint(console, db, replacement):
+    """Allow the CLI to recover SQLite, without letting status rotate the token."""
+    attempts = []
+
+    class Status(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            assert self.path == "/console/auth/device/token"
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            assert body["refresh_token"] == replacement
+            attempts.append(True)
+            # Close without a response. The private peer issues no credentials.
+            self.close_connection = True
+
+        def do_GET(self):
+            raise AssertionError("Unexpected request during status")
+
+    console.RequestHandlerClass = Status
+    subprocess.run(["/bin/opencode", "auth", "list", "--format", "json", "--standalone"],
+                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, check=True, timeout=10)
+    assert attempts
+    assert not any(os.path.exists(db + ext) for ext in ("-wal", "-shm", "-journal"))
 
 
 def oauth_session():
@@ -448,6 +556,7 @@ def oauth_session():
     blocked = []
     renewals = []
     renewed = secrets.token_hex(24)
+    replacement = secrets.token_hex(24)
 
     class SessionConsole(http.server.BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -461,9 +570,10 @@ def oauth_session():
             if not REFRESH or self.path != "/console/auth/device/token":
                 return self.do_GET()
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            assert body["refresh_token"] == device["refresh"]
-            renewals.append(True)
-            if sys.argv[1] == "expired":
+            token = body["refresh_token"]
+            assert token in (device["refresh"], replacement)
+            renewals.append("replacement" if token == replacement else "retired")
+            if MODE == "expired" or (RESTART and token != replacement):
                 self.send_error(403)
                 return
             self.send_response(200)
@@ -483,23 +593,39 @@ def oauth_session():
             os.makedirs("/tmp" + data)
             db = data + "/opencode.db"
             shutil.copyfile(home + db, "/tmp" + db)
+            if REFRESH:
+                time.sleep(1.5)
+            if RESTART:
+                rotate_once(console, device["refresh"], replacement)
+                if MODE in ("stale", "checkpointed"):
+                    source = home + db
+                    if MODE == "checkpointed":
+                        checkpoint(console, "/tmp" + db, replacement)
+                        source = "/tmp/rotated/opencode.db"
+                    os.rename("/tmp" + data, "/tmp/rotated")
+                    os.makedirs("/tmp" + data)
+                    shutil.copyfile(source, "/tmp" + db)
         console.RequestHandlerClass = SessionConsole
-        if REFRESH:
-            # Expire the one-second login before the new process opens its copy.
-            time.sleep(1.5)
-        main(renewed if REFRESH else device["access"])
+        report = main(renewed if REFRESH else device["access"])
         console.shutdown()
+        if MODE == "interrupted":
+            assert not renewals and not blocked
+            return report
         if REFRESH:
-            assert renewals
-        if sys.argv[1] == "refresh":
+            assert renewals and len(set(renewals)) == 1
+        if RESTART:
+            report["credential"] = renewals[0]
+        if MODE == "refresh" or SAVED:
             assert len(renewals) == 1
-        if sys.argv[1] == "expired":
+        if MODE in ("expired", "stale"):
             assert not blocked
         else:
             assert set(blocked) == {("GET", "/console/api/v2/config")}
+        return report
 
 
-if TEAM or REFRESH or sys.argv[1] == "oauth":
-    oauth_session()
+configure()
+if TEAM or REFRESH or MODE == "oauth":
+    print(json.dumps(oauth_session()))
 else:
-    main()
+    print(json.dumps(main()))
