@@ -20,6 +20,7 @@ export async function setup({
   instruction,
   verify,
   revision,
+  reauthenticate,
   withProfile = (_profile, run) => run(),
   pendingFile = "auth.json",
   onlineHelp,
@@ -47,12 +48,18 @@ export async function setup({
     const check = online ? "--online" : "--status";
     const statusOnly = args.length === 1 && args[0] === "--status";
     const resume = revision && args.length === 1 && args[0] === "--resume";
-    if (args.length && !statusOnly && !resume)
+    const replace =
+      reauthenticate && !online && args.length === 1 && args[0] === "--reauth";
+    if (args.length && !statusOnly && !resume && !replace)
       return (
         "Usage: npm run login:" +
         name.toLowerCase() +
         (revision
-          ? " [-- [--status|--resume]" + (onlineHelp ? " [--online]" : "") + "]"
+          ? " [-- [--status|--resume" +
+            (reauthenticate ? "|--reauth" : "") +
+            "]" +
+            (onlineHelp ? " [--online]" : "") +
+            "]"
           : " [-- --status]")
       );
     if (
@@ -82,11 +89,19 @@ export async function setup({
       return "A dedicated profile already exists. Both profiles were left unchanged.";
     if (resume && !exists(pending)) return "No pending profile found.";
     if (revision && !resume && !present && exists(pending)) return retry;
-    if (!present && statusOnly) return "No dedicated profile found.";
+    if (!present && (statusOnly || replace))
+      return "No dedicated profile found.";
     const binary = find(home);
     if (!binary) return "No supported " + name + " CLI found.";
     if (present)
       return withProfile(target, async () => {
+        if (replace)
+          return reauthenticate({
+            binary,
+            target,
+            login,
+            hasPending: () => exists(pending),
+          });
         if (!(await login(binary, target, check)))
           return (
             "Cannot verify the existing profile. See " +

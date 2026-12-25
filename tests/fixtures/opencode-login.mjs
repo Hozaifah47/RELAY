@@ -1,11 +1,19 @@
 // Replace only the network leg of setup. No production switch accepts a test server.
 import assert from "node:assert/strict";
-import { readFileSync, realpathSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { setup } from "../../scripts/login-cli.mjs";
 import { openCodeSetup } from "../../scripts/login-opencode.mjs";
 
 await setup({
   ...openCodeSetup,
+  verify(spec) {
+    if (process.env.TEST_FAULT === "reject") return false;
+    const verified = openCodeSetup.verify(spec);
+    if (process.env.TEST_FAULT === "pending")
+      mkdirSync(join(dirname(spec.profile), "relay-opencode.pending"));
+    return verified;
+  },
   launch(binary, profile, option) {
     const spec = openCodeSetup.launch(binary, profile, option);
     if (option !== "login") return spec;
