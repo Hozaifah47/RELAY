@@ -137,6 +137,8 @@ Missing usage authorization, an exhausted limit, an API key login, an unsupporte
 
 Verification and activation require `/usr/bin/flock` from util-linux. A busy profile means another operation holds the directory lock. Wait for it to finish and retry the same command. The lock releases on process exit. There is no lock file to delete.
 
+An offline status check cannot prove that renewal succeeded. The [isolated delivery checks](ARCHITECTURE.md#isolated-opencode-delivery) use a simulated service and leave the desktop login untouched.
+
 The private profile lives at `~/.local/share/relay-opencode`. A pending login uses `~/.local/share/relay-opencode.pending`. Keep both outside Git. The normal OpenCode profile stays separate. To disconnect locally, close any setup process and move the dedicated directory to secure storage. Revoke the connection with the provider if needed. Moving a local profile does not revoke server access.
 
 ### Local CLI tasks

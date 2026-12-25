@@ -1,6 +1,8 @@
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
 import { resolve } from "node:path";
 import { bridgeRuntime } from "../../src/core/adapters/cli-bridge";
-import { cliSandbox } from "../../src/core/adapters/isolation";
+import { cliSandbox, stopGroup } from "../../src/core/adapters/isolation";
 import { discover } from "../../src/main/discovery";
 
 export type SessionMode =
@@ -19,9 +21,21 @@ export type RenewalMode =
   | "renew-expiring"
   | "renew-task"
   | "renew-expired-task";
+export type RouteMode =
+  "issue" | "refuse" | "drop" | "rotate-drop" | "route-task";
+type Mode = SessionMode | RenewalMode | RouteMode;
 
-function renewalMounts(mode: SessionMode | RenewalMode, profile?: string) {
+function renewalMounts(mode: Mode, profile?: string) {
   const data = "/tmp/.local/share/opencode";
+  if (
+    mode === "issue" ||
+    mode === "refuse" ||
+    mode === "drop" ||
+    mode === "rotate-drop"
+  ) {
+    if (!profile) throw Error("Missing disposable profile");
+    return ["--bind", profile, data];
+  }
   if (mode === "renew-locked" || mode === "renew-expiring") {
     if (!profile) throw Error("Missing disposable profile");
     return [
@@ -33,7 +47,11 @@ function renewalMounts(mode: SessionMode | RenewalMode, profile?: string) {
       "/bin/flock",
     ];
   }
-  if (mode === "renew-task" || mode === "renew-expired-task")
+  if (
+    mode === "renew-task" ||
+    mode === "renew-expired-task" ||
+    mode === "route-task"
+  )
     return [
       "--dir",
       data,
@@ -46,10 +64,7 @@ function renewalMounts(mode: SessionMode | RenewalMode, profile?: string) {
   return [];
 }
 
-export function sessionSandbox(
-  mode: SessionMode | RenewalMode,
-  profile?: string,
-) {
+export function sessionSandbox(mode: Mode, profile?: string) {
   const installed = discover(undefined, undefined, "opencode");
   const runtime = bridgeRuntime();
   if (!installed || !runtime)
@@ -97,4 +112,45 @@ export function sessionSandbox(
       mode,
     ],
   };
+}
+
+export function launchSession(
+  sandbox: ReturnType<typeof sessionSandbox>,
+  delivered?: () => void,
+  database?: number,
+) {
+  const child = spawn(sandbox.command, sandbox.args, {
+    cwd: "/tmp",
+    env: sandbox.env,
+    detached: true,
+    stdio: ["pipe", "pipe", "pipe", database ?? "ignore"],
+    timeout: 25000,
+    killSignal: "SIGKILL",
+  });
+  const done = new Promise<number | null>((resolve, reject) => {
+    child.once("error", reject);
+    child.once("close", resolve);
+  });
+
+  const { stdin, stdout, stderr } = child;
+  if (!stdin || !stdout || !stderr) {
+    stopGroup(child);
+    throw Error("Missing test session pipes");
+  }
+  stdin.on("error", () => stopGroup(child));
+  let diagnostics = "";
+  stderr.setEncoding("utf8").on("data", (chunk: string) => {
+    diagnostics += chunk;
+  });
+  const output = createInterface({ input: stdout });
+  output.on("line", (line) => {
+    if (line === "delivered") delivered?.();
+  });
+  const lines = output[Symbol.asyncIterator]();
+  async function read(): Promise<unknown> {
+    const line = await lines.next();
+    if (line.done) throw Error("Session ended early. " + diagnostics);
+    return JSON.parse(line.value);
+  }
+  return { child, stdin, done, lines, read, diagnostics: () => diagnostics };
 }

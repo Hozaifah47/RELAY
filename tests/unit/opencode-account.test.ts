@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import {
   reviewedOpenCodeTurn,
   type OpenCodeSession,
+  verifyOpenCodeRenewal,
 } from "../../src/core/adapters/opencode-account";
 
 const request = {
@@ -17,13 +18,135 @@ const reply = {
   replies: ["ok"],
 };
 
-async function start(exchange: OpenCodeSession["exchange"]) {
+it("requires independent evidence of renewal and matching task credentials", () => {
+  const issued = "a".repeat(64);
+  const other = "b".repeat(64);
+  const valid = { issued, observed: issued, expiresAt: Date.now() + 60000 };
+  for (const bad of [
+    undefined,
+    { status: 0 },
+    { ...valid, observed: other },
+    { ...valid, observed: undefined },
+    { ...valid, expiresAt: Date.now() },
+    { ...valid, token: "unexpected" },
+  ]) {
+    expect(() => verifyOpenCodeRenewal(bad)).toThrow(/credentials/);
+  }
+  const check = verifyOpenCodeRenewal(valid);
+  check(issued);
+  expect(() => check(other)).toThrow(/credentials/);
+  expect(() => check(issued)).toThrow(/credentials/);
+});
+
+it("rechecks expiry after waiting for approval even if the clock moves back", () => {
+  vi.useFakeTimers();
+  try {
+    const issued = "c".repeat(64);
+    const check = verifyOpenCodeRenewal({
+      issued,
+      observed: issued,
+      expiresAt: Date.now() + 5000,
+    });
+    check(issued);
+    vi.advanceTimersByTime(5001);
+    vi.setSystemTime(Date.now() - 10000);
+    expect(() => check(issued)).toThrow(/credentials/);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("builds a single user message from the review", async () => {
+  const { turn } = await start(async (_prompt, authorize) => {
+    expect(JSON.parse(authorize(request))).toEqual({
+      model: request.model,
+      stream: true,
+      max_tokens: 1024,
+      messages: [{ role: "user", content: request.prompt }],
+    });
+    return reply;
+  });
+  expect((await turn.next()).value).toEqual({ kind: "message", text: "ok" });
+  await turn.next();
+});
+
+it("does not open a task when stopped during renewal", async () => {
+  const issued = "d".repeat(64);
+  const open = vi.fn(async () => ({
+    session: request.session,
+    presented: issued,
+  }));
+  const close = vi.fn();
+  const agent = reviewedOpenCodeTurn(
+    {
+      async renew() {
+        return { issued, observed: issued, expiresAt: Date.now() + 60000 };
+      },
+      open,
+      exchange: vi.fn(),
+      close,
+    },
+    request.destination,
+    request.model,
+    () => {},
+  );
+  const opening = agent.open();
+  await agent.interrupt();
+  await expect(opening).rejects.toMatchObject({ kind: "cancelled" });
+  expect(open).not.toHaveBeenCalled();
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it.each(["prompt", "delivery"])("checks renewal before %s", async (stage) => {
+  vi.useFakeTimers();
+  try {
+    const issued = "e".repeat(64);
+    const send = vi.fn();
+    const exchange = vi.fn<OpenCodeSession["exchange"]>(
+      async (_prompt, authorize) => {
+        vi.advanceTimersByTime(1001);
+        send(authorize(request));
+        return reply;
+      },
+    );
+    const agent = reviewedOpenCodeTurn(
+      {
+        async renew() {
+          return { issued, observed: issued, expiresAt: Date.now() + 1000 };
+        },
+        async open() {
+          return { session: request.session, presented: issued };
+        },
+        exchange,
+        close: vi.fn(),
+      },
+      request.destination,
+      request.model,
+      () => {},
+    );
+    await agent.open();
+    if (stage === "prompt") vi.advanceTimersByTime(1001);
+    const turn = agent.runTurn(request.prompt)[Symbol.asyncIterator]();
+    await expect(turn.next()).rejects.toMatchObject({
+      kind: "credentials",
+    });
+    expect(exchange).toHaveBeenCalledTimes(stage === "prompt" ? 0 : 1);
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+async function start(
+  exchange: OpenCodeSession["exchange"],
+  recheck: () => void = () => {},
+) {
   const close = vi.fn();
   const agent = reviewedOpenCodeTurn(
     { open: async () => request.session, exchange, close },
     request.destination,
     request.model,
-    () => {},
+    recheck,
   );
   await agent.open();
   const turn = agent.runTurn(request.prompt)[Symbol.asyncIterator]();
@@ -56,6 +179,26 @@ it("consumes approval before transport retries", async () => {
   });
   await expect(turn.next()).rejects.toMatchObject({ kind: "policy" });
   expect(sends).toBe(1);
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it("closes a revoked turn even if the transport catches denial and retries", async () => {
+  let revoked = false;
+  const send = vi.fn();
+  const { turn, close } = await start(
+    async (_prompt, authorize) => {
+      revoked = true;
+      expect(() => authorize(request)).toThrow("revoked");
+      revoked = false;
+      send(authorize(request));
+      return reply;
+    },
+    () => {
+      if (revoked) throw Error("revoked");
+    },
+  );
+  await expect(turn.next()).rejects.toMatchObject({ kind: "cancelled" });
+  expect(send).not.toHaveBeenCalled();
   expect(close).toHaveBeenCalledOnce();
 });
 

@@ -1,15 +1,13 @@
-import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { expect, it, vi } from "vitest";
 import { stopGroup } from "../../src/core/adapters/isolation";
 import { reviewedOpenCodeTurn } from "../../src/core/adapters/opencode-account";
 import { Delegation } from "../../src/core/delegation";
 import { Relay } from "../../src/core/relay";
 import type { AgentProvider } from "../../src/core/routing";
-import { sessionSandbox } from "../fixtures/opencode-sandbox";
+import { sessionSandbox, launchSession } from "../fixtures/opencode-sandbox";
 
 const endpoint = "http://127.0.0.1:9821/v1/chat/completions";
 const provider = "OpenCode-OAuth-Test";
@@ -68,57 +66,28 @@ it.each([
         };
       },
       create(model, recheck) {
-        function launch() {
-          const child = spawn(sandbox.command, sandbox.args, {
-            cwd: "/tmp",
-            env: sandbox.env,
-            detached: true,
-            timeout: 25000,
-            killSignal: "SIGKILL",
-          });
-          const done = new Promise<number | null>((resolve, reject) => {
-            child.once("error", reject);
-            child.once("close", resolve);
-          });
-          exits.push(done);
-          child.stdin.on("error", () => stopGroup(child));
-          let diagnostics = "";
-          child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
-            diagnostics += chunk;
-          });
-          const output = createInterface({ input: child.stdout });
-          output.on("line", (line) => {
-            if (line === "delivered") deliveries++;
-          });
-          const lines = output[Symbol.asyncIterator]();
-          async function read(): Promise<unknown> {
-            const line = await lines.next();
-            if (line.done) throw Error("Session ended early. " + diagnostics);
-            return JSON.parse(line.value);
-          }
-          return { child, done, lines, read, diagnostics: () => diagnostics };
-        }
-        let peer: ReturnType<typeof launch> | undefined;
+        let peer: ReturnType<typeof launchSession> | undefined;
         return reviewedOpenCodeTurn(
           {
             async open() {
-              peer = launch();
-              const { child, read } = peer;
-              child.stdin.write(JSON.stringify(response) + "\n");
+              peer = launchSession(sandbox, () => deliveries++);
+              exits.push(peer.done);
+              const { stdin, read } = peer;
+              stdin.write(JSON.stringify(response) + "\n");
               const session = await read();
               if (typeof session !== "string") throw Error("Missing session");
               return session;
             },
             async exchange(prompt, authorize) {
               if (!peer) throw Error("No open session");
-              const { child, lines, read, done, diagnostics } = peer;
-              child.stdin.write(JSON.stringify(prompt) + "\n");
+              const { stdin, lines, read, done, diagnostics } = peer;
+              stdin.write(JSON.stringify(prompt) + "\n");
               const request = await read();
               pending.push(request);
               onRequest(false);
               authorize(request);
               permits++;
-              child.stdin.end("allow\n");
+              stdin.end("allow\n");
               if ((await lines.next()).value !== "delivered")
                 throw Error("Missing delivery");
               onRequest(true);

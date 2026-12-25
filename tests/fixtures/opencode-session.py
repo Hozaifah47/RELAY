@@ -2,6 +2,7 @@
 import base64
 from contextlib import contextmanager
 import errno
+import hashlib
 import http.client
 import http.server
 import json
@@ -20,13 +21,14 @@ MODE = sys.argv[1]
 SAVED = MODE in ("rotated", "checkpointed")
 RESTART = SAVED or MODE in ("stale", "interrupted")
 REFRESH = RESTART or MODE in ("refresh", "expired")
-TEAM = MODE == "team"
-SNAPSHOT = MODE in ("renew-task", "renew-expired-task")
+ROUTED = MODE == "route-task"
+TEAM = MODE == "team" or ROUTED
+SNAPSHOT = MODE in ("renew-task", "renew-expired-task") or ROUTED
 FILE = "/tmp/work/fixture.txt"
 MARKER = secrets.token_hex(16)
 MODEL = {"providerID": "relay", "id": "reviewed", "variant": "default"}
 BUILTIN = {"providerID": "opencode", "id": "big-pickle", "variant": "default"}
-UPSTREAM = ("127.0.0.1", 9821)
+UPSTREAM = ("127.0.0.1", int(sys.stdin.readline()) if ROUTED else 9821)
 COMPLETIONS = "/v1/chat/completions"
 PRIVATE_URL = "http://127.0.0.1:9822/v1"
 DENY = [{"action": "*", "resource": "*", "effect": "deny"}]
@@ -164,6 +166,14 @@ class Boundary(http.server.BaseHTTPRequestHandler):
             print(json.dumps({"session": gate.session, "model": body["model"],
                               "destination": "http://%s:%d%s" % (*UPSTREAM, self.path),
                               "prompt": body["messages"][1]["content"]}), flush=True)
+            if ROUTED:
+                # No model in this namespace. The parent returns the actual SSE response.
+                reply = json.loads(sys.stdin.readline())
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                self.wfile.write(reply.encode())
+                return
             if sys.stdin.readline() != "allow\n":
                 return self.reject("denied")
         headers = {"Content-Type": "application/json"}
@@ -319,6 +329,10 @@ def built_in_case(model, gate, case):
     path = prepare(model, True, "single", BUILTIN)
     gate.session = path.split("/")[1]
     if TEAM:
+        if ROUTED:
+            assert model.access.wait(4), "No credential presented by task"
+            gate.key = model.access.token
+            print(json.dumps(hashlib.sha256(gate.key.encode()).hexdigest()), flush=True)
         print(json.dumps(gate.session), flush=True)
         prompt = json.loads(sys.stdin.readline())
         assert isinstance(prompt, str) and 0 < len(prompt) <= 32000
@@ -589,11 +603,22 @@ def oauth_session():
 
     if SNAPSHOT:
         # This namespace gets only the snapshot. No device or renewal endpoints.
-        with http.server.HTTPServer(("127.0.0.1", 8532), SessionConsole) as console:
+        presented = threading.Event()
+
+        class TaskConsole(SessionConsole):
+            def do_GET(self):
+                if ROUTED and self.path == "/console/api/v2/config":
+                    bearer, = self.headers.get_all("Authorization")
+                    assert bearer.startswith("Bearer ") and not presented.is_set()
+                    presented.token = bearer[7:]
+                    presented.set()
+                super().do_GET()
+
+        with http.server.HTTPServer(("127.0.0.1", 8532), TaskConsole) as console:
             threading.Thread(target=console.serve_forever, daemon=True).start()
-            report = main(runpy.run_path("/renewal.py")["ACCESS"])
+            report = main(presented if ROUTED else runpy.run_path("/renewal.py")["ACCESS"])
             console.shutdown()
-            expected = (("GET", "/console/api/v2/config") if MODE == "renew-task"
+            expected = (("GET", "/console/api/v2/config") if MODE == "renew-task" or ROUTED
                         else ("POST", "/console/auth/device/token"))
             assert set(blocked) == {expected} and not renewals
             return report
@@ -640,7 +665,7 @@ def oauth_session():
         return report
 
 
-if MODE in ("renew-copies", "renew-locked", "renew-expiring"):
+if MODE in ("renew-copies", "renew-locked", "renew-expiring", "issue", "refuse", "drop", "rotate-drop"):
     runpy.run_path("/renewal.py", run_name="__main__")
     sys.exit()
 

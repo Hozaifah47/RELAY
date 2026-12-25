@@ -3,15 +3,51 @@ import { containsSecret } from "../../shared/privacy";
 import type { AgentAdapter, AgentEvent } from "./agent";
 import { ModelError } from "./model";
 
-// The transport owns the credential and may send only after authorize returns.
+// The transport owns the credential. Send only the body returned by authorize.
 // No account transport is registered by the desktop.
-export interface OpenCodeSession {
-  open(): Promise<string>;
+export type OpenCodeSession = {
   exchange(
     prompt: string,
-    authorize: (request: unknown) => void,
+    authorize: (request: unknown) => string,
   ): Promise<unknown>;
   close(): void;
+} & (
+  | { open(): Promise<string> }
+  | {
+      renew(): Promise<unknown>;
+      open(): Promise<{ session: string; presented: unknown }>;
+    }
+);
+
+// Evidence belongs to one locked renewal. Only a trusted service observer
+// may supply it. Never accept a CLI status code or a model's assertion.
+const fingerprint = z.string().regex(/^[a-f0-9]{64}$/);
+const renewal = z.strictObject({
+  issued: fingerprint,
+  observed: fingerprint,
+  expiresAt: z.int().positive(),
+});
+
+export function verifyOpenCodeRenewal(evidence: unknown) {
+  const report = renewal.safeParse(evidence);
+  if (!report.success || report.data.issued !== report.data.observed)
+    throw new ModelError("credentials");
+  const { issued, expiresAt } = report.data;
+  const deadline = performance.now() + (expiresAt - Date.now());
+  let blocked = false;
+  function check(presented: unknown) {
+    if (
+      blocked ||
+      presented !== issued ||
+      Date.now() >= expiresAt ||
+      performance.now() >= deadline
+    ) {
+      blocked = true;
+      throw new ModelError("credentials");
+    }
+  }
+  check(issued);
+  return check;
 }
 
 const result = z.strictObject({
@@ -29,6 +65,7 @@ export function reviewedOpenCodeTurn(
 ): AgentAdapter {
   let state: "new" | "opening" | "ready" | "running" | "closed" = "new";
   let session: string;
+  let checkRenewal: (() => void) | undefined;
   function check() {
     if (state === "closed") throw new ModelError("cancelled");
     recheck();
@@ -50,9 +87,22 @@ export function reviewedOpenCodeTurn(
       state = "opening";
       try {
         check();
-        session = await transport.open();
+        if ("renew" in transport) {
+          const verify = verifyOpenCodeRenewal(await transport.renew());
+          check();
+          const task = await transport.open();
+          session = task.session;
+          const presented = task.presented;
+          checkRenewal = () => verify(presented);
+          checkRenewal();
+        } else {
+          session = await transport.open();
+        }
         check();
-        if (!/^ses_[A-Za-z0-9_-]+$/.test(session))
+        if (
+          typeof session !== "string" ||
+          !/^ses_[A-Za-z0-9_-]+$/.test(session)
+        )
           throw new ModelError("invalid response");
         state = "ready";
         return session;
@@ -73,13 +123,24 @@ export function reviewedOpenCodeTurn(
       });
       try {
         check();
+        checkRenewal?.();
         const raw = await transport.exchange(prompt, (request) => {
-          check();
-          if (spent || !expected.safeParse(request).success) {
+          try {
+            check();
+            checkRenewal?.();
+            if (spent || !expected.safeParse(request).success)
+              throw new ModelError("policy");
+          } catch (error) {
             close();
-            throw new ModelError("policy");
+            throw error;
           }
           spent = true;
+          return JSON.stringify({
+            model,
+            stream: true,
+            max_tokens: 1024,
+            messages: [{ role: "user", content: prompt }],
+          });
         });
         check();
         const parsed = result.safeParse(raw);
