@@ -135,6 +135,8 @@ Missing usage authorization, an exhausted limit, an API key login, an unsupporte
 2. Run `npm run login:opencode -- --status` to check for a saved OAuth connection offline. This cannot check expiry, revocation, billing or model access. An API key alone fails the check. Repeating the setup command with an existing profile only checks that profile.
 3. If login completed but verification failed, run `npm run login:opencode -- --resume`. This checks the pending database offline and activates it only if the database and executable stay unchanged. It refuses to replace an existing profile.
 
+Verification and activation require `/usr/bin/flock` from util-linux. A busy profile means another operation holds the directory lock. Wait for it to finish and retry the same command. The lock releases on process exit. There is no lock file to delete.
+
 The private profile lives at `~/.local/share/relay-opencode`. A pending login uses `~/.local/share/relay-opencode.pending`. Keep both outside Git. The normal OpenCode profile stays separate. To disconnect locally, close any setup process and move the dedicated directory to secure storage. Revoke the connection with the provider if needed. Moving a local profile does not revoke server access.
 
 ### Local CLI tasks

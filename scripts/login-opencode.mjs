@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { cliSandbox, profileReady } from "../src/core/adapters/isolation.ts";
 import { discover } from "../src/main/discovery.ts";
+import { withOpenCodeProfile } from "../src/core/adapters/opencode-profile.ts";
 import { setup } from "./login-cli.mjs";
 
 const store = "opencode.db";
@@ -152,6 +153,7 @@ export const openCodeSetup = {
     return cli?.version === "2.2.7" ? cli.path : undefined;
   },
   launch,
+  withProfile: withOpenCodeProfile,
   revision,
   verify,
 };

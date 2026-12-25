@@ -21,6 +21,7 @@ SAVED = MODE in ("rotated", "checkpointed")
 RESTART = SAVED or MODE in ("stale", "interrupted")
 REFRESH = RESTART or MODE in ("refresh", "expired")
 TEAM = MODE == "team"
+SNAPSHOT = MODE in ("renew-task", "renew-expired-task")
 FILE = "/tmp/work/fixture.txt"
 MARKER = secrets.token_hex(16)
 MODEL = {"providerID": "relay", "id": "reviewed", "variant": "default"}
@@ -380,6 +381,8 @@ def built_in(model):
                 case = json.loads(sys.stdin.readline())
                 assert case in ("text", "tool", "guarded")
                 return built_in_case(model, gate, case)
+            if SNAPSHOT:
+                return built_in_case(model, gate, "text" if MODE == "renew-task" else "expired")
             if REFRESH:
                 case = "text" if (MODE == "refresh" or SAVED) else "expired"
                 return built_in_case(model, gate, case)
@@ -407,6 +410,8 @@ def wait_ready():
 
 def run(model):
     wait_ready()
+    if SNAPSHOT:
+        assert api("session") == []
     if model.access:
         return built_in(model)
     return {"control": exercise(model, False), "denied": exercise(model, True),
@@ -582,6 +587,17 @@ def oauth_session():
             self.wfile.write(json.dumps(dict(access_token=renewed, refresh_token=secrets.token_hex(24),
                                              token_type="Bearer", expires_in=3600)).encode())
 
+    if SNAPSHOT:
+        # This namespace gets only the snapshot. No device or renewal endpoints.
+        with http.server.HTTPServer(("127.0.0.1", 8532), SessionConsole) as console:
+            threading.Thread(target=console.serve_forever, daemon=True).start()
+            report = main(runpy.run_path("/renewal.py")["ACCESS"])
+            console.shutdown()
+            expected = (("GET", "/console/api/v2/config") if MODE == "renew-task"
+                        else ("POST", "/console/auth/device/token"))
+            assert set(blocked) == {expected} and not renewals
+            return report
+
     with http.server.HTTPServer(("127.0.0.1", 8532), device["Console"]) as console:
         threading.Thread(target=console.serve_forever, daemon=True).start()
         if REFRESH:
@@ -624,8 +640,12 @@ def oauth_session():
         return report
 
 
+if MODE in ("renew-copies", "renew-locked", "renew-expiring"):
+    runpy.run_path("/renewal.py", run_name="__main__")
+    sys.exit()
+
 configure()
-if TEAM or REFRESH or MODE == "oauth":
+if TEAM or REFRESH or SNAPSHOT or MODE == "oauth":
     print(json.dumps(oauth_session()))
 else:
     print(json.dumps(main()))

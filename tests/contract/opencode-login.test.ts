@@ -16,8 +16,9 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { discover } from "../../src/main/discovery";
+import { withOpenCodeProfile } from "../../src/core/adapters/opencode-profile";
 
-it("activates a private OpenCode device login and reopens it without network or host credentials", () => {
+it("activates a private OpenCode device login and reopens it without network or host credentials", async () => {
   const cli = discover(undefined, undefined, "opencode");
   if (!cli) throw Error("OpenCode required");
   const cache = resolve(".cache");
@@ -39,6 +40,15 @@ it("activates a private OpenCode device login and reopens it without network or 
       timeout: 35000,
       encoding: "utf8",
     });
+  async function checkBusy(profile: string, option: string) {
+    const error = await withOpenCodeProfile(profile, async () => {
+      const blocked = check(option);
+      expect(blocked.status).toBe(1);
+      expect(blocked.stderr).toContain("OpenCode profile busy");
+      return undefined;
+    });
+    expect(error).toBeUndefined();
+  }
   try {
     mkdirSync(bin, { recursive: true });
     mkdirSync(join(root, "bin"), { recursive: true });
@@ -87,6 +97,7 @@ it("activates a private OpenCode device login and reopens it without network or 
     expect(statSync(active).mode & 0o077).toBe(0);
     const before = statSync(db, { bigint: true });
     expect(before.mode & 0o077n).toBe(0n);
+    await checkBusy(active, "--status");
     const status = check("--status");
     expect(status.status, status.stderr).toBe(0);
     expect(status.stdout).toContain("Account tasks remain disabled");
@@ -112,6 +123,8 @@ it("activates a private OpenCode device login and reopens it without network or 
     expect(check("--resume").status).toBe(1);
     unlinkSync(active);
     expect(check("--status").stderr).toContain("--resume");
+    await checkBusy(pending, "--resume");
+    expect(existsSync(active)).toBe(false);
     expect(check("--resume").status).toBe(0);
     expect(statSync(db, { bigint: true }).ino).toBe(before.ino);
     expect(check("--resume").status).toBe(1);

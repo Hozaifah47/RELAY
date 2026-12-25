@@ -53,6 +53,7 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 - [x] Check [OpenCode OAuth delivery](ARCHITECTURE.md#opencode-oauth-delivery) offline. Verify direct connections to the simulated model fail and count deliveries after HTTP 503. Reject changes to destination, model, session or text, revoke a pending approval and block redirects.
 - [x] Connect [Team approval and cancellation](ARCHITECTURE.md#reviewed-opencode-account-turns) to an isolated OpenCode OAuth session. Check Stop before and after delivery, permission changes, tool rejection, replay and successful or refused renewal with a simulated Console.
 - [x] Verify [OpenCode credential recovery](ARCHITECTURE.md#opencode-credential-recovery) offline. Restart the CLI after rotation, reopen the recovered database alone, reject a stale copy and withhold text on interrupted renewal.
+- [x] Lock OpenCode profile verification and activation. [Reproduce concurrent renewal](ARCHITECTURE.md#concurrent-opencode-renewal) offline. Verify that a task in a separate sandbox can use a renewed copy once, and that an expired copy delivers nothing.
 - [x] Verify a live [Antigravity](ANTIGRAVITY.md) chat with explicit one-turn consent and owner-confirmed disabled billing. Hydrogen High replied through Core. Helium remains untested live.
 - [x] Measure Ember renderer CPU and Chromium private footprint on the 8 GB laptop under [private composited Ubuntu Xorg](EMBER-REVIEW.md#private-xorg-on-the-laptop). Exercise two virtual outputs, monitor removal, live 100% to 200% scaling and restore.
 - [x] Add a guided [physical display check](EMBER-REVIEW.md#physical-monitors). Require native Xorg, compositing, active physical connectors and a reported disconnect. Exercise the shared geometry checks on private Xorg.
@@ -68,7 +69,7 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 | Check | When it can run | Evidence needed |
 | --- | --- | --- |
 | Physical Ember placement | Two extended physical displays on a composited Xorg desktop | Run [the attended check](EMBER-REVIEW.md#physical-monitors). Record desktop, GPU, placement, unplug, live scaling and restore. |
-| Native OpenCode account support | [Team checks](ARCHITECTURE.md#reviewed-opencode-account-turns) and [restart checks](ARCHITECTURE.md#opencode-credential-recovery) passed with a simulated Console. | Verify a supported transport that enforces the reviewed route and keeps task content out of the dedicated login during rotation, interruption and concurrent use. Live sign-in and model submissions require separate approval. Keep account tasks disabled until verified. |
+| Native OpenCode account support | [Team](ARCHITECTURE.md#reviewed-opencode-account-turns), [restart](ARCHITECTURE.md#opencode-credential-recovery) and [concurrency](ARCHITECTURE.md#concurrent-opencode-renewal) checks passed with simulated services. | Enforce the reviewed network route independently of the CLI. Verify renewal success and recovery from interruption before using a live login. Live sign-in and model submissions require separate approval. Keep account tasks disabled until verified. |
 
 Repeat clean acceptance and packaging if the integrated code changes. Complete the outstanding release checks before tagging a stable version.
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Lock the dedicated OpenCode profile during status and activation. Concurrent checks report a busy profile. Reproduce duplicate renewals offline and verify that an expired task copy delivers nothing.
 - Test OpenCode credential recovery after a forced stop. Verify that the restarted CLI uses the replacement credential and that stale or interrupted renewals deliver no model requests.
 - Add an OpenCode adapter for one reviewed Team turn. Test cancellation before and after delivery, permission changes, rejected tool events and credential renewal with a simulated Console. Desktop account execution remains disabled.
 - Test OpenCode 2.2.7 with a simulated OAuth session. Verify that revoking a pending approval prevents delivery. Block mismatched requests, duplicate submissions and redirects in the test server.

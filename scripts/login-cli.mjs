@@ -20,6 +20,7 @@ export async function setup({
   instruction,
   verify,
   revision,
+  withProfile = (_profile, run) => run(),
   pendingFile = "auth.json",
   onlineHelp,
   preserveFailed = true,
@@ -84,15 +85,15 @@ export async function setup({
     if (!present && statusOnly) return "No dedicated profile found.";
     const binary = find(home);
     if (!binary) return "No supported " + name + " CLI found.";
-    if (present) {
-      if (!(await login(binary, target, check)))
-        return (
-          "Cannot verify the existing profile. See " +
-          help +
-          " before signing in again."
-        );
-      return;
-    }
+    if (present)
+      return withProfile(target, async () => {
+        if (!(await login(binary, target, check)))
+          return (
+            "Cannot verify the existing profile. See " +
+            help +
+            " before signing in again."
+          );
+      });
 
     for (const dir of [join(home, ".local"), parent]) {
       if (!lstatSync(dir, { throwIfNoEntry: false })) mkdirSync(dir);
@@ -113,7 +114,7 @@ export async function setup({
         return "Another profile appeared. Both profiles were preserved.";
       renameSync(pending, target);
     }
-    if (resume) return activate();
+    if (resume) return withProfile(pending, activate);
     const fresh = mkdtempSync(join(parent, folder + ".setup-"));
     let keep = false;
     try {
@@ -129,7 +130,7 @@ export async function setup({
           return "Another login appeared. Existing profiles were preserved.";
         renameSync(fresh, pending);
         if (!signedIn) return "Device login did not finish. " + retry;
-        return await activate();
+        return await withProfile(pending, activate);
       }
       if (!signedIn || revision || !(await login(binary, fresh, "--status")))
         return "Could not verify sign-in in a second isolated session.";

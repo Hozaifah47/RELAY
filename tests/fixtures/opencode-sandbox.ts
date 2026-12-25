@@ -13,7 +13,43 @@ export type SessionMode =
   | "checkpointed"
   | "stale"
   | "interrupted";
-export function sessionSandbox(mode: SessionMode) {
+export type RenewalMode =
+  | "renew-copies"
+  | "renew-locked"
+  | "renew-expiring"
+  | "renew-task"
+  | "renew-expired-task";
+
+function renewalMounts(mode: SessionMode | RenewalMode, profile?: string) {
+  const data = "/tmp/.local/share/opencode";
+  if (mode === "renew-locked" || mode === "renew-expiring") {
+    if (!profile) throw Error("Missing disposable profile");
+    return [
+      "--bind",
+      profile,
+      data,
+      "--ro-bind",
+      "/usr/bin/flock",
+      "/bin/flock",
+    ];
+  }
+  if (mode === "renew-task" || mode === "renew-expired-task")
+    return [
+      "--dir",
+      data,
+      "--perms",
+      "0600",
+      "--file",
+      "3",
+      data + "/opencode.db",
+    ];
+  return [];
+}
+
+export function sessionSandbox(
+  mode: SessionMode | RenewalMode,
+  profile?: string,
+) {
   const installed = discover(undefined, undefined, "opencode");
   const runtime = bridgeRuntime();
   if (!installed || !runtime)
@@ -27,6 +63,7 @@ export function sessionSandbox(mode: SessionMode) {
     installed,
     args: [
       ...sandbox.args,
+      ...renewalMounts(mode, profile),
       ...[
         "libz.so.1",
         "libexpat.so.1",
@@ -49,6 +86,9 @@ export function sessionSandbox(mode: SessionMode) {
       "--ro-bind",
       resolve("tests/fixtures/opencode-session.py"),
       "/session.py",
+      "--ro-bind",
+      resolve("tests/fixtures/opencode-renewal.py"),
+      "/renewal.py",
       python,
       "-I",
       "-B",
