@@ -49,6 +49,7 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 - [x] Test the [built-in OpenCode provider](ARCHITECTURE.md#opencode-provider-retries) with a synthetic key. Count retry attempts and deliveries independently. Verify that changed text stays local and that the desktop OpenCode-API route rejects concurrent reuse and replay.
 - [x] Implement [isolated OpenCode device sign-in](RELAY-CORE.md#dedicated-opencode-login), offline status and pending profile recovery. Exercise the installed CLI against a private simulated OAuth service and keep account execution disabled.
 - [x] Check [OpenCode OAuth delivery](ARCHITECTURE.md#opencode-oauth-delivery) offline. Verify direct connections to the simulated model fail and count deliveries after HTTP 503. Reject changes to destination, model, session or text, revoke a pending approval and block redirects.
+- [x] Connect [Team approval and cancellation](ARCHITECTURE.md#reviewed-opencode-account-turns) to an isolated OpenCode OAuth session. Check Stop before and after delivery, permission changes, tool rejection, replay and successful or refused renewal with a simulated Console.
 - [x] Verify a live [Antigravity](ANTIGRAVITY.md) chat with explicit one-turn consent and owner-confirmed disabled billing. Hydrogen High replied through Core. Helium remains untested live.
 - [x] Measure Ember renderer CPU and Chromium private footprint on the 8 GB laptop under [private composited Ubuntu Xorg](EMBER-REVIEW.md#private-xorg-on-the-laptop). Exercise two virtual outputs, monitor removal, live 100% to 200% scaling and restore.
 - [x] Add a guided [physical display check](EMBER-REVIEW.md#physical-monitors). Require native Xorg, compositing, active physical connectors and a reported disconnect. Exercise the shared geometry checks on private Xorg.
@@ -64,7 +65,7 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 | Check | When it can run | Evidence needed |
 | --- | --- | --- |
 | Physical Ember placement | Two extended physical displays on a composited Xorg desktop | Run [the attended check](EMBER-REVIEW.md#physical-monitors). Record desktop, GPU, placement, unplug, live scaling and restore. |
-| Native OpenCode account support | [Offline OAuth checks](ARCHITECTURE.md#opencode-oauth-delivery) passed with a test server. Live sign-in requires the owner in a private terminal. | Connect the tested controls to RELAY’s actual approval and cancellation paths. Check credential refresh and tool rejection before enabling tasks. Live login remains untested. |
+| Native OpenCode account support | [Team checks](ARCHITECTURE.md#reviewed-opencode-account-turns) passed with a simulated Console. Live sign-in requires the owner in a private terminal. | Verify that a supported account transport can enforce the same restrictions and preserve rotated credentials without exposing them. Live sign-in and model submissions require separate approval. Keep account tasks disabled until verified. |
 
 Repeat clean acceptance and packaging if the integrated code changes. Complete the outstanding release checks before tagging a stable version.
 

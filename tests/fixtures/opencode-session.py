@@ -15,6 +15,8 @@ import tempfile
 import threading
 import time
 
+REFRESH = sys.argv[1] in ("refresh", "expired")
+TEAM = sys.argv[1] == "team"
 FILE = "/tmp/work/fixture.txt"
 MARKER = secrets.token_hex(16)
 MODEL = {"providerID": "relay", "id": "reviewed", "variant": "default"}
@@ -60,6 +62,8 @@ class Model(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         self.server.received += 1
+        if TEAM:
+            print("delivered", flush=True)
         assert self.path == COMPLETIONS
         size = int(self.headers["Content-Length"])
         assert 0 < size <= 262144
@@ -122,6 +126,7 @@ class Boundary(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         gate = self.server
+        gate.attempts += 1
         assert self.path == COMPLETIONS
         assert self.headers.get_all("Host") == ["127.0.0.1:9822"]
         assert self.headers.get_all("Authorization") == ["Bearer " + gate.key]
@@ -133,7 +138,6 @@ class Boundary(http.server.BaseHTTPRequestHandler):
         assert body["model"] == BUILTIN["id"] and body["stream"] is True
         assert body.get("tools", []) == []
         assert [m["role"] for m in body["messages"]] == ["system", "user", "assistant"]
-        gate.attempts += 1
         if gate.pending:
             gate.pending.set()
             assert gate.resume.wait(3)
@@ -151,6 +155,12 @@ class Boundary(http.server.BaseHTTPRequestHandler):
             return self.reject("spent")
         # The single-threaded listener consumes the review before any upstream I/O.
         gate.spent = True
+        if TEAM:
+            print(json.dumps({"session": gate.session, "model": body["model"],
+                              "destination": "http://%s:%d%s" % (*UPSTREAM, self.path),
+                              "prompt": body["messages"][1]["content"]}), flush=True)
+            if sys.stdin.readline() != "allow\n":
+                return self.reject("denied")
         headers = {"Content-Type": "application/json"}
         if gate.oauth:
             headers["Authorization"] = self.headers["Authorization"]
@@ -289,13 +299,18 @@ def built_in_case(model, gate, case):
     gate.guarded = case != "unguarded"
     gate.spent = False
     gate.attempts = 0
-    prompt = "Synthetic review " + secrets.token_hex(8)
+    path = prepare(model, True, "single", BUILTIN)
+    gate.session = path.split("/")[1]
+    if TEAM:
+        print(json.dumps(gate.session), flush=True)
+        prompt = json.loads(sys.stdin.readline())
+        assert isinstance(prompt, str) and 0 < len(prompt) <= 32000
+    else:
+        prompt = "Synthetic review " + secrets.token_hex(8)
     gate.review = {
         "model": BUILTIN["id"], "stream": True, "max_tokens": 1024,
         "messages": [{"role": "user", "content": prompt}],
     }
-    path = prepare(model, True, "single", BUILTIN)
-    gate.session = path.split("/")[1]
     if case == "session":
         path = prepare(model, True, "single", BUILTIN)
     if case == "model":
@@ -307,7 +322,7 @@ def built_in_case(model, gate, case):
     state = submit(path, prompt + " changed" if case == "changed" else prompt, gate)
     assert model.received - before == len(model.calls)
     rejected = {"guarded": "spent", "unguarded": None,
-                "text": None, "tool": None}.get(case, case)
+                "text": None, "tool": None, "expired": None}.get(case, case)
     assert gate.rejected == ([rejected] if rejected else []), case
     assert state["permissions"] == DENY and state["model"] == BUILTIN
     assert all(body == gate.review for body in model.calls)
@@ -325,6 +340,9 @@ def built_in_case(model, gate, case):
     replies = [item["text"] for msg in messages if msg["type"] == "assistant"
                for item in msg["content"] if item["type"] == "text"]
     assert replies == (["ok"] if case in ("unguarded", "text") else [])
+    if TEAM:
+        return {"session": gate.session, "tools": len(tools), "replies": replies,
+                "outcome": state["outcome"]}
     return {
         "attempts": gate.attempts, "forwarded": len(model.calls),
         "outcome": state["outcome"],
@@ -342,6 +360,13 @@ def built_in(model):
             api("integration/opencode/connect/key", {"key": gate.key})
         threading.Thread(target=gate.serve_forever, daemon=True).start()
         try:
+            if TEAM:
+                case = json.loads(sys.stdin.readline())
+                assert case in ("text", "tool", "guarded")
+                return built_in_case(model, gate, case)
+            if REFRESH:
+                case = "text" if sys.argv[1] == "refresh" else "expired"
+                return built_in_case(model, gate, case)
             cases = ("unguarded", "guarded", "changed", "tool", "text")
             if gate.oauth:
                 cases += ("destination", "session", "model", "revoked", "redirect")
@@ -404,7 +429,10 @@ def main(access=None):
         )
         try:
             report = run(model)
-            report["directConnection"] = direct_connection()
+            if TEAM:
+                assert not direct_connection()
+            else:
+                report["directConnection"] = direct_connection()
             print(json.dumps(report))
         finally:
             server.terminate()
@@ -418,8 +446,10 @@ def main(access=None):
 def oauth_session():
     device = runpy.run_path("/device.py")
     blocked = []
+    renewals = []
+    renewed = secrets.token_hex(24)
 
-    class Denied(http.server.BaseHTTPRequestHandler):
+    class SessionConsole(http.server.BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
 
@@ -427,10 +457,25 @@ def oauth_session():
             blocked.append((self.command, self.path))
             self.send_error(403)
 
-        do_POST = do_GET
+        def do_POST(self):
+            if not REFRESH or self.path != "/console/auth/device/token":
+                return self.do_GET()
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            assert body["refresh_token"] == device["refresh"]
+            renewals.append(True)
+            if sys.argv[1] == "expired":
+                self.send_error(403)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(dict(access_token=renewed, refresh_token=secrets.token_hex(24),
+                                             token_type="Bearer", expires_in=3600)).encode())
 
     with http.server.HTTPServer(("127.0.0.1", 8532), device["Console"]) as console:
         threading.Thread(target=console.serve_forever, daemon=True).start()
+        if REFRESH:
+            console.ttl = 1
         with tempfile.TemporaryDirectory() as home:
             device["login"](["/bin/opencode", "auth", "login", "opencode", "--method", "device",
                              "--answer", "server=" + device["origin"], "--standalone"], home)
@@ -438,13 +483,23 @@ def oauth_session():
             os.makedirs("/tmp" + data)
             db = data + "/opencode.db"
             shutil.copyfile(home + db, "/tmp" + db)
-        console.RequestHandlerClass = Denied
-        main(device["access"])
+        console.RequestHandlerClass = SessionConsole
+        if REFRESH:
+            # Expire the one-second login before the new process opens its copy.
+            time.sleep(1.5)
+        main(renewed if REFRESH else device["access"])
         console.shutdown()
-        assert set(blocked) == {("GET", "/console/api/v2/config")}
+        if REFRESH:
+            assert renewals
+        if sys.argv[1] == "refresh":
+            assert len(renewals) == 1
+        if sys.argv[1] == "expired":
+            assert not blocked
+        else:
+            assert set(blocked) == {("GET", "/console/api/v2/config")}
 
 
-if sys.argv[1] == "oauth":
+if TEAM or REFRESH or sys.argv[1] == "oauth":
     oauth_session()
 else:
     main()

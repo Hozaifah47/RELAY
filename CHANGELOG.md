@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add an OpenCode adapter for one reviewed Team turn. Test cancellation before and after delivery, permission changes, rejected tool events and credential renewal with a simulated Console. Desktop account execution remains disabled.
 - Test OpenCode 2.2.7 with a simulated OAuth session. Verify that revoking a pending approval prevents delivery. Block mismatched requests, duplicate submissions and redirects in the test server.
 - Add isolated OpenCode Console device sign-in for OpenCode 2.2.7 with offline status and recovery commands. Test the installed CLI against a simulated OAuth service. Native account tasks remain disabled.
 - Verify that concurrent dispatches and replay after HTTP 503 cannot reuse one OpenCode-API approval. Exercise OpenCode's built-in provider separately with a synthetic key and a private test server.

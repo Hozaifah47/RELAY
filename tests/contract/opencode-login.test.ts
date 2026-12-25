@@ -62,6 +62,26 @@ it("activates a private OpenCode device login and reopens it without network or 
         timeout: 60000,
       },
     );
+    if (login.status !== 0 && existsSync(pending)) {
+      const file = join(pending, "opencode.db");
+      const info = statSync(file, { throwIfNoEntry: false });
+      const sidecars = ["-wal", "-journal", "-shm"].filter((suffix) =>
+        existsSync(file + suffix),
+      );
+      throw Error(
+        "Pending test profile " +
+          JSON.stringify({
+            privateDir: !(statSync(pending).mode & 0o077),
+            privateFile: info && !(info.mode & 0o077),
+            links: info?.nlink,
+            size: info?.size,
+            sidecars,
+          }) +
+          "\n" +
+          login.stdout +
+          login.stderr,
+      );
+    }
     expect(login.status, login.stdout + login.stderr).toBe(0);
     expect(login.stdout).toContain("OAuth profile found offline");
     expect(statSync(active).mode & 0o077).toBe(0);

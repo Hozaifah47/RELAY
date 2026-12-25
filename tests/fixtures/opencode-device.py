@@ -9,6 +9,7 @@ import threading
 
 device = secrets.token_hex(24)
 access = secrets.token_hex(24)
+refresh = secrets.token_hex(24)
 origin = "http://127.0.0.1:8532/console"
 paths = []
 
@@ -26,9 +27,13 @@ class Console(http.server.BaseHTTPRequestHandler):
                             verification_uri_complete=origin + "/verify?code=test",
                             expires_in=120, interval=1))
         elif self.path == "/console/auth/device/token":
-            assert body["device_code"] == device
-            self.reply(dict(access_token=access, refresh_token=secrets.token_hex(24),
-                            token_type="Bearer", expires_in=3600))
+            if "refresh_token" in body:
+                assert getattr(self.server, "ttl", None) == 1
+                assert body["refresh_token"] == refresh
+            else:
+                assert body["device_code"] == device
+            self.reply(dict(access_token=access, refresh_token=refresh,
+                            token_type="Bearer", expires_in=getattr(self.server, "ttl", 3600)))
         else:
             self.send_error(403)
 

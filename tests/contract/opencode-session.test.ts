@@ -1,59 +1,19 @@
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { expect, it } from "vitest";
-import { bridgeRuntime } from "../../src/core/adapters/cli-bridge";
-import { cliSandbox } from "../../src/core/adapters/isolation";
-import { discover } from "../../src/main/discovery";
+import { spawnSync } from "node:child_process";
+import { sessionSandbox } from "../fixtures/opencode-sandbox";
 
-function runSession(mode: "key" | "oauth") {
-  const installed = discover(undefined, undefined, "opencode");
-  const runtime = bridgeRuntime();
-  if (!installed || !runtime)
-    throw Error("OpenCode and its Linux bridge runtime are required.");
-  if (mode === "oauth") expect(installed.version).toBe("2.2.7");
-  const { python, lib } = runtime;
-  const sandbox = cliSandbox(installed.path, "opencode", true);
-  const result = spawnSync(
-    sandbox.command,
-    [
-      ...sandbox.args,
-      ...[
-        "libz.so.1",
-        "libexpat.so.1",
-        "libssl.so.3",
-        "libcrypto.so.3",
-      ].flatMap((name) => [
-        "--ro-bind",
-        "/usr/lib/x86_64-linux-gnu/" + name,
-        "/lib/x86_64-linux-gnu/" + name,
-      ]),
-      "--ro-bind",
-      python,
-      python,
-      "--ro-bind",
-      lib,
-      lib,
-      "--ro-bind",
-      resolve("tests/fixtures/opencode-device.py"),
-      "/device.py",
-      python,
-      "-I",
-      "-B",
-      "-S",
-      "-",
-      mode,
-    ],
-    {
-      cwd: "/tmp",
-      env: sandbox.env,
-      input: readFileSync("tests/fixtures/opencode-session.py"),
-      encoding: "utf8",
-      timeout: 50000,
-      killSignal: "SIGKILL",
-    },
-  );
+function runSession(mode: "key" | "oauth" | "refresh" | "expired") {
+  const sandbox = sessionSandbox(mode);
+  const { installed } = sandbox;
+  const result = spawnSync(sandbox.command, sandbox.args, {
+    cwd: "/tmp",
+    env: sandbox.env,
+    encoding: "utf8",
+    timeout: 50000,
+    killSignal: "SIGKILL",
+  });
   if (result.error) throw result.error;
+  expect(result.stderr).toBe("");
   expect(result.status, result.stderr).toBe(0);
   const report: unknown = JSON.parse(result.stdout);
   console.log("OpenCode", installed.version, mode, JSON.stringify(report));
@@ -97,5 +57,23 @@ it("checks delivery after offline OpenCode device OAuth", () => {
     model: blocked,
     revoked: blocked,
     redirect: { attempts: 1, forwarded: 1, outcome: "failed" },
+  });
+}, 55000);
+
+it("uses a renewed device credential for one offline delivery", () => {
+  expect(runSession("refresh")).toEqual({
+    directConnection: false,
+    attempts: 1,
+    forwarded: 1,
+    outcome: "succeeded",
+  });
+}, 55000);
+
+it("sends nothing when the private Console refuses renewal", () => {
+  expect(runSession("expired")).toEqual({
+    directConnection: false,
+    attempts: 0,
+    forwarded: 0,
+    outcome: "failed",
   });
 }, 55000);

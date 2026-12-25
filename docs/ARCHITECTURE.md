@@ -175,6 +175,27 @@ The OAuth model has no listening port. After the checks pass, the test server cr
 
 Revocation here cancels a pending local approval. It cannot recall an already delivered request or revoke the provider's OAuth grant. The test server and simulated model run in the same Python process with no external network. It does not prove that a live process must use a RELAY-controlled route, that a provider will accept the credential or that token refresh is safe. Native tasks stay disabled. Any future account adapter must enforce the route independently of the CLI, keep credentials private and reject tool events even when the CLI reports success.
 
+### Reviewed OpenCode account turns
+
+The [account adapter](../src/core/adapters/opencode-account.ts) handles one fresh session and one turn. Only the [Team contract](../tests/contract/opencode-team.test.ts) registers a provider for it. The desktop has no account transport and does not load a saved OpenCode login.
+
+The test uses [Team dispatch](../src/core/delegation.ts) and its normal review, permission checks and SQLite history. The test provider requires explicit selection. A stale digest cannot start the CLI. Two concurrent dispatches of one review start one session. Each case checks the final receipt and refuses replay.
+
+Inside [Bubblewrap](../tests/fixtures/opencode-sandbox.ts), the simulated provider waits before opening its private model connection. It sends the session ID, destination, model and user message over a pipe. The adapter checks those fields against the opened session and reviewed task, rechecks Team permissions and consumes the approval before allowing delivery. The credential stays inside the sandbox.
+
+| Case | Model deliveries | Team outcome |
+| --- | ---: | --- |
+| Approved text | 1 | Completed with the expected reply |
+| Stop before delivery | 0 | Cancelled |
+| Block OpenCode while the request waits | 0 | Failed permission check |
+| Stop after receipt by the model | 1 | Cancelled with no reply retained |
+| HTTP 503 and CLI retry | 1 | Interrupted, with no automatic resubmission by RELAY |
+| CLI reports success with a denied file read | 1 | Failed permission check |
+
+The adapter checks the result before exposing text. It requires the same session, a successful outcome, zero tool events and one nonempty reply. [Unit tests](../tests/unit/opencode-account.test.ts) cover mismatches, repeated authorization, late completion and invalid or sensitive replies.
+
+The [renewal tests](../tests/contract/opencode-session.test.ts) expire a one-second synthetic credential before starting a new CLI process. The simulated Console checks the refresh token. When it issues a new access token, the model requires that token for the single request. When the Console refuses renewal, no model request reaches even the test server. This does not verify live renewal, provider-side revocation or persistence of rotated credentials. The test database is disposable.
+
 ### Isolated Codex account tasks
 
 The [dedicated account provider](../src/core/adapters/codex-account.ts) registers only when a private, separately created login directory and an installation exist. [Setup](RELAY-CORE.md#dedicated-codex-account) delegates device authentication to Codex. A second process checks status before setup promotes the directory. The check is offline by default. An explicit `--online` enables the CLI's network access for workspace verification. Both checks call `account/read` without a thread or prompt. Device login itself requires a connection. Codex keeps an unverified login in a separate private pending directory. Explicit recovery rechecks the executable and login revisions around verification and refuses to replace an existing profile. Neither the worker nor the renderer reads tokens. Bubblewrap mounts only the CLI login file read-only inside an otherwise disposable home for catalog and turn requests. No host project, usual Codex configuration or inherited environment credentials enter the sandbox. The CLI process has network access to communicate with OpenAI. The thread itself must report a read-only sandbox without network access. The boundary relies on a trusted installed binary, a private login and trusted local users with write access to the installation.
