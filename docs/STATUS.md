@@ -1,5 +1,28 @@
 # RELAY · alpha.19 candidate
 
+## 26 December 2026 · OpenCode profile locking
+
+**Tested main revision `fff78dcd47cb9e51b791458031e7b5fc8318d6a6` serializes [OpenCode profile checks and activation](ARCHITECTURE.md#concurrent-opencode-renewal).** The [terminal setup](../scripts/login-opencode.mjs) holds an advisory [directory lock](../src/core/adapters/opencode-profile.ts) through verification and any pending profile rename. A competing RELAY check reports a busy profile before opening the database. A different profile can proceed. Independent programs can ignore the lock.
+
+- Two copies of one expired synthetic login raced to renew against a [simulated Console](../tests/fixtures/opencode-renewal.py). Both OpenCode 2.2.7 status commands exited successfully even though the second renewal was refused. The locked case produced one renewal and one busy response.
+- The [task sandbox](../tests/contract/opencode-renewal.test.ts) copied the database from a read-only descriptor into a fresh namespace. A valid copy delivered one approved test request. An expired copy delivered none. The original database stayed unchanged and no task history was copied back.
+- [Unit tests](../tests/unit/opencode-profile.test.ts) cover contention, cancellation, abrupt termination and unsafe directories. The [login contract](../tests/contract/opencode-login.test.ts) checks busy responses and retries for status and pending activation. No live account, provider prompt or desktop access change was involved.
+
+### Verification of profile locking
+
+The seven focused checks passed before integration. Clean exports of the exact main revision used Node 24.24.0, npm 10.9.9, `npm ci --offline --no-audit --no-fund` and checksum-verified Electron 45.8.1.
+
+- `npm test -- --maxWorkers=1` passed 357 tests. `npm run bench:team` measured 195 and 162 ms. `npm run bench:og` retrieved 3/3 targets with 10/11 cache hits and a 6.74 ms warm median.
+- Vitest passed the OpenCode session, Team, login and renewal contracts (8, 6, 1 and 3 cases). The parallel run hit a 10-second setup timeout while preparing the first Codex fixture. `node_modules/.bin/vitest run tests/contract/cli-local-account.test.ts --maxWorkers=1` passed all 24 cases with the same timeout. `npm run test:opencode-preflight` passed three cases and five OpenCode cases passed in `cli-local.test.ts`.
+- `RELAY_TEST_X11=1 npm run verify:foundation` passed runtime checks, types, lint, formatting, builds, 24 focused tests and 28 desktop cases with 10 conditional skips. Private composited Xvfb exercised the 125% resize case. The compositor reported transient window warnings. `npm run test:opencode-desktop` passed the simulated edit and undo. The temporary checkout used the verified Electron archive and an existing Chromium sandbox helper.
+- `SOURCE_DATE_EPOCH=1798047101 npm run dist:linux:repro -- -c.electronDist="$zip"` built two identical images per run. The first export used `0022` and differed from the retained package. For [alpha.19](#24-december-2026--alpha19-package-verification), use a private scratch directory, `umask 0002` and `git -c tar.umask=0002 archive HEAD` to preserve the original file modes. Both builds then matched the retained image byte for byte. SHA-256 was `adbe51d294438925afd8d64c23aa83dadc2914775dba699ca6cebc78fcc78d83`.
+
+### Next Phase 10 checks
+
+Keep native OpenCode account tasks disabled. Test an independently enforced network route offline. Require evidence of successful renewal before releasing reviewed text. Refused and interrupted renewals must send nothing even when the status command exits successfully. Live sign-in and external submissions need separate approval. [Physical Ember placement](EMBER-REVIEW.md#physical-monitors) still requires two displays on composited Xorg.
+
+Disposable checkouts and scratch builds were removed. The project drive had 86 GiB free, with 603 MiB of cache including short-lived diagnostics. Existing release files (3.5 GiB) stayed unchanged. Keep [storage development paused](../AGENTS.md#storage-on-every-run). Only local branch `feat/storage-lifecycle` at `1caa097` remains outside main.
+
 ## 26 December 2026 · OpenCode credential recovery
 
 **Tested main revision `e8cbae4012278ff0ac22f7335e5a4d50fec14a36` adds [four restart cases](ARCHITECTURE.md#opencode-credential-recovery) to the [OpenCode session contract](../tests/contract/opencode-session.test.ts).** OpenCode 2.2.7 ran inside Bubblewrap with disposable profiles, simulated device login and a private model. This checkpoint changes tests and documentation only. No live sign-in, provider prompt or change to desktop account access.
