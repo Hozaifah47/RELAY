@@ -249,6 +249,10 @@ test("Core connects to strict Antigravity chat and reviews an offline message be
         BrowserWindow.getAllWindows()[0].setContentSize(360, 680),
       );
       await expect.poll(() => page.evaluate(() => innerWidth)).toBe(360);
+      await expect(
+        main.getByRole("button", { name: /^Connect / }).first(),
+      ).toHaveText("Connect Antigravity");
+      await expect(button("Connect Antigravity")).toBeInViewport();
       await page.screenshot({ path: info.outputPath("connect-360.png") });
       expect(
         await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),

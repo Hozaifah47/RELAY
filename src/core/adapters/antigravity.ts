@@ -12,7 +12,12 @@ import { promisify } from "node:util";
 import { z } from "zod";
 import type { AgentAdapter, AgentEvent } from "./agent";
 import type { AgentProvider } from "../routing";
-import { type Candidate, type Catalog, catalog } from "../../shared/delegation";
+import {
+  type Candidate,
+  type Catalog,
+  catalog,
+  supportsStrictChat,
+} from "../../shared/delegation";
 import { agySandbox, findAgy, profileReady, stopGroup } from "./isolation";
 export { findAgy } from "./isolation";
 import { ModelError } from "./model";
@@ -203,8 +208,7 @@ export class AntigravityProvider implements AgentProvider {
       const version = await run(["--version"]);
       if (!/^\d+\.\d+\.\d+$/.test(version)) throw new ModelError("unavailable");
       state.version = version;
-      // Only this build has been verified to honor the session override.
-      if (profile && version === "1.6.1") state.strictChat = true;
+      if (profile && supportsStrictChat(version)) state.strictChat = true;
       await run(["login", "--status"]);
       const models = parseModels(await run(["models"]));
       if (!models.length) throw new ModelError("unavailable");

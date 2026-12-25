@@ -2,13 +2,13 @@
 
 ## Setup
 
-**Antigravity 1.6.1 supports reviewed RELAY Core chat.** Use the dedicated, unbilled profile below. Each application restart begins offline. Your login, history and model preferences stay on this computer. Google can retain prompts submitted to it.
+**Antigravity 1.6.1 and 1.6.3 support reviewed RELAY Core chat.** Use the dedicated, unbilled profile below. Each application restart begins offline. Your login, history and model preferences stay on this computer. Google can retain prompts submitted to it.
 
 1. In personal chat choose **Connect Antigravity** and approve the account check. This enables personal model access. No message is sent. For project chat use **Models and instructions → Enable model connections → Check Antigravity**.
-2. For [continuous personal chat](RELAY-CORE.md#continuous-personal-chat), select one model and approve **Start continuous chat**. Enter sends each new message directly for up to 30 minutes. For individual reviews, leave continuous chat off and use **Automatic** or pick a listed Hydrogen or Helium variant in **Models and instructions → Primary model**.
+2. For [continuous personal chat](RELAY-CORE.md#continuous-personal-chat), choose **Gemini Hydrogen (High)** or another available model and approve **Start continuous chat**. RELAY selects Hydrogen High when available unless you selected a model or saved a primary preference. Enter sends each new message directly for up to 30 minutes. For individual reviews, leave continuous chat off and use **Automatic** or pick a listed Hydrogen or Helium variant in **Models and instructions → Primary model**.
 3. For individual reviews, press Enter to save a question. Connecting can rebuild the latest unanswered personal message. After changing a selection, choose **Rebuild prompt**. Inspect **Compiled prompt** and choose **Review reply request → Allow once**. The CLI rechecks quota before it starts. Use **Interrupt reply** to stop a running turn. Recheck the catalog after five minutes.
 
-Agent tasks remain preview-only with 1.6.1. Their startup check still requires an empty tool list. Selecting a model in chat cannot enable native tools or grant file access.
+Agent tasks remain preview-only with 1.6.1 and 1.6.3. Their startup check still requires an empty tool list. Selecting a model in chat cannot enable native tools or grant file access.
 
 Ubuntu x64 needs the official executable at `~/.local/bin/agy`, `/usr/local/bin/agy` or `/usr/bin/agy`. Use a regular file owned by you or root without group or world write permission. Restart Relay after installation.
 
@@ -31,7 +31,7 @@ On a CLI that passes the agent startup check, choose a role or model and enter a
 
 With permission to use a dedicated, unbilled account, run `npm run test:antigravity-preflight` from the repository. This [opt-in test](../tests/contract/agy-preflight.test.ts) checks the catalog, selects a listed lightweight model when available and starts the same isolated headless CLI as the adapter. It holds stdin open, stops at initialization and checks that zero prompt bytes were written. The CLI can contact Google during startup. No model reply is requested.
 
-On 1.6.1 the expected results are `tools-enabled` for an agent task and `strict-chat` for a Core message. The [CLI settings](https://antigravity.google/docs/settings/?tab=cli) specify that strict mode requires approval for every tool action. RELAY supplies [deny rules](https://antigravity.google/docs/permissions/?tab=cli) for file reads and writes, URL access, downloads, commands, unsandboxed execution and MCP. The [headless protocol](https://antigravity.google/docs/cli/headless/) denies requests that need unavailable approval. RELAY checks the effective mode, sends no tool approval and rejects tool or subagent events. The CLI still lists tools. These controls rely on the installed CLI enforcing its policy.
+On 1.6.1 and 1.6.3 the expected results are `tools-enabled` for an agent task and `strict-chat` for a Core message. The [CLI settings](https://antigravity.google/docs/settings/?tab=cli) specify that strict mode requires approval for every tool action. RELAY supplies [deny rules](https://antigravity.google/docs/permissions/?tab=cli) for file reads and writes, URL access, downloads, commands, unsandboxed execution and MCP. The [headless protocol](https://antigravity.google/docs/cli/headless/) denies requests that need unavailable approval. RELAY checks the effective mode, sends no tool approval and rejects tool or subagent events. The CLI still lists tools. These controls rely on the installed CLI enforcing its policy.
 
 Other versions must report an empty tool list, the requested model, the RELAY agent and request-review mode. The check never grants permission to send a task. A live generation needs separate authorization.
 

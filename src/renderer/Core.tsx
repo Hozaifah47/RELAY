@@ -85,6 +85,9 @@ export function Core({
     available.find(
       (m) => settings.primary && modelKey(m) === modelKey(settings.primary),
     ) ??
+    available.find(
+      (m) => m.provider === "Antigravity" && m.id === "gemini-4-hydrogen-high",
+    ) ??
     available[0];
   const direct = providers.find((c) => c.provider === "Local");
   const save = (next: Partial<CoreSettings>) =>
@@ -252,33 +255,14 @@ export function Core({
               Start continuous chat
             </button>
           </div>
-        ) : (
-          !linked &&
-          direct && (
-            <div className={s.row}>
-              <button
-                className={s.clearReads}
-                disabled={busy}
-                onClick={() => checkProvider("Local", true)}
-              >
-                {checking === "Local"
-                  ? "Checking local models…"
-                  : "Connect local model"}
-              </button>
-              <small className={s.fill}>
-                {!local && direct.status !== "unchecked"
-                  ? "No local model available. Check your server and try again."
-                  : "Use a model running on this device."}
-              </small>
-            </div>
-          )
-        )}
+        ) : null}
         {!linked &&
           agy &&
           agy.status !== "absent" &&
           (local || !options.length) && (
             <div className={s.row}>
               <button
+                className={s.primary}
                 disabled={busy}
                 onClick={() => checkProvider(agy.provider, true)}
               >
@@ -291,10 +275,28 @@ export function Core({
                   ? agy.status === "ready"
                     ? catalogRestriction(agy, true)
                     : "Antigravity · " + agy.status
-                  : "Check your dedicated account for chat models."}
+                  : "Choose a model, then start continuous chat."}
               </small>
             </div>
           )}
+        {!session && !selected && !linked && direct && (
+          <div className={s.row}>
+            <button
+              className={s.clearReads}
+              disabled={busy}
+              onClick={() => checkProvider("Local", true)}
+            >
+              {checking === "Local"
+                ? "Checking local models…"
+                : "Connect local model"}
+            </button>
+            <small className={s.fill}>
+              {!local && direct.status !== "unchecked"
+                ? "No local model available. Check your server and try again."
+                : "Use a model running on this device."}
+            </small>
+          </div>
+        )}
       </div>
       {!local && agy?.strictChat && canSend(agy, true) && (
         <small>
@@ -450,8 +452,9 @@ export function Core({
           </p>
           {(!options.length || local) && (
             <p>
-              Open <b>Models and instructions</b> to connect a model. You can
-              write here while offline.
+              {!linked && agy && agy.status !== "absent"
+                ? "Connect Antigravity for replies. Offline messages stay on this device."
+                : "Connect a model for replies. Offline messages stay on this device."}
             </p>
           )}
         </section>

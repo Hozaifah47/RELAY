@@ -52,12 +52,18 @@ export function manualCli(c?: Catalog) {
 }
 export const codexBase = "Answer only the approved request as text.";
 export const codexInstructions = "Do not use tools.";
+export function supportsStrictChat(version?: string) {
+  return version === "1.6.1" || version === "1.6.3";
+}
 export function catalogRestriction(c: Catalog, chat = false) {
   if (chat && manualCli(c))
     return "Choose this CLI explicitly for a Team task.";
-  if (chat && c.profile && c.strictChat) return;
-  if (c.provider === "Antigravity" && c.version === "1.6.1")
-    return "Antigravity 1.6.1 enabled tools during verification. Choose another provider for text-only requests.";
+  if (c.provider === "Antigravity" && supportsStrictChat(c.version)) {
+    if (chat && c.profile && c.strictChat) return;
+    if (!chat)
+      return `Antigravity ${c.version} enabled tools during verification. Use personal chat for text replies.`;
+    if (c.profile) return "Check Antigravity again to verify strict chat.";
+  }
   if (!c.profile)
     return "Sign in with a dedicated CLI profile to send requests.";
 }

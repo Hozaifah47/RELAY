@@ -333,21 +333,24 @@ it("rejects sign-in errors and truncated output", async () => {
   ).rejects.toMatchObject({ kind: "credentials" });
   await expect(frames([init])).rejects.toMatchObject({ kind: "interrupted" });
 });
-it("limits strict mode to Core and withholds a stale preview after capability changes", async () => {
-  info = { ...info, version: "1.6.1", strictChat: true };
-  await agents.discover("Antigravity", signal, true);
-  const job = await agents.preview(draft, signal);
-  await expect(agents.dispatch(job.id, job.digest, signal)).rejects.toThrow(
-    "enabled tools",
-  );
-  const turn = agents.chat.post("hello");
-  const chat = await agents.converse(turn, signal);
-  info = { ...info, strictChat: undefined };
-  await expect(agents.dispatch(chat.id, chat.digest, signal)).rejects.toThrow(
-    "Provider changed",
-  );
-  expect(received).toEqual([]);
-});
+it.each(["1.6.1", "1.6.3"])(
+  "limits strict mode to Core and withholds a stale preview on %s",
+  async (version) => {
+    info = { ...info, version, strictChat: true };
+    await agents.discover("Antigravity", signal, true);
+    const job = await agents.preview(draft, signal);
+    await expect(agents.dispatch(job.id, job.digest, signal)).rejects.toThrow(
+      "enabled tools",
+    );
+    const turn = agents.chat.post("hello");
+    const chat = await agents.converse(turn, signal);
+    info = { ...info, strictChat: undefined };
+    await expect(agents.dispatch(chat.id, chat.digest, signal)).rejects.toThrow(
+      "Provider changed",
+    );
+    expect(received).toEqual([]);
+  },
+);
 it("keeps a tool-enabled CLI preview-only even with a signed-in profile", async () => {
   info = { ...info, version: "1.6.1" };
   await agents.discover("Antigravity", signal);

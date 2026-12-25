@@ -28,7 +28,9 @@ it.skipIf(process.env.RELAY_AGY_PREFLIGHT !== "1")(
       catalog.models.find((m) => m.role === "light") ?? catalog.models[0];
     if (!model || !catalog.profile || catalog.status !== "ready")
       throw Error("Cannot check startup. Catalog status " + catalog.status);
-    for (const mode of catalog.strictChat
+    const strictBuild = ["1.6.1", "1.6.3"].includes(catalog.version ?? "");
+    expect(!!catalog.strictChat).toBe(strictBuild);
+    for (const mode of strictBuild
       ? ([undefined, "strict-chat"] as const)
       : [undefined]) {
       const temp = mkdtempSync(join(tmpdir(), "relay-preflight-"));
@@ -75,8 +77,7 @@ it.skipIf(process.env.RELAY_AGY_PREFLIGHT !== "1")(
           "· 0 prompt bytes",
         );
         expect(outcome).toBe(
-          mode ??
-            (catalog.version === "1.6.1" ? "tools-enabled" : "empty tool list"),
+          mode ?? (strictBuild ? "tools-enabled" : "empty tool list"),
         );
       } finally {
         rmSync(temp, { recursive: true, force: true });

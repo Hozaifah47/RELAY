@@ -10,7 +10,7 @@ int main(int argc, char **argv) {
         access("/bin/sh", F_OK) == 0 || access("/tmp/profile/.gemini/config/marker", F_OK) == 0)
         return 1;
 #ifdef STRICT_CHAT
-    if (!strcmp(argv[1], "--version")) return puts("1.6.1") < 0;
+    if (!strcmp(argv[1], "--version")) return puts("1.6.3") < 0;
 #else
     if (!strcmp(argv[1], "--version")) return puts("0.0.0") < 0;
 #endif
