@@ -3,7 +3,7 @@ import { canSend, catalogRestriction, manualCli } from "../shared/delegation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { chatModel } from "../shared/conversation";
 import type { Controls } from "./Permissions";
-import type { CoreSettings } from "../shared/conversation";
+import type { CoreSettings, ChatDuration } from "../shared/conversation";
 import type { View } from "./terminal";
 import s from "./style.module.css";
 
@@ -22,6 +22,7 @@ export function Core({
   const [query, search] = useState(chat?.search ?? "");
   const [checking, check] = useState("");
   const [selection, select] = useState("");
+  const [duration, setDuration] = useState<ChatDuration>("timed");
   const transcript = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const latest = chat?.turns[0];
@@ -30,7 +31,7 @@ export function Core({
   );
   const session = chat?.session;
   useEffect(() => {
-    if (!session) return;
+    if (session?.expires == null) return;
     const timer = setTimeout(
       () => void run(api.snapshot({})),
       Math.max(1, session.expires - Date.now() + 20),
@@ -90,6 +91,11 @@ export function Core({
     ) ??
     available[0];
   const direct = providers.find((c) => c.provider === "Local");
+  const disconnect = () =>
+    run(api.modelPrivacy({ project, personal: true, localOnly: true }));
+  const canRemember = selected?.provider === "Antigravity";
+  const selectedDuration =
+    duration === "always" && !canRemember ? "timed" : duration;
   const save = (next: Partial<CoreSettings>) =>
     run(
       api.chatSettings({ project: linked, settings: { ...settings, ...next } }),
@@ -182,12 +188,14 @@ export function Core({
           <small>
             {session
               ? "Continuous chat"
-              : local
-                ? "Local only"
-                : (settings.primary?.id ??
-                  (options.length
-                    ? "Automatic routing"
-                    : "No model connected"))}
+              : chat.remembered
+                ? "Always connected"
+                : local
+                  ? "Local only"
+                  : (settings.primary?.id ??
+                    (options.length
+                      ? "Automatic routing"
+                      : "No model connected"))}
           </small>
         </div>
         {session ? (
@@ -197,26 +205,39 @@ export function Core({
                 {session.model.provider} · {session.model.id}
               </strong>
               <small>
-                Direct send until{" "}
-                {new Date(session.expires).toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
+                {session.expires === null
+                  ? session.duration === "always"
+                    ? "Always connected · End chat turns off reconnect"
+                    : "Until RELAY closes"
+                  : "Direct send until " +
+                    new Date(session.expires).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
               </small>
             </div>
-            <button
-              className={s.clearReads}
-              onClick={() =>
-                run(
-                  api.modelPrivacy({
-                    project,
-                    personal: true,
-                    localOnly: true,
-                  }),
-                )
-              }
-            >
+            <button className={s.clearReads} onClick={disconnect}>
               End chat
+            </button>
+          </div>
+        ) : chat.remembered ? (
+          <div className={s.row}>
+            <strong className={s.fill} role="status">
+              {chat.reconnecting
+                ? "Connecting to Antigravity…"
+                : "Antigravity offline"}
+            </strong>
+            {!chat.reconnecting && (
+              <button
+                className={s.primary}
+                disabled={busy}
+                onClick={() => run(api.chatReconnect({}))}
+              >
+                Retry connection
+              </button>
+            )}
+            <button className={s.clearReads} onClick={disconnect}>
+              Turn off
             </button>
           </div>
         ) : selected ? (
@@ -225,13 +246,29 @@ export function Core({
               Chat model
               <select
                 value={modelKey(selected)}
-                onChange={(e) => select(e.target.value)}
+                onChange={(e) => {
+                  select(e.target.value);
+                  setDuration("timed");
+                }}
               >
                 {available.map((m) => (
                   <option key={modelKey(m)} value={modelKey(m)}>
                     {m.provider} · {m.label}
                   </option>
                 ))}
+              </select>
+            </label>
+            <label className={s.chatModel}>
+              Chat duration
+              <select
+                value={selectedDuration}
+                onChange={(e) => setDuration(e.target.value as ChatDuration)}
+              >
+                <option value="timed">30 minutes</option>
+                <option value="until-close">Until RELAY closes</option>
+                {canRemember && (
+                  <option value="always">Always connected</option>
+                )}
               </select>
             </label>
             <button
@@ -242,6 +279,7 @@ export function Core({
                 if (
                   await run(
                     api.chatStart({
+                      duration: selectedDuration,
                       model: { provider, id },
                       endpoint: providers.find((c) => c.provider === provider)
                         ?.endpoint,
@@ -257,6 +295,7 @@ export function Core({
           </div>
         ) : null}
         {!linked &&
+          !chat.remembered &&
           agy &&
           agy.status !== "absent" &&
           (local || !options.length) && (
@@ -279,7 +318,7 @@ export function Core({
               </small>
             </div>
           )}
-        {!session && !selected && !linked && direct && (
+        {!session && !chat.remembered && !selected && !linked && direct && (
           <div className={s.row}>
             <button
               className={s.clearReads}
@@ -356,6 +395,7 @@ export function Core({
             : " Personal chat can stay connected across projects. Task connections are separate."}
         </p>
         <button
+          disabled={!!chat.remembered && !session}
           onClick={() =>
             run(
               api.modelPrivacy({
@@ -450,7 +490,7 @@ export function Core({
             Ask a question, work through an idea or plan your next step. A
             mission starts only when you choose it.
           </p>
-          {(!options.length || local) && (
+          {!chat.remembered && (!options.length || local) && (
             <p>
               {!linked && agy && agy.status !== "absent"
                 ? "Connect Antigravity for replies. Offline messages stay on this device."

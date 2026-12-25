@@ -3,13 +3,14 @@ import type { Candidate, Catalog, TaskDraft } from "../shared/delegation";
 
 import type { CliName, Installation } from "../shared/connections";
 export interface AgentProvider {
+  profileIdentity?(): string | undefined;
   readonly runtime?: {
     name: CliName;
     installation: Installation;
     backing: string;
   };
   readonly initial: Catalog;
-  discover(signal: AbortSignal): Promise<Catalog>;
+  discover(signal: AbortSignal, requiredProfile?: string): Promise<Catalog>;
   create(
     model: Candidate,
     recheck: () => void,

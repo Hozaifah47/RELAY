@@ -6,16 +6,18 @@ Start Relay, select the RELAY mark, or enter `/core`. On a narrow screen open In
 
 To discuss a folder, select it for a mission and use **Settings → Open project chat**. Finish or interrupt any active reply first. The folder name identifies project chat. **Return to personal chat** restores personal history and the unsent draft. Switching folders also exits project chat. Existing project conversations stay available when you reopen their folder and chat.
 
-Model choices, system instructions and personal preferences apply across chats. Earlier project preferences are shown for reference in project chat. The personal connection applies only to personal chat. Project chat shares its connection with **F2 → Model gateway** and agent tasks. Both connections start disabled on restart. Checking a provider never sends a message.
+Model choices, system instructions and personal preferences apply across chats. Earlier project preferences are shown for reference in project chat. The personal connection applies only to personal chat. Project chat shares its connection with **F2 → Model gateway** and agent tasks. Project access starts disabled. Personal chat reconnects only if you opted in. Checking a provider never sends a message.
 
 ### Continuous personal chat
 
 1. Choose **Connect Antigravity** for a [dedicated account](ANTIGRAVITY.md#setup) or **Connect local model** for a running local server. Approve the connection check. You can also check a configured Compatible service in **Models and instructions**. Only use a trusted model with billing disabled. Providers may retain messages and consume quota.
-2. Select **Chat model**, then **Start continuous chat**. Check the destination, instructions and personal preferences before approving. The header shows the model and when direct sending ends.
+2. Select **Chat model** and **Chat duration**, then **Start continuous chat**. Check the destination, instructions and personal preferences before approving. The header shows the model and when direct sending ends.
 3. Type a message and press Enter or click the send arrow. Each reply streams below its question. Scroll up to read earlier messages or return to the bottom to follow the reply. Wait for completion or choose **Interrupt reply** before sending again.
 4. Choose **End chat** to stop the reply and take personal chat offline. This keeps your transcript. Messages already sent cannot be recalled.
 
-Approval covers new messages to that model for 30 minutes. Follow-ups include excerpts from up to four completed exchanges and earlier topics in this session. Previous notes, project files and Yggdrasil stay out of the request. To ask about an offline message, choose **Edit as new message** and send it again. There is no automatic fallback. Changing settings, entering project chat, global Stop or restarting ends direct sending.
+**30 minutes** is the default. Choose **Until RELAY closes** to remove the timer for this run. With a dedicated Antigravity profile, choose **Always connected** to check sign-in, model availability and quota automatically each time RELAY opens. If the check fails, your draft stays in the editor. Choose **Retry connection** to check again or **Turn off** to return to local chat.
+
+Each launch begins a fresh model session. The transcript stays on this computer. RELAY never resends a message on startup. Follow-ups include excerpts from up to four completed exchanges and earlier topics in this session. Previous notes, project files and Yggdrasil stay out of the request. To ask about an offline message, choose **Edit as new message** and send it again. There is no automatic fallback. Changing chat settings, entering project chat, global Stop or **End chat** ends direct sending and clears the startup preference.
 
 ### Review each message
 

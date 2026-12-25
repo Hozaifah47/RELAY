@@ -124,7 +124,7 @@ it.each([
     signal,
   );
   if (reason === "expired")
-    vi.spyOn(Date, "now").mockReturnValue(agents.chat.session!.expires);
+    vi.spyOn(Date, "now").mockReturnValue(agents.chat.session!.expires!);
   if (reason === "changed settings")
     agents.chat.save(settings.parse({ primary: remote }));
   if (reason === "stopped") agents.clear();
@@ -332,4 +332,21 @@ it("does not lift personal or workspace blocks on a project switch", async () =>
     agents.converse(agents.chat.post("Hello"), signal),
   ).rejects.toThrow(/eligible/);
   expect(sent).toEqual([]);
+});
+it("keeps a local chat until close without persisting it", async () => {
+  agents.chat.personalEnabled = true;
+  const args = {
+    model: local,
+    endpoint: "http://127.0.0.1:8080/v1",
+    settings: agents.chat.state.settings,
+  };
+  expect(() => agents.startChat({ ...args, duration: "always" })).toThrow();
+  agents.startChat({ ...args, duration: "until-close" });
+  const id = agents.chat.session!.id;
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 31 * 60000);
+  expect(agents.chat.session).toMatchObject({ id, expires: null });
+  const restarted = new Delegation(core, []);
+  await restarted.restoreChat();
+  expect(restarted.chat.session).toBeUndefined();
+  expect(restarted.chat.remembered).toBeUndefined();
 });

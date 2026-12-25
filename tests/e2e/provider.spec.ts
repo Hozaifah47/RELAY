@@ -311,3 +311,80 @@ test("Core connects to strict Antigravity chat and reviews an offline message be
     await rm(home, { recursive: true, force: true });
   }
 });
+
+test("Always connected checks the dedicated profile on launch and End chat revokes it", async ({}, info) => {
+  test.skip(process.env.RELAY_TEST_CLI !== "1", "Requires Bubblewrap and cc");
+  const home = await mkdtemp(join(tmpdir(), "relay-reconnect-"));
+  const bin = join(home, ".local/bin"),
+    profile = join(home, ".local/share/relay-agy");
+  try {
+    await mkdir(bin, { recursive: true });
+    await mkdir(profile, { recursive: true, mode: 0o700 });
+    execFileSync("cc", [
+      "-DSTRICT_CHAT",
+      "tests/fixtures/agy.c",
+      "-o",
+      join(bin, "agy"),
+    ]);
+    await chmod(join(bin, "agy"), 0o700);
+    for (const launch of ["approve", "restore", "offline"]) {
+      const { app, page, errors } = await launchDesktop(home, home);
+      try {
+        const main = page.locator("main");
+        const button = (name: string) =>
+          main.getByRole("button", { name, exact: true });
+        const input = page.getByLabel("Mission goal");
+        await app.evaluate(({ dialog, BrowserWindow }, stage) => {
+          BrowserWindow.getAllWindows()[0].setContentSize(360, 680);
+          dialog.showMessageBox = async (...args: unknown[]) => {
+            const box = args.at(-1) as Electron.MessageBoxOptions;
+            if (
+              stage !== "approve" ||
+              (box.message !== "Check account for personal chat?" &&
+                (box.message !== "Always connect to Antigravity?" ||
+                  !box.detail?.includes("On startup") ||
+                  !box.detail?.includes("fresh conversation")))
+            )
+              throw Error("Unexpected dialog");
+            return { response: 1, checkboxChecked: false };
+          };
+        }, launch);
+        await expect.poll(() => page.evaluate(() => innerWidth)).toBe(360);
+        if (launch === "approve") {
+          await button("Connect Antigravity").click();
+          await page.getByLabel("Chat duration").selectOption("always");
+          await page.screenshot({ path: info.outputPath("duration-360.png") });
+          await button("Start continuous chat").click();
+          await expect(button("End chat")).toBeVisible();
+        } else if (launch === "restore") {
+          await input.fill("New fixture request");
+          await expect(button("End chat")).toBeVisible({ timeout: 10000 });
+          await expect(main.getByText(/Always connected/)).toBeVisible();
+          await expect(input).toHaveValue("New fixture request");
+          await expect(stat(join(profile, "received"))).rejects.toThrow();
+          await page.screenshot({ path: info.outputPath("connected-360.png") });
+          await input.press("Enter");
+          await expect(
+            main.getByText("Fixture complete", { exact: true }),
+          ).toBeVisible();
+          await button("End chat").click();
+          await expect(button("Connect Antigravity")).toBeVisible();
+        } else {
+          await expect(button("Connect Antigravity")).toBeVisible();
+          await expect(
+            main.getByText("Fixture complete", { exact: true }),
+          ).toBeVisible();
+          await expect(button("End chat")).toHaveCount(0);
+        }
+        expect(
+          await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+        ).toBe(true);
+        expect(errors).toEqual([]);
+      } finally {
+        await app.close();
+      }
+    }
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});

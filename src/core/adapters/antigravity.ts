@@ -5,7 +5,7 @@ import {
 } from "node:child_process";
 import { join } from "node:path";
 import { once } from "node:events";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { promisify } from "node:util";
@@ -168,13 +168,26 @@ export class AntigravityProvider implements AgentProvider {
       profile: false,
     };
   }
-  async discover(signal: AbortSignal): Promise<Catalog> {
+  profileIdentity() {
+    if (!profileReady(this.profile)) return;
+    const dir = statSync(this.profile, { bigint: true, throwIfNoEntry: false });
+    if (dir?.isDirectory()) return [dir.dev, dir.ino].join("/");
+  }
+  async discover(
+    signal: AbortSignal,
+    requiredProfile?: string,
+  ): Promise<Catalog> {
     const path = findAgy(this.home);
     if (!path || path !== this.binary)
       return { ...this.initial, status: "absent" };
     const profile = profileReady(this.profile);
     const state: Catalog = { ...this.initial, profile, checked: Date.now() };
     const run = async (args: string[]) => {
+      if (
+        requiredProfile &&
+        (!profile || requiredProfile !== this.profileIdentity())
+      )
+        throw new ModelError("credentials");
       const spec = profile
         ? launch(path, this.profile, args)
         : {

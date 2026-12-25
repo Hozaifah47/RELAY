@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.21 · 2026-12-26
+
+- Choose a 30-minute chat, chat until close or opt into automatic Antigravity connection at startup. End chat turns off automatic connection.
+- Keep drafts while checking the account. Retry a failed connection without sending a message. Each launch keeps the local transcript and starts with empty model history.
+
 ## 0.1.0-alpha.20 · 2026-12-26
 
 - Restore continuous personal chat with Antigravity 1.6.3. Show its connection first when installed and prefer Hydrogen High when available. Keep existing model choices, per-session review and strict tool denials. Agent tasks on this version remain preview-only.

@@ -19,6 +19,7 @@ import {
   catalog,
   canSend,
   manualCli,
+  supportsStrictChat,
   catalogRestriction,
   suggestion,
   taskDraft,
@@ -178,7 +179,12 @@ export class Delegation {
         policy.guard("context", "send", policy.project, worker, personal);
     }
   }
-  async discover(name: string, signal: AbortSignal, personal = false) {
+  async discover(
+    name: string,
+    signal: AbortSignal,
+    personal = false,
+    requiredProfile?: string,
+  ) {
     const p = this.providers.get(name);
     if (!p || this.running || (personal && manualCli(p.initial)))
       throw Error("Provider unavailable or active.");
@@ -196,7 +202,7 @@ export class Delegation {
       signal,
     );
     this.catalogs.set(name, p.initial);
-    const info = catalog.parse(await p.discover(signal));
+    const info = catalog.parse(await p.discover(signal, requiredProfile));
     signal.throwIfAborted();
     if (
       info.provider !== name ||
@@ -213,7 +219,69 @@ export class Delegation {
     for (const [id, j] of this.jobs)
       if (j.task.turn && j.task.status === "preview") this.jobs.delete(id);
   }
-  startChat({ model, endpoint, settings }: ChatStart) {
+  private binding(c?: Catalog) {
+    if (
+      c?.provider !== "Antigravity" ||
+      c.endpoint ||
+      !c.profile ||
+      !c.strictChat ||
+      !c.version ||
+      !supportsStrictChat(c.version)
+    )
+      return;
+    const profile = this.providers.get(c.provider)?.profileIdentity?.();
+    if (profile) return { profile, version: c.version };
+  }
+  private matchesSaved(c?: Catalog) {
+    const saved = this.chat.remembered,
+      binding = this.binding(c);
+    return (
+      !!saved &&
+      !!binding &&
+      saved.version === binding.version &&
+      saved.profile === binding.profile &&
+      chatModel(c, saved.model.id)
+    );
+  }
+  async restoreChat() {
+    const chat = this.chat,
+      saved = chat.remembered;
+    if (!saved || chat.checking || chat.session || chat.linked) return;
+    const controller = new AbortController(),
+      name = saved.model.provider;
+    chat.checking = controller;
+    chat.notice = undefined;
+    try {
+      this.guard(name, "send", true, true);
+      if (
+        !supportsStrictChat(saved.version) ||
+        this.providers.get(name)?.profileIdentity?.() !== saved.profile
+      )
+        throw Error("Profile unavailable.");
+      await this.discover(name, controller.signal, true, saved.profile);
+      if (
+        chat.checking !== controller ||
+        chat.remembered !== saved ||
+        chat.linked
+      )
+        return;
+      if (!this.matchesSaved(this.catalogs.get(name)))
+        throw Error("Model changed.");
+      chat.checking = undefined;
+      chat.personalEnabled = true;
+      this.startChat({
+        model: saved.model,
+        settings: chat.state.settings,
+        duration: "always",
+      });
+    } catch {
+      if (controller.signal.aborted || chat.remembered !== saved) return;
+      chat.endSession(true);
+      chat.notice =
+        "Check your Antigravity sign-in and model. Turn off automatic connection to choose another model.";
+    }
+  }
+  startChat({ model, endpoint, settings, duration = "timed" }: ChatStart) {
     const catalog = this.catalogs.get(model.provider);
     if (
       !chatModel(catalog, model.id) ||
@@ -223,7 +291,10 @@ export class Delegation {
     )
       throw Error("Check the current model and personal settings.");
     this.guard(model.provider, "send", true, true);
-    this.chat.startSession(model);
+    const binding = duration === "always" ? this.binding(catalog) : undefined;
+    if (duration === "always" && !binding)
+      throw Error("Check your dedicated Antigravity profile first.");
+    this.chat.startSession(model, duration, binding);
     this.dismissChatPreviews();
   }
   async converse(id: string, signal: AbortSignal) {
@@ -479,6 +550,8 @@ export class Delegation {
           draft.file ||
           approved.model.id !== m.id ||
           approved.model.provider !== m.provider ||
+          (approved.duration === "always" &&
+            !this.matchesSaved(this.catalogs.get(m.provider))) ||
           !chatModel(this.catalogs.get(m.provider), m.id)
         )
           throw Error("Chat expired or model changed.");
@@ -517,10 +590,18 @@ export class Delegation {
           "Refresh the model catalog first.",
       );
     this.guard(m.provider, "probe", false, !!t.turn);
-    const fresh = catalog.parse(await provider.discover(signal));
+    const fresh = catalog.parse(
+      await provider.discover(
+        signal,
+        session ? this.chat.remembered?.profile : undefined,
+      ),
+    );
     check();
     if (
       fresh.provider !== m.provider ||
+      (session &&
+        this.chat.session?.duration === "always" &&
+        !this.matchesSaved(fresh)) ||
       fresh.endpoint !== current?.endpoint ||
       fresh.cli !== current?.cli ||
       fresh.cliApi !== current?.cliApi ||

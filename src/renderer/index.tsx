@@ -633,6 +633,9 @@ export function App() {
     budget = prefs.budget;
   const personal = page === "Core" && !data?.conversation?.linked;
   const chatSession = personal ? data?.conversation?.session : undefined;
+  const reconnecting = data?.conversation?.reconnecting;
+  const waitingForChat =
+    personal && !!data?.conversation?.remembered && !chatSession;
   const replying =
     page === "Core" &&
     data?.delegation?.tasks.some((t) => t.turn && t.status === "running");
@@ -727,6 +730,7 @@ export function App() {
   );
   const delegated = data?.delegation?.tasks.some((t) => t.status === "running");
   const live = !!(
+    reconnecting ||
     delegated ||
     cliActive ||
     proc?.solo ||
@@ -748,21 +752,35 @@ export function App() {
       if (document.hidden || polling) return;
       polling = true;
       try {
-        const next = await api.runtimeBatch({});
-        if (!ended)
-          set((old) =>
-            old && old.project === next.project
-              ? {
-                  ...old,
-                  agent: next.agent,
-                  team: next.team,
-                  gateway: next.gateway,
-                  delegation: next.delegation,
-                  cli: next.cli,
-                  permissions: next.permissions,
-                }
-              : old,
-          );
+        if (reconnecting) {
+          const next = await api.agentStatus({});
+          if (!ended && !next.conversation?.reconnecting)
+            set((old) =>
+              old?.conversation?.reconnecting && old.project === next.project
+                ? {
+                    ...old,
+                    conversation: next.conversation,
+                    delegation: next.delegation,
+                  }
+                : old,
+            );
+        } else {
+          const next = await api.runtimeBatch({});
+          if (!ended)
+            set((old) =>
+              old && old.project === next.project
+                ? {
+                    ...old,
+                    agent: next.agent,
+                    team: next.team,
+                    gateway: next.gateway,
+                    delegation: next.delegation,
+                    cli: next.cli,
+                    permissions: next.permissions,
+                  }
+                : old,
+            );
+        }
       } catch {
         if (!ended) fail("Status unavailable. Refresh to reconnect.");
         return;
@@ -770,7 +788,7 @@ export function App() {
         polling = false;
       }
       if (!ended && !document.hidden)
-        timer = setTimeout(poll, cliOnly ? 2000 : 400);
+        timer = setTimeout(poll, reconnecting ? 900 : cliOnly ? 2000 : 400);
     };
     const wake = () => {
       clearTimeout(timer);
@@ -783,7 +801,7 @@ export function App() {
       ended = true;
       clearTimeout(timer);
     };
-  }, [live, cliOnly, project]);
+  }, [live, cliOnly, project, reconnecting]);
   const m = data?.current,
     p = m?.payload,
     thread = page === "Thread" && m;
@@ -886,6 +904,14 @@ export function App() {
       return;
     }
     if (intent.kind === "plan" && page === "Core" && !mission) {
+      if (waitingForChat) {
+        fail(
+          reconnecting
+            ? "Wait for Antigravity to connect. Your draft is here."
+            : "Retry the connection or turn it off before sending.",
+        );
+        return;
+      }
       if (replying) {
         fail(
           "Wait for the reply or interrupt it before sending another message.",
@@ -1859,7 +1885,7 @@ export function App() {
               !goal.trim() ||
               (page === "Core" &&
                 !goal.trimStart().startsWith("/") &&
-                (!!replying || busy))
+                (!!replying || busy || waitingForChat))
             }
             onClick={() => submit()}
           >

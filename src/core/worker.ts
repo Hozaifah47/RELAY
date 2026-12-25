@@ -274,6 +274,7 @@ function start() {
             return;
           }
           const previous = policy.project;
+          if (cmd.op === "chatReconnect") void agents.restoreChat();
           if (cmd.op === "chatStart" && r.grant === "once")
             agents.startChat(cmd.args);
           if (cmd.op === "chatProject") {
@@ -302,6 +303,10 @@ function start() {
                 agents.state.tasks.some((t) => t.turn && t.status === "running")
               )
                 throw Error("Interrupt the current reply first.");
+              if (chat.checking || (chat.remembered && !chat.session))
+                throw Error(
+                  "Reconnect Antigravity or turn off automatic connection first.",
+                );
               if (cmd.op === "chatRetry") chat.endSession();
               if (cmd.op === "chatRetry" && cmd.args.edit)
                 chat.revise(
@@ -347,12 +352,12 @@ function start() {
                       controller.signal,
                       sessionId,
                     );
-                    if (task.failure) chat.endSession();
+                    if (task.failure) chat.endSession(true);
                   }
                 } catch (e) {
                   controller.signal.throwIfAborted();
                   if (sessionId) {
-                    chat.endSession();
+                    chat.endSession(true);
                     agents.dismissChatPreviews();
                   }
                   chat.notice =
@@ -635,6 +640,7 @@ function start() {
           }
           if (firstSnapshot && cmd.op === "snapshot") {
             firstSnapshot = false;
+            void agents.restoreChat();
             if (result.layout)
               result.layout = { ...result.layout, view: "Core" };
           }

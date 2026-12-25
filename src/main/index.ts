@@ -268,7 +268,7 @@ async function openWindow() {
       const reviewGeneration = toolGeneration;
       let grant: "once" | "day" | undefined;
       if (cmd.op === "chatStart") {
-        const { model, endpoint, settings } = cmd.args;
+        const { model, endpoint, settings, duration = "timed" } = cmd.args;
         const state = await supervisor.invoke({ op: "agentStatus", args: {} });
         const c = state.delegation?.catalogs.find(
           (c) => c.provider === model.provider,
@@ -276,6 +276,8 @@ async function openWindow() {
         const chat = state.conversation;
         if (
           !chat?.personalEnabled ||
+          chat.reconnecting ||
+          (duration === "always" && model.provider !== "Antigravity") ||
           chat.linked ||
           chat.session ||
           !chatModel(c, model.id) ||
@@ -287,10 +289,20 @@ async function openWindow() {
         checkCaller();
         const { response } = await ask({
           type: "question",
-          message: "Start continuous personal chat?",
+          message:
+            duration === "always"
+              ? "Always connect to Antigravity?"
+              : "Start continuous personal chat?",
           detail: [
             [model.provider, model.id, endpoint].filter(Boolean).join(" · "),
-            "For 30 minutes, each new personal message you send goes directly to this model without another review. It receives recent replies and topic excerpts from this session only, plus the instructions and preferences below. No previous notes, project files or tools.",
+            duration === "always" &&
+              "On startup RELAY will automatically check your dedicated account and model. Each launch starts a fresh conversation with the model. End chat, Stop or changing chat settings turns this off.",
+            (duration === "always"
+              ? "Until you turn this off"
+              : duration === "until-close"
+                ? "Until RELAY closes"
+                : "For 30 minutes") +
+              ", each new personal message you send goes directly to this model without another review. It receives recent replies and topic excerpts from this session only, plus the instructions and preferences below. No previous notes, project files or tools.",
             "The service may retain messages or consume quota. Only use a trusted, unbilled model. End chat stops further sends and cannot recall submitted text.",
             settings.instructions,
             settings.context,

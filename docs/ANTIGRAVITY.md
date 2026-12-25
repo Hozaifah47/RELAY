@@ -2,10 +2,10 @@
 
 ## Setup
 
-**Antigravity 1.6.1 and 1.6.3 support reviewed RELAY Core chat.** Use the dedicated, unbilled profile below. Each application restart begins offline. Your login, history and model preferences stay on this computer. Google can retain prompts submitted to it.
+**Antigravity 1.6.1 and 1.6.3 support reviewed RELAY Core chat.** Use the dedicated, unbilled profile below. New profiles begin offline. Choose **Always connected** to check your dedicated profile and model on each launch. Your login, history and model preferences stay on this computer. Google can retain prompts submitted to it.
 
 1. In personal chat choose **Connect Antigravity** and approve the account check. This enables personal model access. No message is sent. For project chat use **Models and instructions → Enable model connections → Check Antigravity**.
-2. For [continuous personal chat](RELAY-CORE.md#continuous-personal-chat), choose **Gemini Hydrogen (High)** or another available model and approve **Start continuous chat**. RELAY selects Hydrogen High when available unless you selected a model or saved a primary preference. Enter sends each new message directly for up to 30 minutes. For individual reviews, leave continuous chat off and use **Automatic** or pick a listed Hydrogen or Helium variant in **Models and instructions → Primary model**.
+2. For [continuous personal chat](RELAY-CORE.md#continuous-personal-chat), choose **Gemini Hydrogen (High)** or another available model and approve **Start continuous chat**. RELAY selects Hydrogen High when available unless you selected a model or saved a primary preference. Enter sends each new message directly for the duration you choose. **End chat** also cancels automatic connection on future launches. For individual reviews, leave continuous chat off and use **Automatic** or pick a listed Hydrogen or Helium variant in **Models and instructions → Primary model**.
 3. For individual reviews, press Enter to save a question. Connecting can rebuild the latest unanswered personal message. After changing a selection, choose **Rebuild prompt**. Inspect **Compiled prompt** and choose **Review reply request → Allow once**. The CLI rechecks quota before it starts. Use **Interrupt reply** to stop a running turn. Recheck the catalog after five minutes.
 
 Agent tasks remain preview-only with 1.6.1 and 1.6.3. Their startup check still requires an empty tool list. Selecting a model in chat cannot enable native tools or grant file access.

@@ -1,13 +1,15 @@
 import { randomUUID } from "node:crypto";
+import { z } from "zod";
 import {
   settings,
   conversation,
   type CoreSettings,
   type ChatSession,
+  type ChatDuration,
 } from "../shared/conversation";
-import type { Task, TaskDraft } from "../shared/delegation";
+import { preference, type Task, type TaskDraft } from "../shared/delegation";
 import { prompt } from "../shared/gateway";
-import { terms } from "./files";
+import { hash, terms } from "./files";
 import { row } from "./memory/model";
 import type { Relay } from "./relay";
 
@@ -26,6 +28,15 @@ export function intent(text: string) {
     return "planning";
   return "conversation";
 }
+const reconnectKey = "chat:always";
+const savedChat = z.strictObject({
+  model: preference.extend({ provider: z.literal("Antigravity") }),
+  version: z.string(),
+  profile: z.string().min(1),
+  settings: z.string().length(64),
+});
+type SavedChat = z.infer<typeof savedChat>;
+
 export class ConversationService {
   search = "";
   offset = 0;
@@ -36,32 +47,79 @@ export class ConversationService {
   get session() {
     if (
       this.active &&
-      (this.active.expires <= Date.now() ||
+      ((this.active.expires !== null && this.active.expires <= Date.now()) ||
         !this.personalEnabled ||
         this.linked)
     )
       this.endSession();
     return this.active;
   }
-  startSession(model: ChatSession["model"]) {
-    if (this.session || this.linked || !this.personalEnabled)
+  private saved?: SavedChat;
+  checking?: AbortController;
+  get remembered() {
+    return this.saved;
+  }
+  startSession(
+    model: ChatSession["model"],
+    duration: ChatDuration = "timed",
+    binding?: { profile: string; version: string },
+  ) {
+    if (this.session || this.linked || !this.personalEnabled || this.checking)
       throw Error("Check your personal connection first.");
+    if (duration === "always") {
+      const grant = savedChat.parse({
+        model,
+        ...binding,
+        settings: hash(JSON.stringify(this.profile)),
+      });
+      this.core.run(
+        "INSERT OR REPLACE INTO settings VALUES(?,?)",
+        reconnectKey,
+        JSON.stringify(grant),
+      );
+      this.saved = grant;
+    } else this.forget();
     this.active = {
       model,
       id: randomUUID(),
-      expires: Date.now() + 30 * 60 * 1000,
+      duration,
+      expires: duration === "timed" ? Date.now() + 30 * 60 * 1000 : null,
     };
     this.sessionTurns = [];
     this.notice = undefined;
     this.search = "";
     this.offset = 0;
   }
-  endSession() {
+  private forget() {
+    if (this.saved)
+      this.core.run("DELETE FROM settings WHERE key=?", reconnectKey);
+    this.saved = undefined;
+  }
+  endSession(keepPreference = false) {
+    if (this.saved) this.personalEnabled = false;
+    this.checking?.abort();
+    this.checking = undefined;
     this.active = undefined;
     this.sessionTurns = [];
+    if (!keepPreference) this.forget();
   }
   private attachment: string | null = null;
-  constructor(private core: Relay) {}
+  constructor(private core: Relay) {
+    const row = core.rows(
+      "SELECT value FROM settings WHERE key=?",
+      reconnectKey,
+    )[0];
+    if (!row) return;
+    try {
+      this.saved = savedChat.parse(JSON.parse(String(row.value)));
+      if (this.saved.settings !== hash(JSON.stringify(this.profile)))
+        this.forget();
+    } catch {
+      this.saved = undefined;
+      core.run("DELETE FROM settings WHERE key=?", reconnectKey);
+      this.notice = "Check your chat settings before reconnecting.";
+    }
+  }
   get linked() {
     return this.core.active?.id === this.attachment ? this.attachment : null;
   }
@@ -113,7 +171,9 @@ export class ConversationService {
       settings: this.profile,
       linked: this.linked,
       personalEnabled: this.personalEnabled,
+      reconnecting: !!this.checking,
       session: this.session,
+      remembered: this.saved?.model,
       previousSettings: this.linked ? this.preferences(this.linked) : undefined,
       search: this.search,
       turns: results.slice(0, 30),

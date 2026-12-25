@@ -12,6 +12,8 @@ Start with [the latest checkpoint](docs/STATUS.md) and [the ten-phase roadmap](d
 - Keep new profiles empty in development and production. Isolate simulated agents and sample inputs in automated tests. Check the packaged app for demo content and preserve existing user profiles.
 - Prefer Antigravity for the owner's [continuous personal chat](docs/RELAY-CORE.md#continuous-personal-chat). Preserve explicit model choices. Verify the installed CLI's strict mode after updates and keep account checks and chat authorization explicit. OpenCode sign-in is separate from personal chat.
 - Distinguish local fixtures from authenticated integrations. The owner authorized their own accounts for RELAY integration tests through supported sign-in flows. Keep provider-native execution blocked where isolation cannot enforce permissions. Spending, external submissions and host changes require separate authorization. Keep personal details and credentials out of the repository.
+- Run RELAY, provider CLIs and agents as an ordinary user. Elevate only a specific administrator action explicitly requested by the owner, using the system authorization prompt for that action. Keep passwords out of RELAY. Never grant blanket root access or persistent passwordless permissions.
+- Preserve the owner's opt-in Always connected choice for Antigravity Hydrogen High across upgrades. Keep new profiles offline and respect End chat and other revocations. Startup checks never authorize test prompts or tools.
 
 ## Storage on every run
 

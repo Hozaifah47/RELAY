@@ -1358,3 +1358,98 @@ it("keeps provider file blocks separate from text-only jobs", async () => {
   expect(t.file).toBeUndefined();
   expect(core.rows("SELECT * FROM tool_runs")).toHaveLength(0);
 });
+
+async function rememberChat() {
+  info = { ...info, version: "1.6.3", strictChat: true };
+  provider.profileIdentity = () => "dedicated";
+  await agents.discover("Antigravity", signal, true);
+  agents.chat.personalEnabled = true;
+  agents.startChat({
+    model: { provider: "Antigravity", id: models[0].id },
+    settings: agents.chat.state.settings,
+    duration: "always",
+  });
+  return new Delegation(core, [provider]);
+}
+it("checks the saved profile without sending or restoring old turns", async () => {
+  const next = await rememberChat();
+  const prior = agents.chat.session!.id;
+  const turn = agents.chat.post("Old message", prior);
+  core.run("UPDATE core_turns SET answer=? WHERE id=?", "Old answer", turn);
+  await next.restoreChat();
+  const current = next.chat.session!;
+  expect(current.id).not.toBe(prior);
+  expect(current.expires).toBeNull();
+  expect(
+    next.chat.compile(next.chat.post("New message", current.id)),
+  ).toMatchObject({ history: [], summary: "" });
+  expect(received).toEqual([]);
+  next.disconnect(true, true);
+  expect(new Delegation(core, [provider]).chat.remembered).toBeUndefined();
+});
+it.each(["profile", "version", "model", "strict", "network"])(
+  "stays offline when the saved chat loses its %s",
+  async (reason) => {
+    const next = await rememberChat();
+    const original = info;
+    if (reason === "version") info = { ...info, version: "1.6.1" };
+    if (reason === "model") info = { ...info, models: models.slice(1) };
+    if (reason === "strict") info = { ...info, strictChat: undefined };
+    if (reason === "profile") provider.profileIdentity = () => "replaced";
+    const probe = vi.fn(async () => {
+      if (reason === "network") throw Error("unavailable");
+      return info;
+    });
+    provider.discover = probe;
+    await next.restoreChat();
+    expect(probe).toHaveBeenCalledTimes(reason === "profile" ? 0 : 1);
+    expect(next.chat.session).toBeUndefined();
+    expect(next.chat.personalEnabled).toBe(false);
+    expect(next.chat.checking).toBeUndefined();
+    provider.profileIdentity = () => "dedicated";
+    provider.discover = async () => original;
+    await next.restoreChat();
+    expect(next.chat.session?.duration).toBe("always");
+    expect(received).toEqual([]);
+  },
+);
+it.each(["Stop", "disconnect", "settings"])(
+  "prevents late reconnection after %s",
+  async (reason) => {
+    const next = await rememberChat();
+    let release!: (c: Catalog) => void;
+    provider.discover = vi.fn(
+      () =>
+        new Promise<Catalog>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const pending = next.restoreChat();
+    await next.restoreChat();
+    expect(provider.discover).toHaveBeenCalledTimes(1);
+    if (reason === "Stop") next.clear();
+    if (reason === "disconnect") next.disconnect(true, true);
+    if (reason === "settings")
+      next.chat.save({ ...next.chat.state.settings, context: "changed" });
+    release(info);
+    await pending;
+    expect(next.chat.session).toBeUndefined();
+    expect(next.chat.remembered).toBeUndefined();
+    expect(new Delegation(core, [provider]).chat.remembered).toBeUndefined();
+    expect(received).toEqual([]);
+  },
+);
+it("rechecks a remembered profile before dispatch", async () => {
+  const next = await rememberChat();
+  await next.restoreChat();
+  const session = next.chat.session!.id;
+  const task = await next.converse(
+    next.chat.post("New message", session),
+    signal,
+  );
+  provider.profileIdentity = () => "replaced";
+  await expect(
+    next.dispatch(task.id, task.digest, signal, session),
+  ).rejects.toThrow();
+  expect(received).toEqual([]);
+});

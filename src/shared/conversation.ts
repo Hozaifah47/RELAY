@@ -29,7 +29,10 @@ export function chatModel(c: Catalog | undefined, id: string) {
     ? !!c.strictChat
     : (c.provider === "Local" || c.provider === "Compatible") && !!c.endpoint;
 }
+const duration = z.enum(["timed", "until-close", "always"]);
+export type ChatDuration = z.infer<typeof duration>;
 const chatStart = z.strictObject({
+  duration: duration.optional(),
   model: preference,
   endpoint: z.string().max(300).optional(),
   settings,
@@ -38,7 +41,8 @@ export type ChatStart = z.infer<typeof chatStart>;
 const session = z.strictObject({
   id: z.uuid(),
   model: preference,
-  expires: z.number(),
+  duration,
+  expires: z.number().nullable(),
 });
 export type ChatSession = z.infer<typeof session>;
 const turn = z.object({
@@ -55,6 +59,8 @@ export const conversation = z.strictObject({
   settings,
   linked: z.uuid().nullable(),
   personalEnabled: z.boolean(),
+  reconnecting: z.boolean().optional(),
+  remembered: preference.optional(),
   session: session.optional(),
   previousSettings: settings.optional(),
   turns: z.array(turn),
@@ -69,6 +75,7 @@ const scope = { project: z.uuid().nullable() };
 export const conversationCommands = {
   chatProject: z.strictObject({ project: z.uuid(), linked: z.boolean() }),
   chatStart,
+  chatReconnect: z.strictObject({}),
   chatPost: z.strictObject({
     ...scope,
     text: prompt,
