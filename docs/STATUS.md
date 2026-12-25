@@ -1,5 +1,30 @@
 # RELAY · alpha.19 candidate
 
+## 26 December 2026 · OpenCode credential recovery
+
+**Tested main revision `e8cbae4012278ff0ac22f7335e5a4d50fec14a36` adds [four restart cases](ARCHITECTURE.md#opencode-credential-recovery) to the [OpenCode session contract](../tests/contract/opencode-session.test.ts).** OpenCode 2.2.7 ran inside Bubblewrap with disposable profiles, simulated device login and a private model. This checkpoint changes tests and documentation only. No live sign-in, provider prompt or change to desktop account access.
+
+- The [fixture](../tests/fixtures/opencode-session.py) terminated the CLI after it used the new access token. On restart the CLI presented the replacement refresh token and delivered one reviewed test request. Restoring the old database produced a rejected renewal and zero deliveries.
+- Standalone status attempted to renew an expired credential. The simulated Console closed the connection without responding. The CLI exited successfully and left no SQLite sidecars. A fresh server using only the recovered database renewed with the replacement and delivered once. Keep [production status](ARCHITECTURE.md#isolated-opencode-device-login) offline.
+- When the CLI stopped before the renewal response, the restarted session was readable but its configured agent did not appear in 80 polls. The fixture withheld text. No renewal retry or model delivery was observed during that check. Later recovery remains unknown.
+
+### Verification of credential recovery
+
+The staged tree and clean main passed with Node 24.24.0, npm 10.9.9, `npm ci --offline --no-audit --no-fund` and checksum-verified Electron 45.8.1.
+
+- `node_modules/.bin/vitest run tests/contract/opencode-session.test.ts --reporter=verbose --silent=false` passed eight cases. The [Team](../tests/contract/opencode-team.test.ts) and [login](../tests/contract/opencode-login.test.ts) contracts passed six and one respectively. `npm run test:opencode-preflight` passed three cases. Five selected OpenCode cases passed in `cli-local.test.ts`.
+- `npm test -- --maxWorkers=1` passed 354 tests. `npm run bench:team` measured 207 and 174 ms. `npm run bench:og` retrieved 3/3 targets with 10/11 cache hits and an 8.86 ms warm median.
+- `RELAY_TEST_X11=1 npm run verify:foundation` passed runtime checks, types, lint, formatting, builds, 24 focused tests and 27 desktop cases with 11 conditional skips on private composited Xvfb. `npm run test:opencode-desktop` passed the simulated edit and undo.
+- `SOURCE_DATE_EPOCH=1798047101 npm run dist:linux:repro -- -c.electronDist="$zip"` produced two identical AppImages on clean main. Both matched the [retained alpha.19 image](#24-december-2026--alpha19-package-verification) byte for byte. SHA-256 was `adbe51d294438925afd8d64c23aa83dadc2914775dba699ca6cebc78fcc78d83`.
+
+### Remaining Phase 10 work
+
+Keep native OpenCode tasks disabled. Next, test concurrent attempts to refresh one synthetic login. Check whether a supported transport can serialize renewal, enforce the approved request and keep task history out of the dedicated profile. Do not promote a session database into a login. Live sign-in and external prompts need separate approval. [Physical Ember placement](EMBER-REVIEW.md#physical-monitors) requires two displays on composited Xorg. This host reported one connected display on Wayland.
+
+Both disposable checkouts and duplicate builds were removed. No VM was created. The project cache returned to 603 MiB with 86 GiB free. Existing release files were unchanged. The paused storage prototype at `1caa097` on `feat/storage-lifecycle` is the only local branch outside main. Follow the [standing limits](../AGENTS.md#storage-on-every-run). Do not run or merge that prototype.
+
+Resume with “Read AGENTS.md and the newest checkpoint. Continue Phase 10 with concurrent OpenCode renewal tests offline. Follow the storage limits.” Use high GPT-6.3 Astra effort for isolation and low for routine review.
+
 ## 26 December 2026 · Reviewed OpenCode Team turns
 
 **Tested main revision `4ded4777f86f915e79131a4f7fc9d95f943c659d` connects [Team approval and cancellation](ARCHITECTURE.md#reviewed-opencode-account-turns) to the [single-turn adapter](../src/core/adapters/opencode-account.ts).** Only the [offline contract](../tests/contract/opencode-team.test.ts) registers the account transport. It uses installed OpenCode 2.2.7 with a simulated Console and model. No live account, external prompt or change to the desktop's provider list.
