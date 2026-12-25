@@ -1,5 +1,30 @@
 # RELAY · alpha.19 candidate
 
+## 26 December 2026 · Isolated OpenCode delivery
+
+**Phase 10 remains open.** Tested main revision `fcd8e0165b261013be84dc3f24cb259b1d07909a` includes the [account adapter](../src/core/adapters/opencode-account.ts) and [offline delivery contract](../tests/contract/opencode-route.test.ts). The GitHub connector returned 404. Git fetch, feature push and fast-forward integration succeeded. The owner-paused local branch `feat/storage-lifecycle` at `1caa097` remains separate.
+
+- The [test transport](ARCHITECTURE.md#isolated-opencode-delivery) used installed OpenCode 2.2.7, two isolated networks and a host loopback model. Both the plain and synthetic bearer cases delivered one reviewed message. A 401, redirect or exact credential echo ended the turn after one request. None produced a reply or a second request.
+- The [simulated issuer](../tests/fixtures/opencode-renewal.py) retired a refresh token and dropped its response. A fresh CLI received a refusal when it presented the retired token. Both status commands exited successfully. RELAY withheld the prompt because issuance alone could not prove that the CLI received the replacement.
+- A [regression test](../tests/unit/opencode-account.test.ts) reproduced an authorization retry after the transport caught a denial. The adapter now closes that turn immediately. No second attempt can obtain the request body. The desktop still has no native OpenCode account transport. No real account sign-in or provider prompt ran.
+
+### Verification on clean main
+
+Used a private Git archive of the tested revision, Node 24.24.0, npm 10.9.9, `npm ci --offline --no-audit --no-fund` and checksum-verified Electron 45.8.1. The first staged command stopped after the CLI filter. Both the filter and the account suite passed on separate reruns and on clean main.
+
+- `npm test -- --maxWorkers=1` passed 364 tests. `npm run bench:team` measured 205 and 191 ms. `npm run bench:og` retrieved 3/3 targets from 1,204 nodes using 302 of 54,698 tokens with 10/11 cache hits and a 6.88 ms warm median.
+- Serial Vitest runs passed nine route, six Team, eight session, three renewal, one login and 24 simulated Codex account cases. `npm run test:opencode-preflight` passed three cases. The OpenCode filter in `cli-local.test.ts` passed five and excluded four. See the [offline commands](../README.md).
+- On private composited Xvfb, `RELAY_TEST_X11=1 npm run verify:foundation` passed runtime checks, types, lint, formatting, builds, 24 focused tests and 28 desktop cases with 10 conditional skips. `npm run test:opencode-desktop` passed the simulated edit and undo. Transient compositor warnings occurred during window teardown.
+- `SOURCE_DATE_EPOCH=1798047101 npm run dist:linux:repro -- -c.electronDist="$zip"` with `umask 0002` and `git -c tar.umask=0002 archive HEAD` produced two identical images. Both matched the [retained alpha.19 image](#24-december-2026--alpha19-package-verification) byte for byte. SHA-256 was `adbe51d294438925afd8d64c23aa83dadc2914775dba699ca6cebc78fcc78d83`. The extracted package passed offline SQLite and FTS5 startup, [empty profile](../tests/e2e/clean.spec.ts) and [reviewed OpenCode edit and undo](../tests/e2e/opencode.spec.ts) checks. No mounted guest was needed for this byte-identical package.
+
+### Remaining checks
+
+Only one physical display was connected. [Physical placement](EMBER-REVIEW.md#physical-monitors) still needs two on composited Xorg. The simulated recovery case proves that delivery stops after a lost rotation. Restoring access through a supported provider mechanism remains unverified. Keep native account tasks disabled. Live OpenCode sign-in and external submissions need separate approval.
+
+The staging and clean exports, scratch builds and extraction were removed. After cleanup, the project drive had 86 GiB free, `/tmp` had 3.4 GiB free, `.cache` used 603 MiB including short-lived diagnostics and unchanged release files used 3.5 GiB.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md on main. Continue Phase 10 from isolated OpenCode delivery. Keep storage development paused and native account tasks disabled.” Use low GPT-6.3 Astra effort for routine review and high for the remaining integration checks.
+
 ## 26 December 2026 · OpenCode profile locking
 
 **Tested main revision `fff78dcd47cb9e51b791458031e7b5fc8318d6a6` serializes [OpenCode profile checks and activation](ARCHITECTURE.md#concurrent-opencode-renewal).** The [terminal setup](../scripts/login-opencode.mjs) holds an advisory [directory lock](../src/core/adapters/opencode-profile.ts) through verification and any pending profile rename. A competing RELAY check reports a busy profile before opening the database. A different profile can proceed. Independent programs can ignore the lock.
