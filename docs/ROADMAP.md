@@ -2,6 +2,8 @@
 
 Build a long-term personal assistant that can pick up a conversation, remember decisions and coordinate the user's CLI agents. RELAY owns the history, approval rules and record of work. The user can replace any reasoning provider.
 
+Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phase. Automated artifact cleanup is paused at the owner's request.
+
 ## Verified locally
 
 - [x] 1. Desktop foundation, SQLite migrations, isolated workers and recovery

@@ -12,6 +12,15 @@ Start with [the latest checkpoint](docs/STATUS.md) and [the ten-phase roadmap](d
 - Keep new profiles empty in development and production. Isolate simulated agents and sample inputs in automated tests. Check the packaged app for demo content and preserve existing user profiles.
 - Distinguish local fixtures from authenticated integrations. The owner authorized their own accounts for RELAY integration tests through supported sign-in flows. Keep provider-native execution blocked where isolation cannot enforce permissions. Spending, external submissions and host changes require separate authorization. Keep personal details and credentials out of the repository.
 
+## Storage on every run
+
+The owner cleared a previous buildup of about 79 GB. Apply these limits across accounts and sessions. The owner paused the automated storage project. Follow these instructions manually and continue normal RELAY work unless explicitly asked to resume storage development.
+
+1. Before downloads, dependency installs, tests, builds or VMs, check free space on the actual filesystems with `df -h . /tmp`. Check `.cache/` and `release/` with `du -sh` when present. Estimate peak use, including concurrent jobs and both copies of a reproducible build. Warn below 20 GB. Below 15 GB, reclaim only verified disposable artifacts and recheck. Refuse intensive work below 5 GB or sooner if the estimate cannot fit. Report any block.
+2. Give each temporary environment a private directory, owner, purpose and deadline. Reuse pinned dependencies where safe. Avoid redundant VM images and full clones. Stop owned processes and remove temporary disks, guest filesystems, extracted AppImages and scratch builds on success, failure, timeout and interruption. Check for leftovers after a crash. Check space again before handoff and report significant leftovers.
+3. Remove disposable VM artifacts immediately. Keep other failed environments for at most 24 hours and diagnostic logs for 7 days unless explicitly preserved. Limit reusable caches to 5 GB and keep the latest two successful desktop versions. Apply retention only to verified RELAY-generated artifacts. Respect explicit preservation requests.
+4. Never remove source, Git metadata, World Tree or ObjectGraph memory (`.og`), persistent data, conversations, credentials, agent profiles, user files, active resources, preserved files or anything outside verified artifact roots. Verify ownership and inactivity, including other sessions and PID namespaces. Recheck paths and identities without following links. If uncertain, leave the item alone and report it. Never bulk-delete `.cache/` or `release/`. Preview candidates and get explicit confirmation for aggressive cleanup.
+
 ## Verification and Git
 
 1. Inspect the working tree, branches and remotes. Check upstream changes before editing. The expected origin is `https://github.com/Hozaifah47/RELAY.git`. Preserve user work and unrelated remotes.

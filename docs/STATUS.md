@@ -1,5 +1,30 @@
 # RELAY · alpha.19 candidate
 
+## 26 December 2026 · Reviewed OpenCode Team turns
+
+**Tested main revision `4ded4777f86f915e79131a4f7fc9d95f943c659d` connects [Team approval and cancellation](ARCHITECTURE.md#reviewed-opencode-account-turns) to the [single-turn adapter](../src/core/adapters/opencode-account.ts).** Only the [offline contract](../tests/contract/opencode-team.test.ts) registers the account transport. It uses installed OpenCode 2.2.7 with a simulated Console and model. No live account, external prompt or change to the desktop's provider list.
+
+- An approved turn delivered the reviewed message once. Stale, concurrent and replayed dispatches could not send another request. A retry after HTTP 503 reached the model only once.
+- Stop before delivery and a permission block while waiting each prevented delivery. Stop after delivery retained no reply. The CLI reported success on a denied read, but RELAY rejected the tool event.
+- The [session test](../tests/contract/opencode-session.test.ts) required the renewed synthetic token after expiry. Refused renewal produced zero model requests. Live login, provider-side revocation and safe persistence of rotated credentials remain unverified.
+
+### Clean verification of reviewed Team turns
+
+Used Node 24.24.0, npm 10.9.9 and a clean checkout of the tested tree. A missing npm package required `npm ci --prefer-offline --no-audit --no-fund`. The cached Electron 45.8.1 archive matched its checksum.
+
+- `node_modules/.bin/vitest run tests/contract/opencode-team.test.ts --reporter=verbose` passed six cases. The four session cases, [login](../tests/contract/opencode-login.test.ts), three preflight cases and five selected OpenCode CLI cases passed. One earlier login run rejected a pending database. Two isolated reruns and the clean checkout passed. The cause was not reproduced. The test now reports file metadata and SQLite sidecars on that failure.
+- `npm test -- --maxWorkers=1` passed 354 tests, including [14 adapter checks](../tests/unit/opencode-account.test.ts). `npm run bench:team` measured 206 and 162 ms. `npm run bench:og` retrieved 3/3 targets with 10/11 cache hits and a 6.16 ms warm median.
+- `RELAY_TEST_X11=1 npm run verify:foundation` passed runtime checks, types, lint, formatting, builds, 24 focused tests and 27 desktop cases with 11 conditional skips on private composited Xvfb. `npm run test:opencode-desktop` passed the simulated edit and undo.
+- `SOURCE_DATE_EPOCH=1798047101 npm run dist:linux:repro -- -c.electronDist="$zip"` produced two identical builds. Both matched the [verified alpha.19 AppImage](#24-december-2026--alpha19-package-verification) byte for byte. SHA-256 was `adbe51d294438925afd8d64c23aa83dadc2914775dba699ca6cebc78fcc78d83`.
+
+### Storage and next steps
+
+The owner cleaned the host and paused automated storage development. Follow [the standing limits](../AGENTS.md#storage-on-every-run) on every account. The local-only draft on `feat/storage-lifecycle` at `1caa097` is unverified. Do not merge or use it for cleanup. A process in a different PID namespace can appear inactive. This run removed its disposable checkout and duplicate build outputs. The project cache held about 603 MiB after cleanup and 92 GB was free. Existing release files were left alone. No VM was created.
+
+Continue Phase 10 with isolated restart tests for rotated credentials and interrupted renewal. Keep native account tasks disabled. [Physical Ember placement](EMBER-REVIEW.md#physical-monitors) still requires two displays on composited Xorg.
+
+Resume with “Read AGENTS.md and the latest checkpoint. Continue Phase 10 from reviewed OpenCode Team turns. Keep provider tests offline and follow the storage limits.” Use low GPT-6.3 Astra effort for routine review and high for isolation checks.
+
 ## 25 December 2026 · OpenCode OAuth delivery
 
 **Tested main revision `b13ddac7bf2763db9b378a823fa7637f8d443351` adds [offline OAuth delivery checks](ARCHITECTURE.md#opencode-oauth-delivery).** The [contract](../tests/contract/opencode-session.test.ts) uses installed OpenCode 2.2.7, a [simulated Console](../tests/fixtures/opencode-device.py) and a [private model](../tests/fixtures/opencode-session.py). Only the temporary database crosses from the login home to the server home. The test denies organization configuration at session startup. No real account or host profile was used and no live prompts were sent.
