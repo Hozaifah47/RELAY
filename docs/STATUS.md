@@ -1,5 +1,26 @@
 # RELAY · alpha.19 candidate
 
+## 26 December 2026 · Required OpenCode renewal evidence
+
+**Phase 10 remains open.** Tested main revision `96b208be80ed90a745a077c79e9d179772d75f9c`. The GitHub connector returned 404. Native Git push and fast-forward integration succeeded. All 87 remote branch tips at verification were on main. The paused local storage prototype remains separate at `1caa097`.
+
+Two regression tests failed before the fix. The [login verifier](../scripts/login-opencode.mjs) accepted an OAuth connection flagged for sign-in. The [account adapter](../src/core/adapters/opencode-account.ts) opened a session when the transport omitted renewal. The verifier now rejects any reported connection status, including the [documented](https://opencode.ai/docs/build/api) `needs_auth` warning. A [synthetic status response](../tests/fixtures/opencode-login.mjs) blocked replacement without revealing the provider message or URL.
+
+Every [reviewed account turn](ARCHITECTURE.md#reviewed-opencode-account-turns) now requires matching renewal and task evidence. The [Team test](../tests/contract/opencode-team.test.ts) used installed OpenCode 2.2.7 with a simulated issuer and a separate task network. When the issuer retired the token and dropped the reply, Team recorded a credential failure, opened zero task sessions and delivered zero prompts. A second dispatch of the review was refused.
+
+### Clean verification of 96b208b
+
+- Checked every file from `git -c tar.umask=0002 archive HEAD` against the index. Used Node 24.24.0, npm 10.9.9, `npm ci --offline --no-audit --no-fund` and checksum-verified Electron 45.8.1.
+- `npm test -- --maxWorkers=1` passed 366 tests. `npm run bench:team` measured 176 and 169 ms. `npm run bench:og` retrieved 3/3 targets from 1,204 nodes using 300 of 54,696 tokens with 10/11 cache hits and a 6.24 ms warm median.
+- Serial Vitest runs for `tests/contract/opencode-{team,route,renewal,login}.test.ts` passed 7, 9, 3 and 2 cases respectively. `npm run test:opencode-preflight` passed 3 cases.
+- On private composited Xvfb, `RELAY_TEST_X11=1 npm run verify:foundation` passed runtime, types, lint, formatting, builds, 24 focused tests and 28 desktop cases with 10 conditional skips. `npm run test:opencode-desktop` passed the reviewed edit and undo. X11 teardown and terminal color warnings occurred.
+- `SOURCE_DATE_EPOCH=1798047101 npm run dist:linux:repro -- -c.electronDist="$zip"` with `umask 0002` produced two images identical to retained alpha.19. SHA-256 was `adbe51d294438925afd8d64c23aa83dadc2914775dba699ca6cebc78fcc78d83`. The extracted package passed offline startup, SQLite, FTS5, [empty profile](../tests/e2e/clean.spec.ts) and [OpenCode edit and undo](../tests/e2e/opencode.spec.ts) tests.
+- Removed the staging and main exports, builds and extraction. Project drive free space was 86 GiB and `/tmp` had 3.4 GiB free. Cache used 603 MiB including short-lived logs. Retained releases used 3.5 GiB.
+
+### Remaining work
+
+No live device login or external prompt ran. The desktop still has no native OpenCode account transport. With separate approval, check [dedicated device login](RELAY-CORE.md#dedicated-opencode-login) and offline verification. A saved connection cannot prove live renewal. Require provider-supported renewal evidence, recovery and credential isolation before enabling tasks. Submissions require a separate decision. [Physical Ember placement](EMBER-REVIEW.md#physical-monitors) needs two extended displays on composited Xorg. The host still had one display on Wayland.
+
 ## 26 December 2026 · Fresh OpenCode sign-in
 
 **Phase 10 remains open.** Tested main revision `56c5e671b1bb8bba89a61f9d7b2ef69aa04e4b21` adds [explicit sign-in after failed renewal](RELAY-CORE.md#dedicated-opencode-login). The GitHub connector returned 404. Git push and fast-forward integration succeeded. All 85 remote tips at verification were on main. The paused local prototype `feat/storage-lifecycle` at `1caa097` remains separate.
