@@ -1,5 +1,27 @@
 # RELAY · alpha.19 candidate
 
+## 25 December 2026 · OpenCode OAuth delivery
+
+**Tested main revision `b13ddac7bf2763db9b378a823fa7637f8d443351` adds [offline OAuth delivery checks](ARCHITECTURE.md#opencode-oauth-delivery).** The [contract](../tests/contract/opencode-session.test.ts) uses installed OpenCode 2.2.7, a [simulated Console](../tests/fixtures/opencode-device.py) and a [private model](../tests/fixtures/opencode-session.py). Only the temporary database crosses from the login home to the server home. The test denies organization configuration at session startup. No real account or host profile was used and no live prompts were sent.
+
+- After HTTP 503, the CLI made two attempts. The control delivered both. Consuming the approval before forwarding limited delivery to one.
+- A different destination, session, model or message delivered nothing. Revoking a pending approval after the test server received the request also prevented delivery. The HTTP 307 redirect target received nothing.
+- Direct TCP connections worked in the key control and failed before and after the OAuth session. The test server created a socket pair for each accepted OAuth request. The simulated model required the device token and received the reviewed body without CLI tracing or session headers.
+- The text case returned the expected reply. A requested file read did not run, but the CLI still reported success. A successful session alone cannot establish task completion.
+
+### Verification of OAuth delivery
+
+Repeated acceptance on a clean local clone of main with Node 24.24.0, npm 10.9.9, `npm ci --offline --no-audit --no-fund` and the checksum-verified Electron 45.8.1 archive. After an interruption, the desktop and package checks resumed on that same clean revision.
+
+- `node_modules/.bin/vitest run tests/contract/opencode-session.test.ts --reporter=verbose --silent=false` passed both isolated sessions. The [login contract](../tests/contract/opencode-login.test.ts) passed, `npm run test:opencode-preflight` passed three cases and the OpenCode selection in `tests/contract/cli-local.test.ts` passed five.
+- `npm test -- --maxWorkers=1` passed 340 tests. `npm run bench:team` measured 289 and 213 ms. `npm run bench:og` retrieved 3/3 targets with 10/11 cache hits and a 7.8 ms warm median.
+- On private composited Xvfb, `RELAY_TEST_X11=1 npm run verify:foundation` passed the runtime checks, types, lint, formatting, builds, 24 focused tests and 27 desktop cases with 11 conditional skips. `npm run test:opencode-desktop` passed the simulated edit and undo.
+- `SOURCE_DATE_EPOCH=1798047101 npm run dist:linux:repro -- -c.electronDist="$zip"` produced two byte-identical builds matching the [mounted alpha.19 image](#24-december-2026--alpha19-package-verification). SHA-256 was `adbe51d294438925afd8d64c23aa83dadc2914775dba699ca6cebc78fcc78d83`.
+
+Only tests and documentation changed. Native account tasks stay disabled. The offline check enforces a local approval in the test server. Live login, provider revocation and refresh remain unverified. Next, exercise RELAY’s own approval and cancellation paths against the simulated service and reject tool events even on a successful CLI outcome. [Physical Ember placement](EMBER-REVIEW.md#physical-monitors) requires two displays on composited Xorg. No stable release was tagged.
+
+Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md. Continue Phase 10 from the offline OAuth delivery tests. Connect approval and cancellation to the simulated route. Keep native account tasks disabled and send no live prompts.” Use low GPT-6.3 Astra effort for routine review and high for isolation and hardware checks.
+
 ## 25 December 2026 · Isolated OpenCode device login
 
 **Tested main revision `099cb53f4686d71ba1d0dc2e1ff9e16da3264046` adds `npm run login:opencode`.** The [command](../scripts/login-opencode.mjs) uses OpenCode 2.2.7 standalone device sign-in with a private profile. `--status` checks saved OAuth metadata offline. `--resume` rechecks a pending login before activation. The desktop does not use the credential. See the [operator instructions](RELAY-CORE.md#dedicated-opencode-login) and [isolation details](ARCHITECTURE.md#isolated-opencode-device-login).
