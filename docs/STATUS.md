@@ -1,4 +1,29 @@
-# RELAY · alpha.19 candidate
+# RELAY · alpha.20
+
+## 26 December 2026 · Live Antigravity conversation
+
+**Personal chat verified on the packaged desktop. Phase 10 remains open.** Tested and pushed main revision `b08126d3a2e8c99d70453e215f6dc613ed082ccf`. The GitHub connector returned 404. Native Git push and fast-forward integration succeeded. All 89 remote tips at verification were included. The paused local prototype `feat/storage-lifecycle` at `1caa097` stays separate.
+
+### Talking to RELAY
+
+The installed desktop shortcut opens `release/desktop-alpha.20/relay-ember`. Quit an older process fully first. Click **Connect Antigravity** and approve the account check. Choose **Gemini Hydrogen (High)**, then **Start continuous chat** and **Start chat**. Press Enter for each new message. The grant ends after 30 minutes, on restart or when you choose **End chat**. [Personal chat](RELAY-CORE.md#continuous-personal-chat) starts offline each launch. Earlier messages remain available locally.
+
+The installed Antigravity CLI moved to 1.6.3. The old 1.6.1-only check left continuous chat unavailable. The [updated adapter](../src/core/adapters/antigravity.ts) accepted strict startup on 1.6.3 and kept tool-enabled agent tasks preview-only. The [packaged live check](ANTIGRAVITY.md#verified-surface) used a fresh app profile, default instructions and the dedicated account. Both approved Hydrogen High replies completed. The second recalled the word from the first message. Both approvals are spent. Do not replay them.
+
+### Clean verification of b08126d
+
+- Used Node 24.24.0, npm 10.9.9 and a checksum-verified Electron 45.8.1 archive. Checked each file of `git -c tar.umask=0002 archive HEAD` against the index and ran `npm ci --offline --no-audit --no-fund`.
+- `npm test -- --maxWorkers=1` passed 367 tests. `npm run bench:team` took 184 and 174 ms. `npm run bench:og` retrieved 3/3 targets from 1,204 nodes with 297 of 54,693 tokens, 10/11 cache hits and a 6.3 ms warm median.
+- `npm run test:antigravity-local` passed five cases. Before integration, `npm run test:antigravity-catalog` returned eight models and two quota windows. `npm run test:antigravity-preflight` reproduced the original failure and passed after the fix. Both startup checks wrote zero prompt bytes.
+- On private composited Xvfb, `RELAY_TEST_X11=1 npm run verify:foundation` passed runtime, type, lint, formatting, build and 24 focused checks. Desktop tests passed 28 with 10 conditional skips. With `RELAY_TEST_CLI=1`, the Core and provider suites passed all six, including the [360 px connection check](../tests/e2e/provider.spec.ts).
+- With `umask 0002`, `SOURCE_DATE_EPOCH=1798240681 npm run dist:linux:repro -- -c.electronDist="$zip"` produced two identical images. SHA-256 was `621acc3c8f53702983c427a404dd7d06997aeedfaa9aab0121736723db6d810b`. The first virtual window manager did not become ready. A new display passed standalone SQLite, FTS5 and offline startup plus eight packaged checks across clean, Core, provider and OpenCode suites. The first live harness stopped at a selector timeout before sending anything. The corrected selector verified the exact model before both sends. X11 logged transient teardown warnings.
+- The installed launcher passed seven clean, Core and provider checks. The approved shortcut update changed only the executable path. Desktop validation and GNOME trust checks passed. The previous shortcut is backed up in the ignored local launcher backup directory. Alpha.18 and the existing user profile remain in place. Both disposable exports and the live test profile were removed. The retained alpha.20 install uses 420 MiB. Free space was 86 GiB on the project drive and 3.3 GiB on `/tmp`. Cache used 604 MiB and release files used 3.9 GiB.
+
+### OpenCode and remaining release work
+
+The owner completed the approved [OpenCode 2.2.7 device sign-in](RELAY-CORE.md#dedicated-opencode-login). A second offline status check passed with owner-only permissions and an unchanged database. No OpenCode prompt ran. A separate offline comparison used copies of one synthetic login. Successful renewal, HTTP 403 and a dropped reply produced identical JSON and exit code zero. Only the successful case presented the replacement. An explicit `invalid_grant` response produced a connection status warning. Keep native account tasks disabled pending supported evidence of renewal, credential isolation and recovery without replay.
+
+The host still had one display on Wayland. [Physical Ember placement](EMBER-REVIEW.md#physical-monitors) needs two extended displays on composited Xorg. Repeat final verification after any subsequent code changes.
 
 ## 26 December 2026 · Required OpenCode renewal evidence
 

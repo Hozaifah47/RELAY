@@ -129,7 +129,7 @@ Missing usage authorization, an exhausted limit, an API key login, an unsupporte
 
 ### Dedicated OpenCode login
 
-**Sign-in only.** The desktop cannot submit tasks with this credential. Local and OpenCode-API tasks use their existing separate routes. The offline test covers the installed OpenCode 2.2.7 CLI on Ubuntu x64 with a simulated Console service. Live login remains unverified.
+**Sign-in only.** The desktop cannot submit tasks with this credential. Local and OpenCode-API tasks use their existing separate routes. OpenCode 2.2.7 completed [live device sign-in and offline verification](STATUS.md#opencode-and-remaining-release-work) on Ubuntu x64. Renewal and task delivery tests still use simulated services.
 
 1. For an optional live login, use a private terminal at the repository root with the pinned Node toolchain and Bubblewrap. Run `npm run login:opencode`. The installed CLI contacts OpenCode Console. Follow its device instructions on the trusted OpenCode site. Keep the code private. No model task runs.
 2. Run `npm run login:opencode -- --status` to check for a saved OAuth connection offline. This cannot check expiry, revocation, billing or model access. An API key alone fails the check. A connection with a `needs_auth` or unknown status also fails. RELAY keeps the provider message and URL out of the terminal. If reauthentication fails verification, the active profile stays in place. Repeating the setup command with an existing profile only checks that profile.

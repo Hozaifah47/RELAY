@@ -24,6 +24,8 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 - [x] Run tests, benchmarks and Linux packaging from a [clean main checkout](STATUS.md). Verify mounted sandboxed startup, private X11, virtual monitor changes and the desktop launcher.
 - [x] Verify dedicated Antigravity login, model and quota discovery. Require an empty tool list for agent tasks. Check strict mode and deny tools for 1.6.1 chat.
 - [x] Verify [Antigravity startup](ANTIGRAVITY.md#startup-check) with no prompt. Confirm isolated agent discovery and recheck permissions before writing to stdin.
+- [x] Restore strict personal chat for Antigravity 1.6.3. Verify [two live Hydrogen High replies](STATUS.md#26-december-2026--live-antigravity-conversation), follow-up recall, disconnect, reproducible alpha.20 packages and the installed desktop shortcut. Both live message approvals are spent.
+- [x] Verify [OpenCode Console device login](STATUS.md#opencode-and-remaining-release-work) with the dedicated profile, repeat offline verification and confirm the database stays unchanged.
 - [x] Run a real local conversation and delegated text task through the packaged app. Verify continuity after switching models.
 - [x] Keep a scoped task history with interruption recovery and no automatic resubmission.
 - [x] Run installed Codex App Server and OpenCode ACP with a [reviewed loopback model](RELAY-CORE.md#local-cli-tasks). Verify exact forwarding, stream completion, cancellation, independent sessions and access revocation before sending. Keep signed-in accounts and project folders outside the CLI.
@@ -74,7 +76,7 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 | Check | When it can run | Evidence needed |
 | --- | --- | --- |
 | Physical Ember placement | Two extended physical displays on a composited Xorg desktop | Run [the attended check](EMBER-REVIEW.md#physical-monitors). Record desktop, GPU, placement, unplug, live scaling and restore. |
-| Native OpenCode account support | [Team](ARCHITECTURE.md#reviewed-opencode-account-turns), [restart](ARCHITECTURE.md#opencode-credential-recovery), [concurrency](ARCHITECTURE.md#concurrent-opencode-renewal), [delivery](ARCHITECTURE.md#isolated-opencode-delivery) and [replacement](ARCHITECTURE.md#fresh-opencode-sign-in) checks use simulated services. | Verify live device login, provider-supported renewal evidence, credential isolation and recovery without replaying the prompt. Keep native account tasks disabled. Live sign-in and submissions require separate approval. |
+| Native OpenCode account support | [Team](ARCHITECTURE.md#reviewed-opencode-account-turns), [restart](ARCHITECTURE.md#opencode-credential-recovery), [concurrency](ARCHITECTURE.md#concurrent-opencode-renewal), [delivery](ARCHITECTURE.md#isolated-opencode-delivery) and [replacement](ARCHITECTURE.md#fresh-opencode-sign-in) checks use simulated services. | Verify provider-supported renewal evidence, credential isolation and recovery without replaying the prompt. Keep native account tasks disabled. New live sign-ins and submissions require separate approval. |
 
 Repeat clean acceptance and packaging if the integrated code changes. Complete the outstanding release checks before tagging a stable version.
 
