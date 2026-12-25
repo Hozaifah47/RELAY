@@ -50,7 +50,8 @@ function renewalMounts(mode: Mode, profile?: string) {
   if (
     mode === "renew-task" ||
     mode === "renew-expired-task" ||
-    mode === "route-task"
+    mode === "route-task" ||
+    mode === "team"
   )
     return [
       "--dir",

@@ -1,4 +1,4 @@
-// Replace only the network leg of setup. No production switch accepts a test server.
+// Simulate Console and selected verification faults outside production.
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -8,7 +8,27 @@ import { openCodeSetup } from "../../scripts/login-opencode.mjs";
 await setup({
   ...openCodeSetup,
   verify(spec) {
-    if (process.env.TEST_FAULT === "reject") return false;
+    if (process.env.TEST_FAULT === "needs_auth") {
+      // A successful command can still report a connection that needs sign-in.
+      const connection = {
+        type: "credential",
+        id: "cred_private",
+        method: "oauth",
+        status: {
+          status: "needs_auth",
+          message: "private provider message",
+          url: "https://example.invalid/private",
+        },
+      };
+      return openCodeSetup.verify({
+        ...spec,
+        command: "/usr/bin/printf",
+        args: [
+          "%s",
+          JSON.stringify([{ id: "opencode", connections: [connection] }]),
+        ],
+      });
+    }
     const verified = openCodeSetup.verify(spec);
     if (process.env.TEST_FAULT === "pending")
       mkdirSync(join(dirname(spec.profile), "relay-opencode.pending"));

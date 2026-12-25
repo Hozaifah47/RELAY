@@ -6,18 +6,14 @@ import { ModelError } from "./model";
 // The transport owns the credential. Send only the body returned by authorize.
 // No account transport is registered by the desktop.
 export type OpenCodeSession = {
+  renew(): Promise<unknown>;
+  open(): Promise<{ session: string; presented: unknown }>;
   exchange(
     prompt: string,
     authorize: (request: unknown) => string,
   ): Promise<unknown>;
   close(): void;
-} & (
-  | { open(): Promise<string> }
-  | {
-      renew(): Promise<unknown>;
-      open(): Promise<{ session: string; presented: unknown }>;
-    }
-);
+};
 
 // Evidence belongs to one locked renewal. Only a trusted service observer
 // may supply it. Never accept a CLI status code or a model's assertion.
@@ -65,7 +61,7 @@ export function reviewedOpenCodeTurn(
 ): AgentAdapter {
   let state: "new" | "opening" | "ready" | "running" | "closed" = "new";
   let session: string;
-  let checkRenewal: (() => void) | undefined;
+  let checkRenewal: () => void;
   function check() {
     if (state === "closed") throw new ModelError("cancelled");
     recheck();
@@ -87,17 +83,15 @@ export function reviewedOpenCodeTurn(
       state = "opening";
       try {
         check();
-        if ("renew" in transport) {
-          const verify = verifyOpenCodeRenewal(await transport.renew());
-          check();
-          const task = await transport.open();
-          session = task.session;
-          const presented = task.presented;
-          checkRenewal = () => verify(presented);
-          checkRenewal();
-        } else {
-          session = await transport.open();
-        }
+        if (typeof transport.renew !== "function")
+          throw new ModelError("credentials");
+        const verify = verifyOpenCodeRenewal(await transport.renew());
+        check();
+        const task = await transport.open();
+        session = task.session;
+        const presented = task.presented;
+        checkRenewal = () => verify(presented);
+        checkRenewal();
         check();
         if (
           typeof session !== "string" ||
@@ -123,11 +117,11 @@ export function reviewedOpenCodeTurn(
       });
       try {
         check();
-        checkRenewal?.();
+        checkRenewal();
         const raw = await transport.exchange(prompt, (request) => {
           try {
             check();
-            checkRenewal?.();
+            checkRenewal();
             if (spent || !expected.safeParse(request).success)
               throw new ModelError("policy");
           } catch (error) {

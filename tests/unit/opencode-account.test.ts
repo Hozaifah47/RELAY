@@ -18,6 +18,20 @@ const reply = {
   replies: ["ok"],
 };
 
+it("refuses a transport that has no way to prove renewal", async () => {
+  const open = vi.fn(async () => request.session);
+  const close = vi.fn();
+  const agent = reviewedOpenCodeTurn(
+    { open, exchange: vi.fn(), close } as unknown as OpenCodeSession,
+    request.destination,
+    request.model,
+    () => {},
+  );
+  await expect(agent.open()).rejects.toMatchObject({ kind: "credentials" });
+  expect(open).not.toHaveBeenCalled();
+  expect(close).toHaveBeenCalledOnce();
+});
+
 it("requires independent evidence of renewal and matching task credentials", () => {
   const issued = "a".repeat(64);
   const other = "b".repeat(64);
@@ -141,9 +155,19 @@ async function start(
   exchange: OpenCodeSession["exchange"],
   recheck: () => void = () => {},
 ) {
+  const issued = "f".repeat(64);
   const close = vi.fn();
   const agent = reviewedOpenCodeTurn(
-    { open: async () => request.session, exchange, close },
+    {
+      renew: async () => ({
+        issued,
+        observed: issued,
+        expiresAt: Date.now() + 60000,
+      }),
+      open: async () => ({ session: request.session, presented: issued }),
+      exchange,
+      close,
+    },
     request.destination,
     request.model,
     recheck,

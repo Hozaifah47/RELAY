@@ -25,6 +25,8 @@ export const deviceConnections = z.tuple([
         type: z.literal("credential"),
         id: z.string().startsWith("cred_").min(6),
         method: z.literal("oauth"),
+        // OpenCode can keep a credential listed while requiring sign-in.
+        status: z.never().optional(),
       }),
     ]),
   }),

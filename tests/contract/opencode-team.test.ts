@@ -7,13 +7,15 @@ import { reviewedOpenCodeTurn } from "../../src/core/adapters/opencode-account";
 import { Delegation } from "../../src/core/delegation";
 import { Relay } from "../../src/core/relay";
 import type { AgentProvider } from "../../src/core/routing";
-import { sessionSandbox, launchSession } from "../fixtures/opencode-sandbox";
+import { renew, launchTask } from "../fixtures/opencode-account";
+import { sessionSandbox } from "../fixtures/opencode-sandbox";
 
 const endpoint = "http://127.0.0.1:9821/v1/chat/completions";
 const provider = "OpenCode-OAuth-Test";
 const id = "big-pickle";
 
 it.each([
+  ["lost renewal", "text", "failed", "credentials", 0],
   ["text", "text", "completed", undefined, 1],
   ["tool", "tool", "failed", "policy", 1],
   ["retry", "guarded", "failed", "interrupted", 1],
@@ -25,6 +27,9 @@ it.each([
   async (scenario, response, status, failure, count) => {
     const sandbox = sessionSandbox("team");
     const home = mkdtempSync(join(tmpdir(), "relay-oc-team-"));
+    const profile = mkdtempSync(join(home, "login-"));
+    const lost = scenario === "lost renewal";
+    let renewals = 0;
     const core = new Relay(home, "migrations");
     const signal = new AbortController().signal;
     const pending: unknown[] = [];
@@ -66,17 +71,22 @@ it.each([
         };
       },
       create(model, recheck) {
-        let peer: ReturnType<typeof launchSession> | undefined;
+        let peer: ReturnType<typeof launchTask> | undefined;
         return reviewedOpenCodeTurn(
           {
+            async renew() {
+              renewals++;
+              return renew(lost ? "rotate-drop" : "issue", profile);
+            },
             async open() {
-              peer = launchSession(sandbox, () => deliveries++);
+              peer = launchTask(profile, sandbox, () => deliveries++);
               exits.push(peer.done);
               const { stdin, read } = peer;
               stdin.write(JSON.stringify(response) + "\n");
+              const presented = await read();
               const session = await read();
               if (typeof session !== "string") throw Error("Missing session");
-              return session;
+              return { session, presented };
             },
             async exchange(prompt, authorize) {
               if (!peer) throw Error("No open session");
@@ -142,16 +152,21 @@ it.each([
       await vi.waitFor(() => expect(task.status).not.toBe("running"), {
         timeout: 26000,
       });
-      expect(exits).toHaveLength(1);
+      expect(renewals).toBe(1);
+      expect(exits).toHaveLength(lost ? 0 : 1);
       await Promise.all(exits);
-      expect(pending).toEqual([
-        {
-          session: expect.stringMatching(/^ses_/),
-          destination: endpoint,
-          model: id,
-          prompt: wire,
-        },
-      ]);
+      expect(pending).toEqual(
+        lost
+          ? []
+          : [
+              {
+                session: expect.stringMatching(/^ses_/),
+                destination: endpoint,
+                model: id,
+                prompt: wire,
+              },
+            ],
+      );
       expect(permits).toBe(count);
       expect(deliveries).toBe(count);
       expect(task.status).toBe(status);
@@ -163,7 +178,8 @@ it.each([
         provider,
       });
       await expect(send()).rejects.toThrow("Review");
-      expect(exits).toHaveLength(1);
+      expect(renewals).toBe(1);
+      expect(exits).toHaveLength(lost ? 0 : 1);
     } finally {
       agents.clear();
       core.db.close();

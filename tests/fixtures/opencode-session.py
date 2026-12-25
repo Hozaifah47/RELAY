@@ -23,7 +23,7 @@ RESTART = SAVED or MODE in ("stale", "interrupted")
 REFRESH = RESTART or MODE in ("refresh", "expired")
 ROUTED = MODE == "route-task"
 TEAM = MODE == "team" or ROUTED
-SNAPSHOT = MODE in ("renew-task", "renew-expired-task") or ROUTED
+SNAPSHOT = MODE in ("renew-task", "renew-expired-task") or TEAM
 FILE = "/tmp/work/fixture.txt"
 MARKER = secrets.token_hex(16)
 MODEL = {"providerID": "relay", "id": "reviewed", "variant": "default"}
@@ -329,10 +329,10 @@ def built_in_case(model, gate, case):
     path = prepare(model, True, "single", BUILTIN)
     gate.session = path.split("/")[1]
     if TEAM:
-        if ROUTED:
-            assert model.access.wait(4), "No credential presented by task"
-            gate.key = model.access.token
-            print(json.dumps(hashlib.sha256(gate.key.encode()).hexdigest()), flush=True)
+        assert model.access.wait(4), "No credential presented by task"
+        gate.key = model.access.token
+        model.access = gate.key
+        print(json.dumps(hashlib.sha256(gate.key.encode()).hexdigest()), flush=True)
         print(json.dumps(gate.session), flush=True)
         prompt = json.loads(sys.stdin.readline())
         assert isinstance(prompt, str) and 0 < len(prompt) <= 32000
@@ -607,7 +607,7 @@ def oauth_session():
 
         class TaskConsole(SessionConsole):
             def do_GET(self):
-                if ROUTED and self.path == "/console/api/v2/config":
+                if TEAM and self.path == "/console/api/v2/config":
                     bearer, = self.headers.get_all("Authorization")
                     assert bearer.startswith("Bearer ") and not presented.is_set()
                     presented.token = bearer[7:]
@@ -616,9 +616,9 @@ def oauth_session():
 
         with http.server.HTTPServer(("127.0.0.1", 8532), TaskConsole) as console:
             threading.Thread(target=console.serve_forever, daemon=True).start()
-            report = main(presented if ROUTED else runpy.run_path("/renewal.py")["ACCESS"])
+            report = main(presented if TEAM else runpy.run_path("/renewal.py")["ACCESS"])
             console.shutdown()
-            expected = (("GET", "/console/api/v2/config") if MODE == "renew-task" or ROUTED
+            expected = (("GET", "/console/api/v2/config") if MODE == "renew-task" or TEAM
                         else ("POST", "/console/auth/device/token"))
             assert set(blocked) == {expected} and not renewals
             return report

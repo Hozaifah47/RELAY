@@ -1,7 +1,6 @@
-import { spawnSync } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { closeSync, constants, mkdtempSync, openSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,58 +8,8 @@ import { expect, it } from "vitest";
 import { stopGroup } from "../../src/core/adapters/isolation";
 import { reviewedOpenCodeTurn } from "../../src/core/adapters/opencode-account";
 import { withOpenCodeProfile } from "../../src/core/adapters/opencode-profile";
-import {
-  launchSession,
-  sessionSandbox,
-  type RouteMode,
-} from "../fixtures/opencode-sandbox";
-
-function renew(
-  mode: Exclude<RouteMode, "route-task">,
-  profile: string,
-  synthetic?: string,
-) {
-  const box = sessionSandbox(mode, profile);
-  expect(box.args).not.toContain("--share-net");
-  const result = spawnSync(box.command, box.args, {
-    cwd: "/tmp",
-    env: box.env,
-    input: (synthetic ?? "") + "\n",
-    timeout: 40000,
-    encoding: "utf8",
-    killSignal: "SIGKILL",
-  });
-  if (result.error) throw result.error;
-  if (
-    synthetic &&
-    (result.stdout.includes(synthetic) || result.stderr.includes(synthetic))
-  )
-    throw Error("Renewal exposed a credential");
-  expect(result.status, result.stderr).toBe(0);
-  expect(result.stderr).toBe("");
-  const report = JSON.parse(result.stdout);
-  expect(report.status).toBe(0);
-  if (synthetic)
-    expect(report.evidence.issued).toBe(
-      createHash("sha256").update(synthetic).digest("hex"),
-    );
-  return report.evidence;
-}
-
-function task(profile: string) {
-  const box = sessionSandbox("route-task");
-  expect(box.args).not.toContain("--share-net");
-  expect(box.args).not.toContain(profile);
-  const fd = openSync(
-    join(profile, "opencode.db"),
-    constants.O_RDONLY | constants.O_NOFOLLOW,
-  );
-  try {
-    return launchSession(box, undefined, fd);
-  } finally {
-    closeSync(fd);
-  }
-}
+import { sessionSandbox } from "../fixtures/opencode-sandbox";
+import { renew, launchTask } from "../fixtures/opencode-account";
 
 const model = "big-pickle";
 const prompt = "One synthetic request";
@@ -143,7 +92,7 @@ it.each([
         throw Error("Missing loopback address");
       const endpoint = "http://127.0.0.1:" + addr.port + "/v1/chat/completions";
       const result = await withOpenCodeProfile(profile, async () => {
-        let peer: ReturnType<typeof task> | undefined;
+        let peer: ReturnType<typeof launchTask> | undefined;
         const agent = reviewedOpenCodeTurn(
           {
             async renew() {
@@ -156,7 +105,7 @@ it.each([
               return renew(mode, profile, synthetic);
             },
             async open() {
-              peer = task(profile);
+              peer = launchTask(profile, sessionSandbox("route-task"));
               peer.stdin.write(addr.port + '\n"text"\n');
               const observed = await peer.read();
               const session = await peer.read();

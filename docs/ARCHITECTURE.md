@@ -179,12 +179,15 @@ Revocation here cancels a pending local approval. It cannot recall an already de
 
 The [account adapter](../src/core/adapters/opencode-account.ts) handles one fresh session and one turn. Only the [Team contract](../tests/contract/opencode-team.test.ts) registers a provider for it. The desktop has no account transport and does not load a saved OpenCode login.
 
-The test uses [Team dispatch](../src/core/delegation.ts) and its normal review, permission checks and SQLite history. The test provider requires explicit selection. A stale digest cannot start the CLI. Two concurrent dispatches of one review start one session. Each case checks the final receipt and refuses replay.
+The test uses [Team dispatch](../src/core/delegation.ts) and its normal review, permission checks and SQLite history. The test provider requires explicit selection. A stale digest cannot start the CLI. Two concurrent dispatches of one review initiate one renewal. Each case checks the final receipt and refuses replay.
+
+Every transport must supply renewal evidence. The [shared test transport](../tests/fixtures/opencode-account.ts) renews a synthetic login in one isolated network and opens the task from a copy of the database in another. The adapter checks that the simulated issuer observed the new credential and the task presented the same credential. The adapter checks expiry again before the prompt and before delivery. A transport without a renewal operation cannot start a session.
 
 Inside [Bubblewrap](../tests/fixtures/opencode-sandbox.ts), the simulated provider waits before opening its private model connection. It sends the session ID, destination, model and user message over a pipe. The adapter checks those fields against the opened session and reviewed task, rechecks Team permissions and consumes the approval before allowing delivery. The credential stays inside the sandbox.
 
 | Case | Model deliveries | Team outcome |
 | --- | ---: | --- |
+| Renewal response lost after rotation | 0 | Credential failure before a task opens |
 | Approved text | 1 | Completed with the expected reply |
 | Stop before delivery | 0 | Cancelled |
 | Block OpenCode while the request waits | 0 | Failed permission check |
@@ -236,6 +239,8 @@ The simulated issuer also retires the refresh token before dropping a renewal re
 The test harness controls the synthetic issuer, credential and model. These results establish neither live account authentication nor restoration of a lost replacement token. Live use needs a supported way to verify renewal and recover or require a new sign-in without replaying a prompt. The desktop does not register this transport.
 
 ### Fresh OpenCode sign-in
+
+The [CLI](https://opencode.ai/docs/cli/commands/) supports listing connections as JSON. The [OpenCode API](https://opencode.ai/docs/build/api) defines an optional connection status for credentials requiring authentication. RELAY accepts a single saved Console OAuth connection with no status field. An explicit warning or an unknown status blocks verification. The [status parser tests](../tests/unit/opencode-login.test.mjs) cover these cases. A missing warning gives no evidence that renewal succeeded. RELAY avoids credential export and the credential list API because both expose secret values.
 
 The [setup helper](../scripts/login-opencode.mjs) supports [explicit replacement](RELAY-CORE.md#dedicated-opencode-login). Only an interactive device login can start it. The helper locks the current directory, creates and locks a private sibling, and mounts only that sibling for device login. It checks the new database through a separate offline CLI process. Before exchanging directories, it rechecks both directory identities, both database revisions, the binary and the absence of a pending login. The locks coordinate cooperating RELAY processes. They cannot prevent arbitrary changes by other programs running as the same user.
 

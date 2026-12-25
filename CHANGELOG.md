@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject saved OpenCode connections flagged for sign-in. Require renewal evidence on every account turn. Test that Team stops before opening a task when a simulated renewal response is lost.
+
 - Add `npm run login:opencode -- --reauth` for a fresh device login after renewal fails. Verify the replacement offline and keep the previous profile in a private backup.
 
 - Check renewal evidence in the OpenCode account adapter before releasing a prompt. Close a turn on denied authorization. Verify offline that a lost renewal reply blocks delivery across restart and a simulated authenticated model receives only the reviewed request.

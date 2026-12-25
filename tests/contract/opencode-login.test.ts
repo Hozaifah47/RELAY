@@ -177,11 +177,14 @@ it("replaces a retired login after a lost renewal response without reusing the o
   expect(interactive(true).stdout).toContain("pending login");
   rmSync(pending, { recursive: true });
   expect(backups()).toEqual([]);
-  for (const fault of ["reject", "pending"]) {
+  for (const fault of ["needs_auth", "pending"]) {
     const refused = interactive(true, fault);
     expect(refused.status, refused.stdout).toBe(1);
     expect(refused.stdout).toContain(
-      fault === "reject" ? "Could not verify" : "No switch",
+      fault === "needs_auth" ? "Could not verify" : "No switch",
+    );
+    expect(refused.stdout + refused.stderr).not.toMatch(
+      /private provider message|example\.invalid|cred_private/,
     );
     expect(statSync(active).ino).toBe(oldDir);
     expect(statSync(db, { bigint: true }).ctimeNs).toBe(oldDb.ctimeNs);
