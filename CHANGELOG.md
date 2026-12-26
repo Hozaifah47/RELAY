@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Test OpenCode 2.2.7 credential events offline. Verify that a label edit emits an update and that the event stream cannot distinguish renewal from refusal or a lost response.
 ## 0.1.0-alpha.21 · 2026-12-26
 
 - Choose a 30-minute chat, chat until close or opt into automatic Antigravity connection at startup. End chat turns off automatic connection.

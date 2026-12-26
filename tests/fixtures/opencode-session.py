@@ -670,7 +670,10 @@ if MODE in ("renew-copies", "renew-locked", "renew-expiring", "issue", "refuse",
     sys.exit()
 
 configure()
-if TEAM or REFRESH or SNAPSHOT or MODE == "oauth":
+if MODE.startswith("events-"):
+    probe = runpy.run_path("/events.py")
+    print(json.dumps(probe["observe"](MODE.removeprefix("events-"))))
+elif TEAM or REFRESH or SNAPSHOT or MODE == "oauth":
     print(json.dumps(oauth_session()))
 else:
     print(json.dumps(main()))

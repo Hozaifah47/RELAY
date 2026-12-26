@@ -214,6 +214,19 @@ Even `auth list --format json --standalone` attempted renewal when it could reac
 
 These cases do not establish live provider behavior, durable updates to the dedicated profile, or safe recovery during concurrent use. Never replace a login with a session database. It can also contain conversation data. Keep native account tasks disabled until a supported transport isolates the login from task content and enforces the reviewed destination and request.
 
+### OpenCode credential events
+
+The [event contract](../tests/contract/opencode-events.test.ts) compares the installed OpenCode 2.2.7 server with a [simulated issuer](../tests/fixtures/opencode-events.py) in a private network. The fixture subscribes to `/api/event` before renewal. It waits for the issuer response or disconnect and for agent registration. It uses the IDs of empty sessions to mark the observation windows on the same stream. No prompt is sent.
+
+| Simulated result | CLI presented the replacement | Connection had a status field | `credential.updated` events during renewal |
+| --- | --- | --- | ---: |
+| Issued | Yes | No | 0 |
+| HTTP 403 | No | No | 0 |
+| Response dropped | No | No | 0 |
+| `invalid_grant` | No | Yes | 0 |
+
+Changing the disposable credential label emitted one update for that credential in every case. The event identified the integration and credential. It carried no proof of renewal. Neither a quiet stream nor a label update authorizes a model request. Keep the [independent renewal checks](#reviewed-opencode-account-turns) in place.
+
 ### Concurrent OpenCode renewal
 
 The [profile lock](../src/core/adapters/opencode-profile.ts) lets one cooperating RELAY process at a time verify or activate a given OpenCode directory. Setup passes a private directory descriptor to `/usr/bin/flock` and keeps it open through verification and any pending directory rename. A second process reports a busy profile before opening the database. The lock is advisory. Independent CLI launches that ignore it can still change the profile. Existing file and executable revision checks still apply. No network access was added to status or recovery.

@@ -23,7 +23,8 @@ export type RenewalMode =
   | "renew-expired-task";
 export type RouteMode =
   "issue" | "refuse" | "drop" | "rotate-drop" | "route-task";
-type Mode = SessionMode | RenewalMode | RouteMode;
+type EventMode = `events-${"issue" | "refuse" | "drop" | "invalid"}`;
+type Mode = SessionMode | RenewalMode | RouteMode | EventMode;
 
 function renewalMounts(mode: Mode, profile?: string) {
   const data = "/tmp/.local/share/opencode";
@@ -102,6 +103,9 @@ export function sessionSandbox(mode: Mode, profile?: string) {
       "--ro-bind",
       resolve("tests/fixtures/opencode-session.py"),
       "/session.py",
+      "--ro-bind",
+      resolve("tests/fixtures/opencode-events.py"),
+      "/events.py",
       "--ro-bind",
       resolve("tests/fixtures/opencode-renewal.py"),
       "/renewal.py",
