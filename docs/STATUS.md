@@ -1,4 +1,27 @@
-# RELAY · alpha.20
+# RELAY · alpha.21
+
+## 26 December 2026 · Always connected
+
+**Phase 10 remains open.** The verified code revision is `9fc3bb69ca9396c9122ea5b16f9ca23ad8daa487` on main and `feat/always-connected-chat`. The GitHub connector returned 404. Native Git push, fast-forward and fetch succeeded. The paused local storage prototype `feat/storage-lifecycle` at `1caa097` remains separate.
+
+### Startup and privacy
+
+The owner chose [Always connected](RELAY-CORE.md#continuous-personal-chat) with Antigravity Hydrogen High on this computer. Fully quit any older version and open the desktop shortcut. Wait for the model name before pressing Enter. A failed check keeps the draft in place. **Retry connection** checks the account again. **Turn off** or **End chat** cancels automatic connection.
+
+Each launch checks the dedicated profile, CLI version, strict chat, model, quota and policy. Earlier messages stay in local history. Only new exchanges from the current session go into follow-ups. End chat before changing accounts inside a profile. The saved [profile check](ARCHITECTURE.md#relay-core) identifies the directory. It cannot detect a different account in that directory. New profiles start offline. The owner requested administrator access only for specific actions requested individually. No root permissions were granted and no tool policy changed.
+
+### Clean verification of 9fc3bb6
+
+- Tested a staged export, published the feature, then repeated acceptance from a clean export of the exact main commit. Compared the tracked files with the index. Used Node 24.24.0, npm 10.9.9, `npm ci --offline --no-audit --no-fund` and checksum-verified Electron 45.8.1. The first workspace launch failed before startup with an unprivileged bundled helper. The clean runs used the existing system sandbox helper.
+- `npm test -- --maxWorkers=1` passed 378 tests. `npm run test:antigravity-local` passed five offline checks. `npm run bench:team` took 185 and 176 ms. `npm run bench:og` found 3/3 targets in 1,204 nodes using 299 of 54,695 tokens with 10/11 cache hits and a 6.55 ms warm median.
+- On private composited Xvfb, `RELAY_TEST_X11=1 npm run verify:foundation` passed runtime checks, types, lint, formatting, builds, 24 focused tests and 28 desktop cases with 11 conditional skips. `RELAY_TEST_CLI=1` enabled all seven Core and provider cases. The [three-launch test](../tests/e2e/provider.spec.ts) verified opt-in, startup without a message, a simulated reply, revocation and retained local history at 360 px. X11 emitted transient teardown warnings.
+- `SOURCE_DATE_EPOCH=1798242946 npm run dist:linux:repro` produced two matching Linux x64 AppImages with SHA-256 `ffa01e348950304e09957f709f140e5a7a911462aed07c9b6dda53b9c45b1385`. Tested the extracted package on private X11 with the system sandbox helper. No test markers were found. Standalone offline startup, FTS5, SQLite, clean exit and nine packaged cases passed. The installed launcher passed standalone startup and eight cases.
+- The installed alpha.21 launcher connected a disposable RELAY profile to the dedicated Antigravity 1.6.3 account in 18.42 seconds after the editor appeared. Verified strict mode, `gemini-4-hydrogen-high`, Always connected, zero turns and zero tasks. No live model submission ran. The [earlier two-message test](#26-december-2026--live-antigravity-conversation) used alpha.20.
+- After acceptance, saved only the approved startup preference in the existing profile. A read-only check matched the dedicated profile, CLI version, model and chat settings. Backed up the previous launcher and updated only the executable path to `release/desktop-alpha.21/relay-ember`. Desktop validation and GNOME trust passed. The new install uses 420 MiB. Both disposable build exports and the temporary app profile were removed. Kept earlier launcher backups and their target builds. The project drive had 85 GiB free and `/tmp` had 3.3 GiB free. Cache used 604 MiB and release files used 4.3 GiB.
+
+### Remaining work
+
+See the [two outstanding checks](ROADMAP.md#remaining-phase-10-checks). The available Wayland session has one physical display. Run the attended placement test on two extended physical monitors under composited Xorg. Keep native OpenCode account tasks disabled pending provider-supported evidence of isolated renewal and recovery without replay. No stable release tag. Use low effort for review and high for remaining Phase 10 work.
 
 ## 26 December 2026 · Live Antigravity conversation
 

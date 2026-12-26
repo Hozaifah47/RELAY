@@ -18,6 +18,7 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 
 ## Phase 10
 
+- [x] Add [Always connected](STATUS.md#26-december-2026--always-connected) for personal Antigravity chat. Verify three durations, revocation, recovery, no automatic sends and startup with the dedicated Hydrogen High profile. Reproduce and install alpha.21 from clean main at `9fc3bb6`.
 - [x] Make [personal conversation](RELAY-CORE.md#conversation) independent of project folders. Test history, model switching, prompt edits, project retrieval and concurrent work.
 - [x] Add [continuous personal chat](RELAY-CORE.md#continuous-personal-chat). Verify scoped approval, follow-ups, interruption, disconnection and restart with [packaged offline tests](STATUS.md#23-december-2026--continuous-personal-chat).
 - [x] Start new profiles empty. Keep simulations and sample data out of development and production.
