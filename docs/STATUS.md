@@ -1,5 +1,29 @@
 # RELAY · alpha.21
 
+## 26 December 2026 · OpenCode credential events
+
+**Phase 10 remains open.** Main revision `edbc6f65d8e9053c111ba0c86b57558b146d46a3` finishes the [credential event contract](../tests/contract/opencode-events.test.ts). Only tests and documentation changed. The [fixture](../tests/fixtures/opencode-events.py) used installed OpenCode 2.2.7 with a disposable login and simulated Console in a private network. The event checks used empty sessions without a model listener.
+
+- Successful renewal, HTTP 403 and a lost response produced no `credential.updated` event and no status warning. Only the successful run presented the new token to the issuer. An explicit `invalid_grant` produced a warning and no update.
+- Changing a disposable credential label emitted exactly one update for the expected credential in each run. The [stream comparison](ARCHITECTURE.md#opencode-credential-events) uses session IDs to mark the observation windows. Neither the event count nor a missing warning establishes renewal. The account adapter continues to require independent evidence.
+
+### Clean verification of edbc6f6
+
+Tested a staged export, then repeated acceptance on the exact main tree with Node 24.24.0, npm 10.9.9, `npm ci --offline --no-audit --no-fund` and checksum-verified Electron 45.8.1.
+
+- `node_modules/.bin/vitest run tests/contract/opencode-events.test.ts --reporter=verbose` passed four cases. Separate runs of the [session](../tests/contract/opencode-session.test.ts) and [Team](../tests/contract/opencode-team.test.ts) contracts passed eight and seven cases. `npm run test:opencode-preflight` and `npm run test:antigravity-local` passed three and five checks respectively.
+- `npm test -- --maxWorkers=1` passed 378 tests. `npm run bench:team` took 188 and 170 ms. `npm run bench:og` retrieved 3/3 targets from 1,204 nodes with 10/11 cache hits and a 5.92 ms warm median.
+- `RELAY_TEST_X11=1 npm run verify:foundation` on private composited Xvfb passed runtime checks, types, lint, formatting, builds and 24 focused tests. The staged run passed 27 desktop cases with 12 conditional skips. Passing the private Xvfb process ID enabled the virtual resize check on clean main, which passed 28 desktop cases with 11 conditional skips. `npm run test:opencode-desktop` passed the isolated edit and undo.
+- `SOURCE_DATE_EPOCH=1798242946 npm run dist:linux:repro -- -c.electronDist="$zip"` produced two identical Linux AppImages matching the [alpha.21 checksum](#clean-verification-of-9fc3bb6). The extracted app used the system sandbox helper. `node scripts/check-offline.mjs` and nine packaged Playwright cases passed, including a clean profile, Always connected revocation and an OpenCode edit. No test content was found in the package.
+
+### Remaining work after event checks
+
+This run used no live sign-in or external prompt and changed no launcher or user profile. The owner's Always connected setting stays in place. Removed the two disposable checkouts, build copies and package extraction. The project disk had 85 GiB free. Cache used 604 MiB and existing releases used 4.3 GiB. The paused storage prototype `feat/storage-lifecycle` at `1caa097` stays separate. Follow the [storage limits](../AGENTS.md#storage-on-every-run).
+
+Keep native OpenCode tasks disabled. The next decision depends on a supported way to verify issuance and presentation without exposing credentials. Check for a provider-supported mechanism before doing more live work. Do not repeat a login or submit a prompt to test event counts. The [physical Ember check](EMBER-REVIEW.md#physical-monitors) needs two extended displays on composited Xorg. This host had one display on Wayland.
+
+Resume with “Read AGENTS.md and the latest checkpoint. Continue Phase 10 from the OpenCode event results. Keep account tests offline and preserve Always connected.” Use high GPT-6.3 Astra effort for isolation and low for routine review.
+
 ## 26 December 2026 · Always connected
 
 **Phase 10 remains open.** The verified code revision is `9fc3bb69ca9396c9122ea5b16f9ca23ad8daa487` on main and `feat/always-connected-chat`. The GitHub connector returned 404. Native Git push, fast-forward and fetch succeeded. The paused local storage prototype `feat/storage-lifecycle` at `1caa097` remains separate.
