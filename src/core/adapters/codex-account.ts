@@ -5,7 +5,7 @@ import {
 } from "../../shared/connections";
 import type { Catalog, Candidate } from "../../shared/delegation";
 import type { AgentProvider } from "../routing";
-import type { AgentAdapter } from "./agent";
+import type { AgentAdapter, AgentRecheck } from "./agent";
 import { Codex } from "./codex";
 import { codexAccountRevision, profileReady } from "./isolation";
 import { ModelError } from "./model";
@@ -31,7 +31,7 @@ export function codexAccounts(
     limits: [],
     status: supported ? "unchecked" : "unavailable",
   };
-  function client(recheck: () => void) {
+  function client(recheck: AgentRecheck) {
     if (!supported || !revision) throw new ModelError("policy");
     return new Codex("/tmp", {
       binary,

@@ -175,7 +175,17 @@ The OAuth model has no listening port. After the checks pass, the test server cr
 
 Revocation here cancels a pending local approval. It cannot recall an already delivered request or revoke the provider's OAuth grant. The test server and simulated model run in the same Python process with no external network. It does not prove that a live process must use a RELAY-controlled route, that a provider will accept the credential or that token refresh is safe. Native tasks stay disabled. Any future account adapter must enforce the route independently of the CLI, keep credentials private and reject tool events even when the CLI reports success.
 
+### Account task delivery
+
+[Team](../src/core/delegation.ts) writes `not-sent` to the running account receipt before opening the CLI. After the last permission check, the adapter calls `recheck("submit")` before Codex `turn/start` or before releasing the reviewed OpenCode request body in the offline contract. A conditional SQLite update must move exactly one running receipt in that project to `unconfirmed`. A failed write or duplicate authorization stops the turn. OpenCode checks expiry again after the write.
+
+Only a complete, validated reply becomes `replied`. A crash between the write and the actual send can leave a conservative warning. RELAY cannot infer delivery or charges from a disconnect. An unresolved submission suppresses both fallback preparation and the retry shortcut. Startup marks a running task interrupted and preserves its delivery field. The [recovery tests](../tests/unit/delegation.test.ts) reopen receipts captured on each side of the decision. They check that receipts contain neither prompt text nor credential evidence.
+
+Alpha.22 accepts legacy receipts. Older builds validate a strict schema and can reject the new field. Keep a profile on alpha.22 or later once it records a new account task.
+
 ### Reviewed OpenCode account turns
+
+The [OpenCode API](https://opencode.ai/docs/build/api) and [CLI provider guide](https://opencode.ai/docs/cli/providers/) reviewed on 26 December do not document a non-secret way to match a renewed credential to the one presented for a task. Keep the account transport confined to tests until that evidence is available.
 
 The [account adapter](../src/core/adapters/opencode-account.ts) handles one fresh session and one turn. Only the [Team contract](../tests/contract/opencode-team.test.ts) registers a provider for it. The desktop has no account transport and does not load a saved OpenCode login.
 

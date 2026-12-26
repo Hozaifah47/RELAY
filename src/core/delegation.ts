@@ -24,6 +24,8 @@ import {
   suggestion,
   taskDraft,
   taskReceipt,
+  deliveryNote,
+  type AccountDelivery,
   type Task,
   type TaskDraft,
   type Catalog,
@@ -37,6 +39,7 @@ import type { AgentAdapter } from "./adapters/agent";
 import type { Relay } from "./relay";
 
 type Job = {
+  delivery?: AccountDelivery;
   checking?: AbortController;
   edit?: EditJob;
   task: Task;
@@ -91,6 +94,7 @@ export class Delegation {
     if (t.turn) return;
     const receipt = taskReceipt.parse({
       kind: "agent",
+      delivery: job.delivery,
       edit: t.edit && {
         batch: t.edit.batch,
         state: t.edit.state,
@@ -136,6 +140,24 @@ export class Delegation {
         t.project,
       );
     }
+  }
+  private markSubmission(job: Job) {
+    if (job.delivery !== "not-sent") throw new ModelError("policy");
+    // Commit before releasing the prompt. Recovery must assume it could have arrived.
+    try {
+      const result = this.core.run(
+        `UPDATE model_receipts SET payload=json_set(payload,'$.delivery','unconfirmed')
+         WHERE turn=? AND project=? AND json_extract(payload,'$.outcome')='running'
+         AND json_extract(payload,'$.delivery')='not-sent'`,
+        job.task.id,
+        job.task.project,
+      );
+      if (result.changes !== 1) throw Error("Missing task receipt.");
+    } catch {
+      job.task.log.push("Could not save the send decision.");
+      throw new ModelError("interrupted");
+    }
+    job.delivery = "unconfirmed";
   }
   get running() {
     return [...this.jobs.values()].filter((j) => j.agent).length;
@@ -392,7 +414,7 @@ export class Delegation {
       draft.preferred &&
       this.providers.get(draft.preferred.provider)?.initial.cliAccount
     )
-      throw Error("Codex account tasks support replies only.");
+      throw Error("Account tasks support replies only.");
     if (
       draft.file &&
       (turn || !draft.project || draft.project !== this.core.active?.id)
@@ -702,7 +724,7 @@ export class Delegation {
     }
     job.agent = provider.create(
       m,
-      () => {
+      (stage) => {
         if (this.jobs.get(id) !== job || !job.agent)
           throw new ModelError("cancelled");
         if (Date.now() - t.created >= 120000) throw new ModelError("policy");
@@ -711,10 +733,12 @@ export class Delegation {
         } catch {
           throw new ModelError("policy");
         }
+        if (stage === "submit") this.markSubmission(job);
       },
       t.turn && fresh.strictChat ? "strict-chat" : undefined,
     );
     job.started = Date.now();
+    if (fresh.cliAccount) job.delivery = "not-sent";
     t.status = "running";
     try {
       if (t.file?.mode === "automatic") {
@@ -897,6 +921,7 @@ export class Delegation {
       const failure = e instanceof ModelError ? e.kind : "invalid response";
       this.finish(job, failure);
       if (
+        job.delivery !== "unconfirmed" &&
         !job.edit &&
         ["unavailable", "rate limit", "quota", "credentials"].includes(failure)
       ) {
@@ -936,6 +961,7 @@ export class Delegation {
       if (current) current.latency = t.finished - job.started;
     }
     t.failure = failure;
+    if (!failure && job.delivery === "unconfirmed") job.delivery = "replied";
     t.status =
       failure === "cancelled" ? "cancelled" : failure ? "failed" : "completed";
     if (failure) t.output = "";
@@ -945,6 +971,7 @@ export class Delegation {
           ? "Waiting for file review."
           : "Completed."),
     );
+    if (failure && job.delivery) t.log.push(deliveryNote(job.delivery));
     try {
       this.record(job);
     } catch {
@@ -964,8 +991,10 @@ export class Delegation {
             : failure === "quota"
               ? "quota"
               : "rate limit";
-      if (!job.draft.graph && !job.edit) t.retryGoal = job.draft.goal;
-      t.log.push("Refresh or preview a new route. Nothing was retried.");
+      if (job.delivery !== "unconfirmed") {
+        if (!job.draft.graph && !job.edit) t.retryGoal = job.draft.goal;
+        t.log.push("Refresh or preview a new route. Nothing was retried.");
+      }
     }
     this.core.activity?.(
       failure === "cancelled"

@@ -1,3 +1,4 @@
+export type AgentRecheck = (stage?: "submit") => void;
 export type AgentEvent =
   | { kind: "message"; text: string; replace?: boolean }
   | { kind: "usage"; tokens: number }

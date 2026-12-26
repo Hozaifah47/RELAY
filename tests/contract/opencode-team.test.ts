@@ -176,6 +176,11 @@ it.each([
         id: task.id,
         outcome: status,
         provider,
+        delivery: !count
+          ? "not-sent"
+          : status === "completed"
+            ? "replied"
+            : "unconfirmed",
       });
       await expect(send()).rejects.toThrow("Review");
       expect(renewals).toBe(1);

@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { test, expect } from "@playwright/test";
+import { test, expect, type TestInfo } from "@playwright/test";
 import {
   readFile,
   readdir,
@@ -656,11 +656,19 @@ test("reviews a Codex file, authorizes one OpenCode file and applies two checked
 });
 
 test("reviews a dedicated Codex account task in Team and keeps it out of Core", async ({}, info) => {
+  await accountReview(info, "ok");
+});
+
+test("warns after stopping a dedicated Codex account task during a reply", async ({}, info) => {
+  await accountReview(info, "hold");
+});
+
+async function accountReview(info: TestInfo, mode: "ok" | "hold") {
   test.skip(process.env.RELAY_TEST_CLI !== "1", "Requires Bubblewrap and cc");
   const home = await mkdtemp(join(tmpdir(), "relay-native-"));
   try {
     accountRuntime(home);
-    accountProfile(home);
+    accountProfile(home, mode);
     const { app, page, errors } = await launchDesktop(home, home, true);
     try {
       const main = page.locator("main");
@@ -737,7 +745,30 @@ test("reviews a dedicated Codex account task in Team and keeps it out of Core", 
       await expect(
         main.getByText("Reviewed reply", { exact: true }),
       ).toBeVisible();
-      await expect(main.getByText(/reported total 41/)).toBeVisible();
+      if (mode === "hold") {
+        await button("Stop task").click();
+        await expect(
+          main.getByText("Reviewed reply", { exact: true }),
+        ).toHaveCount(0);
+      } else {
+        await expect(main.getByText(/reported total 41/)).toBeVisible();
+      }
+      const recent = main.getByText("Recent tasks · 1", { exact: true });
+      await recent.focus();
+      await page.keyboard.press("Enter");
+      await expect(
+        main
+          .locator("article")
+          .getByText(
+            mode === "hold"
+              ? "The provider may have received the prompt. Check the account before sending it again."
+              : "Reply received.",
+            { exact: true },
+          ),
+      ).toBeVisible();
+      expect(
+        await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      ).toBe(true);
       expect(errors).toEqual([]);
     } finally {
       await app.close();
@@ -745,4 +776,4 @@ test("reviews a dedicated Codex account task in Team and keeps it out of Core", 
   } finally {
     await rm(home, { recursive: true, force: true });
   }
-});
+}

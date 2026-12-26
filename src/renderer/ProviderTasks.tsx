@@ -5,6 +5,7 @@ import {
   roles,
   codexBase,
   codexInstructions,
+  deliveryNote,
   canSend,
   catalogRestriction,
   type Catalog,
@@ -150,6 +151,7 @@ export function ProviderTasks({
                 {r.edit?.results &&
                   ` · Function checks ${r.edit.results.filter((r) => r === "passed").length}/${r.edit.results.length} passed`}
               </small>
+              {r.delivery && <p>{deliveryNote(r.delivery)}</p>}
               {r.edit?.state === "uncertain" && (
                 <p>
                   {r.edit.batch

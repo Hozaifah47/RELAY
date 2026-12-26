@@ -22,6 +22,7 @@ import { Relay } from "../../src/core/relay";
 import { Gateway } from "../../src/core/gateway";
 import { Delegation } from "../../src/core/delegation";
 import { ModelError } from "../../src/core/adapters/model";
+import { reviewedOpenCodeTurn } from "../../src/core/adapters/opencode-account";
 import { route, type AgentProvider } from "../../src/core/routing";
 import { request } from "../../src/shared/protocol";
 import {
@@ -589,6 +590,110 @@ it("marks an interrupted task on startup without replaying it", async () => {
   expect(agents.running).toBe(0);
   expect(received).toHaveLength(1);
 });
+
+it.each(["blocked", "lost", "write failure", "duplicate"] as const)(
+  "recovers the account send decision without replay (%s)",
+  async (scenario) => {
+    const issued = "e".repeat(64);
+    const endpoint = "https://example.invalid/review";
+    const session = "ses_recovery";
+    const model = { ...models[0], provider: "OpenCode-Test" };
+    const catalog: Catalog = {
+      ...info,
+      provider: model.provider,
+      cliAccount: true,
+      cli: "opencode",
+      endpoint,
+      models: [model],
+    };
+    let running: string | undefined;
+    const capture = () => {
+      running = String(
+        core.rows("SELECT payload FROM model_receipts")[0].payload,
+      );
+    };
+    const account: AgentProvider = {
+      initial: catalog,
+      discover: async () => catalog,
+      create: (_, recheck) =>
+        reviewedOpenCodeTurn(
+          {
+            async renew() {
+              capture();
+              if (scenario === "blocked") return {};
+              return {
+                issued,
+                observed: issued,
+                expiresAt: Date.now() + 60000,
+              };
+            },
+            open: async () => ({ session, presented: issued }),
+            async exchange(prompt, authorize) {
+              const request = {
+                session,
+                model: model.id,
+                destination: endpoint,
+                prompt,
+              };
+              const body = authorize(request);
+              capture();
+              received.push(body);
+              if (scenario === "duplicate") received.push(authorize(request));
+              throw new ModelError("credentials");
+            },
+            close() {},
+          },
+          endpoint,
+          model.id,
+          recheck,
+        ),
+    };
+    agents = new Delegation(core, [account, provider]);
+    const task = await agents.preview(
+      { ...draft, preferred: { provider: model.provider, id: model.id } },
+      signal,
+    );
+    if (scenario === "write failure")
+      core.run(`CREATE TRIGGER deny_send BEFORE UPDATE ON model_receipts
+        WHEN json_extract(NEW.payload,'$.delivery')='unconfirmed'
+        BEGIN SELECT RAISE(ABORT,'full'); END`);
+    await agents.dispatch(task.id, task.digest, signal);
+    await vi.waitFor(() => expect(task.status).toBe("failed"));
+    const released = scenario === "lost" || scenario === "duplicate";
+    const delivery = released ? "unconfirmed" : "not-sent";
+    expect(received).toHaveLength(released ? 1 : 0);
+    expect(agents.state.history[0]).toMatchObject({ id: task.id, delivery });
+    if (scenario === "write failure") {
+      expect(task.failure).toBe("interrupted");
+      expect(task.log).toContain("Could not save the send decision.");
+    }
+    if (released) {
+      expect(task.retryGoal).toBeUndefined();
+      expect(agents.state.tasks).toHaveLength(1);
+    }
+    // Reopen the exact receipt captured while the worker was running.
+    expect(JSON.parse(running!)).toMatchObject({
+      outcome: "running",
+      delivery,
+    });
+    expect(running).not.toContain(draft.goal);
+    expect(running).not.toContain(issued);
+    core.run("UPDATE model_receipts SET payload=?", running!);
+    core.db.close();
+    core = new Relay(home, "migrations");
+    agents = new Delegation(core, [account]);
+    expect(agents.state.history[0]).toMatchObject({
+      id: task.id,
+      delivery,
+      outcome: "failed",
+      failure: "interrupted",
+    });
+    await expect(agents.dispatch(task.id, task.digest, signal)).rejects.toThrow(
+      "Review",
+    );
+    expect(received).toHaveLength(released ? 1 : 0);
+  },
+);
 
 it("withholds prompts when the task record cannot be saved", async () => {
   const t = await agents.preview(draft, signal);

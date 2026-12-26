@@ -111,45 +111,51 @@ it("does not open a task when stopped during renewal", async () => {
   expect(close).toHaveBeenCalledOnce();
 });
 
-it.each(["prompt", "delivery"])("checks renewal before %s", async (stage) => {
-  vi.useFakeTimers();
-  try {
-    const issued = "e".repeat(64);
-    const send = vi.fn();
-    const exchange = vi.fn<OpenCodeSession["exchange"]>(
-      async (_prompt, authorize) => {
-        vi.advanceTimersByTime(1001);
-        send(authorize(request));
-        return reply;
-      },
-    );
-    const agent = reviewedOpenCodeTurn(
-      {
-        async renew() {
-          return { issued, observed: issued, expiresAt: Date.now() + 1000 };
+it.each(["prompt", "delivery", "receipt"])(
+  "checks renewal through %s",
+  async (stage) => {
+    vi.useFakeTimers();
+    try {
+      const issued = "e".repeat(64);
+      const send = vi.fn();
+      const exchange = vi.fn<OpenCodeSession["exchange"]>(
+        async (_prompt, authorize) => {
+          if (stage === "delivery") vi.advanceTimersByTime(1001);
+          send(authorize(request));
+          return reply;
         },
-        async open() {
-          return { session: request.session, presented: issued };
+      );
+      const agent = reviewedOpenCodeTurn(
+        {
+          async renew() {
+            return { issued, observed: issued, expiresAt: Date.now() + 1000 };
+          },
+          async open() {
+            return { session: request.session, presented: issued };
+          },
+          exchange,
+          close: vi.fn(),
         },
-        exchange,
-        close: vi.fn(),
-      },
-      request.destination,
-      request.model,
-      () => {},
-    );
-    await agent.open();
-    if (stage === "prompt") vi.advanceTimersByTime(1001);
-    const turn = agent.runTurn(request.prompt)[Symbol.asyncIterator]();
-    await expect(turn.next()).rejects.toMatchObject({
-      kind: "credentials",
-    });
-    expect(exchange).toHaveBeenCalledTimes(stage === "prompt" ? 0 : 1);
-    expect(send).not.toHaveBeenCalled();
-  } finally {
-    vi.useRealTimers();
-  }
-});
+        request.destination,
+        request.model,
+        (step) => {
+          if (step === "submit" && stage === "receipt")
+            vi.advanceTimersByTime(1001);
+        },
+      );
+      await agent.open();
+      if (stage === "prompt") vi.advanceTimersByTime(1001);
+      const turn = agent.runTurn(request.prompt)[Symbol.asyncIterator]();
+      await expect(turn.next()).rejects.toMatchObject({
+        kind: "credentials",
+      });
+      expect(exchange).toHaveBeenCalledTimes(stage === "prompt" ? 0 : 1);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
 
 async function start(
   exchange: OpenCodeSession["exchange"],

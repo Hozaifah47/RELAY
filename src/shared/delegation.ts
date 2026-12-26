@@ -161,8 +161,21 @@ export const task = z.strictObject({
   saved: z.boolean().optional(),
 });
 export type Task = z.infer<typeof task>;
+const accountDelivery = z.enum(["not-sent", "unconfirmed", "replied"]);
+export type AccountDelivery = z.infer<typeof accountDelivery>;
+export function deliveryNote(delivery: AccountDelivery) {
+  switch (delivery) {
+    case "not-sent":
+      return "The prompt stayed on this computer.";
+    case "unconfirmed":
+      return "The provider may have received the prompt. Check the account before sending it again.";
+    case "replied":
+      return "Reply received.";
+  }
+}
 export const taskReceipt = z.strictObject({
   kind: z.literal("agent"),
+  delivery: accountDelivery.optional(),
   edit: editReceipt.optional(),
   file: file.pick({ name: true, state: true }).optional(),
   id: z.uuid(),

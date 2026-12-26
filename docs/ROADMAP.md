@@ -29,6 +29,7 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 - [x] Verify [OpenCode Console device login](STATUS.md#opencode-and-remaining-release-work) with the dedicated profile, repeat offline verification and confirm the database stays unchanged.
 - [x] Run a real local conversation and delegated text task through the packaged app. Verify continuity after switching models.
 - [x] Keep a scoped task history with interruption recovery and no automatic resubmission.
+- [x] Record [Team account delivery](ARCHITECTURE.md#account-task-delivery) before releasing text. Withhold the prompt on a failed write and suppress retry suggestions after an uncertain send. Cover restart, Stop and duplicate authorization offline.
 - [x] Run installed Codex App Server and OpenCode ACP with a [reviewed loopback model](RELAY-CORE.md#local-cli-tasks). Verify exact forwarding, stream completion, cancellation, independent sessions and access revocation before sending. Keep signed-in accounts and project folders outside the CLI.
 - [x] Add [API tasks in Team](RELAY-CORE.md#api-tasks-through-an-installed-cli) using separate service credentials. Verify explicit routing, fresh consent, credential handling and exact text through both installed CLIs with simulated responses and a local HTTPS test server.
 - [x] Discover Codex and OpenCode under the numeric nvm default even when the desktop omits their directory from PATH. Verify both sessions and reviewed local tasks with a minimal desktop environment.

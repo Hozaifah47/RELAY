@@ -267,6 +267,10 @@ it.each(["ok", "hold"])(
         await vi.waitFor(() => expect(task.status).toBe("completed"));
         expect(task.tokens).toBe(41);
       }
+      expect(agents.state.history[0]).toMatchObject({
+        id: task.id,
+        delivery: mode === "hold" ? "unconfirmed" : "replied",
+      });
       core.authority.block("local", "codex");
       await expect(agents.discover(provider, signal)).rejects.toThrow();
     } finally {

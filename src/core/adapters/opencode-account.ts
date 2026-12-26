@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { containsSecret } from "../../shared/privacy";
-import type { AgentAdapter, AgentEvent } from "./agent";
+import type { AgentAdapter, AgentEvent, AgentRecheck } from "./agent";
 import { ModelError } from "./model";
 
 // The transport owns the credential. Send only the body returned by authorize.
@@ -57,14 +57,14 @@ export function reviewedOpenCodeTurn(
   transport: OpenCodeSession,
   destination: string,
   model: string,
-  recheck: () => void,
+  recheck: AgentRecheck,
 ): AgentAdapter {
   let state: "new" | "opening" | "ready" | "running" | "closed" = "new";
   let session: string;
   let checkRenewal: () => void;
-  function check() {
+  function check(stage?: "submit") {
     if (state === "closed") throw new ModelError("cancelled");
-    recheck();
+    recheck(stage);
   }
   function close() {
     if (state === "closed") return;
@@ -120,10 +120,11 @@ export function reviewedOpenCodeTurn(
         checkRenewal();
         const raw = await transport.exchange(prompt, (request) => {
           try {
-            check();
             checkRenewal();
             if (spent || !expected.safeParse(request).success)
               throw new ModelError("policy");
+            check("submit");
+            checkRenewal();
           } catch (error) {
             close();
             throw error;

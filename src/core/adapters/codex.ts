@@ -1,7 +1,7 @@
 import { codexBase, codexInstructions } from "../../shared/delegation";
 import type { CliBridge } from "./cli-bridge";
 import { exercises } from "../../shared/build";
-import type { AgentAdapter, AgentEvent } from "./agent";
+import type { AgentAdapter, AgentEvent, AgentRecheck } from "./agent";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { z } from "zod";
 import { sensitive } from "../files";
@@ -37,7 +37,7 @@ type Account = {
   profile: string;
   revision: string;
   version: string;
-  recheck: () => void;
+  recheck: AgentRecheck;
 };
 const rpcId = z.union([z.string(), z.number().int()]);
 const frame = z
@@ -150,7 +150,7 @@ export class Codex implements AgentAdapter {
   private get account() {
     return "binary" in this.launch ? this.launch.account : undefined;
   }
-  private verifyAccount() {
+  private verifyAccount(stage?: "submit") {
     const account = this.account;
     if (
       !account ||
@@ -160,7 +160,7 @@ export class Codex implements AgentAdapter {
         account.revision
     )
       throw new ModelError("policy");
-    account.recheck();
+    account.recheck(stage);
   }
   private async initialize(onExit?: () => void, experimental = false) {
     if (this.child || this.closed) throw Error("Connection closed.");
@@ -467,7 +467,7 @@ export class Codex implements AgentAdapter {
       sensitive.test(prompt)
     )
       throw Error("Turn unavailable.");
-    if (this.account) this.verifyAccount();
+    if (this.account) this.verifyAccount("submit");
     const result = await this.call("turn/start", {
       threadId: this.thread,
       input: [{ type: "text", text: prompt, text_elements: [] }],

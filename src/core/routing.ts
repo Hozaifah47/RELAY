@@ -1,4 +1,4 @@
-import type { AgentAdapter } from "./adapters/agent";
+import type { AgentAdapter, AgentRecheck } from "./adapters/agent";
 import type { Candidate, Catalog, TaskDraft } from "../shared/delegation";
 
 import type { CliName, Installation } from "../shared/connections";
@@ -13,7 +13,7 @@ export interface AgentProvider {
   discover(signal: AbortSignal, requiredProfile?: string): Promise<Catalog>;
   create(
     model: Candidate,
-    recheck: () => void,
+    recheck: AgentRecheck,
     mode?: "strict-chat",
   ): AgentAdapter;
 }
