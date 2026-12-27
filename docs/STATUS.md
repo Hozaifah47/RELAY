@@ -1,4 +1,29 @@
-# RELAY · alpha.22
+# RELAY · alpha.23
+
+## 28 December 2026 · Managed coding teams
+
+**Phase 10 remains open.** Tested main commit `279f860daa0a2b8b19788b8ac19707a3798c63ab` connects [Core and Team](RELAY-CORE.md#coordinate-a-team) to the [coordinator](ARCHITECTURE.md#managed-team-runs). Start the verified desktop from the repository with `./release/desktop-alpha.23/relay-ember`. The existing desktop shortcut still selects alpha.21.
+
+Choose Autopilot, check the workspace models under F2 and type `/team` followed by a goal. For code, choose a preferred local coder, preview a source edit and open **Coordinate a team**. Select the lead and reviewer. The reviewer can use another model ID on the same server. One approval covers planning, dependent assignments, integration, review and up to two repairs within eleven calls and ten minutes. File writes require separate review. Stop cancels active turns. Recent tasks stores call metadata and review outcomes. Restart never replays the run. Keep profiles with these receipts on alpha.23 or later.
+
+### Clean verification of 279f860
+
+Repeated staged checks on 27 December from a clean export of main using Node 24.24.0, npm 10.9.9, `npm ci --offline --no-audit --no-fund` and checksum-verified Electron 45.8.1. On 28 December, recovered the matching image after a reboot and repeated packaged checks with disposable profiles. All 301 tracked files in the export matched the tested revision.
+
+- `npm test -- --maxWorkers=1` passed 414 tests, including [31 team cases](../tests/unit/managed-team.test.ts). `npm run bench:team` measured 191 and 172 ms. `npm run bench:og` found 3/3 targets among 1,204 nodes with 10/11 cache hits and a 6.60 ms warm median.
+- `node_modules/.bin/vitest run tests/contract/cli-local-account.test.ts` passed 24 cases. `npm run test:antigravity-local` passed five and `npm run test:opencode-preflight` passed three.
+- `RELAY_TEST_X11=1 npm run verify:foundation` on private composited Xvfb passed runtime, types, lint, formatting, builds, 24 focused tests and 28 desktop cases with 14 conditional skips. Separate runs with `RELAY_TEST_CLI=1` and `RELAY_TEST_OPENCODE=1` passed [approval, routing and repairs](../tests/e2e/managed-team.spec.ts), both Codex account receipt cases, OpenCode edit and undo and Always connected revocation using simulated responses.
+- With `RELAY_TEST_OLLAMA=1`, the [local contract](../tests/contract/managed-team-local.test.ts) ran real Qwen 2.5 Coder 3B through installed Codex and OpenCode. The team returned 42 and 63, then planned and corrected a JavaScript function and passed a private check. [Desktop coding](../tests/e2e/team-code.spec.ts) used a [strict Antigravity fixture](../tests/fixtures/agy.c) for planning and real local Qwen through both installed CLIs. The original file stayed unchanged until approval. Apply and undo both passed. Qwen sometimes wrapped the correct source in Markdown. The coordinator accepts one complete block before syntax, function and review checks. Mixed prose or multiple blocks fail.
+- Scoped anti-slop review passed for team controls, feedback and receipts. The focus indicator stayed visible. Enter opened dependencies and receipt details. Task details fit at 1,366 and 360 pixels without horizontal overflow. Denying the first review sent no model request.
+- `SOURCE_DATE_EPOCH=1798375650 npm run dist:linux:repro -- -c.electronDist="$zip"` produced identical Linux x64 AppImages with SHA-256 `d46d12a867df3bfc17f28ed5900155e62f910a08e91e92da11008d8c5e368e37`. All 13 packaged Playwright cases passed, including empty startup, both CLI catalogs, team coordination, chat, revocation and OpenCode edit and undo. `node scripts/check-offline.mjs` passed at 125% scaling through the extracted launcher. With `RELAY_BINARY` set to the absolute `release/desktop-alpha.23/relay-ember` path, `RELAY_TEST_STANDALONE=1 RELAY_TEST_OLLAMA=1 bash scripts/test-ember-x11.sh team-code.spec.ts --reporter=list` repeated offline startup and the real local coding run through the packaged app. The five calls, private check, reviewed edit and undo passed in 1.7 minutes. The virtual display compositor logged transient X11 window and region warnings.
+
+### Remaining work after alpha.23
+
+The owner kept external planning offline. No live account submission or sign-in ran. A strict Antigravity planner, dedicated Codex account or configured Codex-API or OpenCode-API model can receive the displayed goal once after explicit approval. Live planning remains unverified. Personal Always connected remains separate. Native OpenCode Console execution stays disabled pending [renewal evidence](ARCHITECTURE.md#reviewed-opencode-account-turns). The OpenCode model menu uses the configured service catalog. Only one local model ran real inference. Next, verify distinct coder and reviewer models locally when a second compatible model is available. Keep the [attended display check](EMBER-REVIEW.md#physical-monitors) for a two-monitor Xorg session.
+
+Removed the verified 1.2 GiB disposable checkout and scratch extraction. The retained alpha.23 desktop, AppImage and checksum occupy 420 MiB under `release/desktop-alpha.23/`. At handoff, `.cache/` used 606 MiB, `release/` used 4.8 GiB including legacy builds and the project disk had 84 GiB free. Older artifacts with uncertain retention or launcher dependencies were left alone. The paused storage prototype `feat/storage-lifecycle` stays separate. Follow the [storage limits](../AGENTS.md#storage-on-every-run).
+
+Resume with “Read AGENTS.md and the latest checkpoint. Continue Phase 10 from alpha.23. Prioritize managed coding work. Keep external planning offline and preserve Always connected.” Use high GPT-6.3 Astra effort for isolation and low for routine review.
 
 ## 27 December 2026 · Team account delivery recovery
 
