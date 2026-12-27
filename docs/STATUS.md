@@ -1,4 +1,28 @@
-# RELAY · alpha.21
+# RELAY · alpha.22
+
+## 27 December 2026 · Team account delivery recovery
+
+**Phase 10 remains open.** The tested main commit is `386d8b871cfbd21b16eaad3b36d5dfc2fc003562`. [Team → Recent tasks](RELAY-CORE.md#dedicated-codex-account) now distinguishes a prompt that stayed local, a possible submission and a verified reply. Check the account before repeating a task with uncertain delivery. RELAY skips fallback preparation and the retry shortcut in that case.
+
+The [delivery record](ARCHITECTURE.md#account-task-delivery) must be saved before the adapter can release text. Restart preserves the warning even if RELAY stopped between the write and the send. The receipt contains no prompt, reply or credential. Alpha.22 reads earlier receipts. Once this version records an account task, keep the profile on alpha.22 or later because older versions can reject the added field.
+
+### Clean verification of 386d8b8
+
+On 26 December, repeated staged checks on a clean export of main with Node 24.24.0, npm 10.9.9, `npm ci --offline --no-audit --no-fund` and checksum-verified Electron 45.8.1. Rechecked the retained image and logs on 27 December.
+
+- `npm test -- --maxWorkers=1` passed 383 tests, including [receipt recovery](../tests/unit/delegation.test.ts) and [credential expiry during a write](../tests/unit/opencode-account.test.ts). `npm run bench:team` measured 232 and 251 ms. `npm run bench:og` found 3/3 targets among 1,204 nodes with 10/11 cache hits and a 6.86 ms warm median.
+- Separate `node_modules/.bin/vitest run tests/contract/<name>.test.ts --reporter=verbose` runs passed [cli-local-account](../tests/contract/cli-local-account.test.ts) (24), [opencode-team](../tests/contract/opencode-team.test.ts) (7) and [opencode-route](../tests/contract/opencode-route.test.ts) (9). `npm run test:opencode-preflight` passed 3 checks and `npm run test:antigravity-local` passed 5.
+- `RELAY_TEST_X11=1 npm run verify:foundation` on private composited Xvfb passed runtime, types, lint, formatting, builds, 24 focused tests and 28 desktop cases with 12 conditional skips. With `RELAY_TEST_CLI=1 RELAY_TEST_OPENCODE=1`, the two [account cases](../tests/e2e/cli.spec.ts) and [OpenCode edit and undo](../tests/e2e/opencode.spec.ts) passed separately.
+- Scoped anti-slop review passed for the new messages. They state what RELAY knows and when to check the account. The tests checked preview widths of 1,366 and 360 pixels. At 360 pixels, Enter opened Recent tasks and the completed and stopped receipts fit without horizontal overflow.
+- `SOURCE_DATE_EPOCH=1798292061 npm run dist:linux:repro -- -c.electronDist="$zip"` produced identical Linux x64 AppImages with SHA-256 `49861b1e7863d1ccc1b2ad24d5abfa0c0d18e2ce71a24c42bd3004d19e7756bb`. The extracted app used the system sandbox helper. `node scripts/check-offline.mjs` passed at 125% scaling. Eleven packaged Playwright cases passed, including empty startup, chat continuity, Always connected revocation, both account receipts and the OpenCode edit.
+
+### Remaining work after alpha.22
+
+One 126 MiB image and its checksum remain in `release/repro-alpha.22/`. The launcher still points to alpha.21. This run used disposable profiles and no live sign-in or model submission. The owner's Always connected setting stays in place. Both temporary checkouts, scratch builds and the extraction are gone. The disk had 85 GiB free, with 604 MiB in cache and 4.4 GiB in releases including earlier builds. The paused storage prototype `feat/storage-lifecycle` at `1caa097` stays separate. Follow the [storage limits](../AGENTS.md#storage-on-every-run).
+
+Only the laptop panel was connected on Wayland. Run the [attended Ember check](EMBER-REVIEW.md#physical-monitors) when two extended physical displays are available on composited Xorg. Keep native OpenCode account tasks disabled pending [provider-supported renewal evidence](ARCHITECTURE.md#reviewed-opencode-account-turns). The offline receipt tests cannot establish which credential a live service accepted. Repeating a login or sending another prompt will not settle that question.
+
+Resume with “Read AGENTS.md and the latest checkpoint. Continue Phase 10 from alpha.22. Keep account tests offline and preserve Always connected.” Use high GPT-6.3 Astra effort for isolation and low for routine review.
 
 ## 26 December 2026 · OpenCode credential events
 
