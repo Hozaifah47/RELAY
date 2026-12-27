@@ -8,7 +8,9 @@
 2. For [continuous personal chat](RELAY-CORE.md#continuous-personal-chat), choose **Gemini Hydrogen (High)** or another available model and approve **Start continuous chat**. RELAY selects Hydrogen High when available unless you selected a model or saved a primary preference. Enter sends each new message directly for the duration you choose. **End chat** also cancels automatic connection on future launches. For individual reviews, leave continuous chat off and use **Automatic** or pick a listed Hydrogen or Helium variant in **Models and instructions → Primary model**.
 3. For individual reviews, press Enter to save a question. Connecting can rebuild the latest unanswered personal message. After changing a selection, choose **Rebuild prompt**. Inspect **Compiled prompt** and choose **Review reply request → Allow once**. The CLI rechecks quota before it starts. Use **Interrupt reply** to stop a running turn. Recheck the catalog after five minutes.
 
-Agent tasks remain preview-only with 1.6.1 and 1.6.3. Their startup check still requires an empty tool list. Selecting a model in chat cannot enable native tools or grant file access.
+For [team planning](RELAY-CORE.md#coordinate-a-team), check the dedicated account under F2 and select the lead explicitly. One native approval allows a single strict text plan using the displayed goal. The local team does the coding and review. The plan must pass validation. Always connected grants no team permissions.
+
+Standalone agent tasks remain preview-only with 1.6.1 and 1.6.3. Their startup check still requires an empty tool list. Selecting a model in chat cannot enable native tools or grant file access.
 
 Ubuntu x64 needs the official executable at `~/.local/bin/agy`, `/usr/local/bin/agy` or `/usr/bin/agy`. Use a regular file owned by you or root without group or world write permission. Restart Relay after installation.
 

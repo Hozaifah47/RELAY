@@ -6,9 +6,14 @@ import {
   codexBase,
   codexInstructions,
   deliveryNote,
+  localPartners,
+  planningModels,
+  planningPrompt,
+  teamLimits,
   canSend,
   catalogRestriction,
   type Catalog,
+  type Coordination,
   type TaskDraft,
   type Task,
 } from "../shared/delegation";
@@ -16,7 +21,149 @@ import type { Controls } from "./Permissions";
 import s from "./style.module.css";
 
 const status = (c: Catalog) =>
-  c.status === "ready" && !canSend(c) ? "catalog only" : c.status;
+  c.status === "ready" && !canSend(c)
+    ? planningModels([c]).length
+      ? "planning only"
+      : "catalog only"
+    : c.status;
+
+function teamSummary(
+  team: Pick<Coordination, "calls" | "verdict" | "repairs">,
+) {
+  const count = team.calls.length;
+  return `Team · ${count} ${count === 1 ? "call" : "calls"} · ${team.repairs} ${team.repairs === 1 ? "repair" : "repairs"} · Review ${team.verdict}`;
+}
+function LocalTeam({
+  task,
+  data,
+  run,
+  disabled,
+}: Controls & { task: Task; disabled: boolean }) {
+  const [choice, choose] = useState("");
+  const [head, setHead] = useState("");
+  const team = task.coordination;
+  if (team) {
+    const current = team.calls.filter((c) => c.status === "running");
+    return (
+      <>
+        <p role="status">
+          {teamSummary(team)}
+          {current
+            .map(
+              (c) =>
+                " · " +
+                c.stage +
+                " on " +
+                c.model.provider +
+                " / " +
+                c.model.id,
+            )
+            .join("")}
+        </p>
+        {team.steps.map((step) => (
+          <details key={step.id}>
+            <summary>
+              {step.id} · {step.model.provider} / {step.model.id} ·{" "}
+              {step.status}
+            </summary>
+            <p>{step.text}</p>
+            {step.needs.length > 0 && (
+              <small>Depends on {step.needs.join(", ")}</small>
+            )}
+            {step.result && <pre>{step.result}</pre>}
+          </details>
+        ))}
+        {team.feedback && <p>Review · {team.feedback}</p>}
+      </>
+    );
+  }
+  if (task.status !== "preview") return null;
+  const choices = localPartners(task, data.delegation!.catalogs);
+  if (!choices.length) return null;
+  if (data.permissions?.mode !== "Autopilot")
+    return (
+      <p>
+        For automatic planning and peer review, choose Autopilot in Settings
+        before preparing a local task.
+      </p>
+    );
+  const key = (m: Task["model"]) => JSON.stringify([m.provider, m.id]);
+  const selected = choice ? choices.find((m) => key(m) === choice) : choices[0];
+  const planners = planningModels(data.delegation!.catalogs);
+  const planner = planners.find((m) => key(m) === head);
+  return (
+    <details open={task.teamOnly}>
+      <summary>Coordinate a team</summary>
+      <label className={s.editPartner}>
+        Team lead
+        <select value={head} onChange={(e) => setHead(e.target.value)}>
+          <option value="">
+            Local · {task.model.provider} / {task.model.id}
+          </option>
+          {planners.map((m) => (
+            <option key={key(m)} value={key(m)}>
+              External · {m.provider} / {m.id}
+            </option>
+          ))}
+        </select>
+      </label>
+      {planner && task.wire && (
+        <>
+          <p>
+            One external planning call uses the goal below. The source, memory,
+            private checks and worker replies stay with RELAY and the local
+            workers.
+          </p>
+          <pre>{planningPrompt(task.wire)}</pre>
+        </>
+      )}
+      <p>
+        Coder · {task.model.provider} / {task.model.id}. Both local models can
+        take assignments. The coder combines and revises the draft.
+      </p>
+      <label className={s.editPartner}>
+        Reviewer
+        <select value={choice} onChange={(e) => choose(e.target.value)}>
+          <option value="">
+            Automatic · {choices[0].provider} / {choices[0].id}
+          </option>
+          {choices.map((m) => (
+            <option key={key(m)} value={key(m)}>
+              {m.provider} / {m.id}
+            </option>
+          ))}
+        </select>
+      </label>
+      {selected && selected.id === task.model.id && (
+        <p>The same model works in separate sessions.</p>
+      )}
+      <p>
+        Up to {teamLimits.calls} calls and {teamLimits.repairs} repairs. Stop
+        task ends the run. Saving changes needs a separate review.
+      </p>
+      <button
+        disabled={disabled || !selected || (!!head && !planner)}
+        onClick={() =>
+          selected &&
+          run(
+            window.relay.agentDispatch({
+              project: data.project,
+              id: task.id,
+              digest: task.digest,
+              partner: { provider: selected.provider, id: selected.id },
+              planner: planner && {
+                provider: planner.provider,
+                id: planner.id,
+              },
+            }),
+          )
+        }
+      >
+        {planner ? "Review team run" : "Run local team"}
+      </button>
+    </details>
+  );
+}
 function EditAction({
   task,
   tasks,
@@ -129,8 +276,8 @@ export function ProviderTasks({
         {active ? " · Working" : ""}
       </summary>
       <p>
-        Each send needs review and may use provider quota. Agents have no direct
-        access to your files.
+        Review each task or team run. Requests may use provider quota. Agents
+        have no direct access to your files.
       </p>
       {state.history.length > 0 && (
         <details>
@@ -152,6 +299,19 @@ export function ProviderTasks({
                   ` · Function checks ${r.edit.results.filter((r) => r === "passed").length}/${r.edit.results.length} passed`}
               </small>
               {r.delivery && <p>{deliveryNote(r.delivery)}</p>}
+              {r.coordination && (
+                <details>
+                  <summary>{teamSummary(r.coordination)}</summary>
+                  {r.coordination.calls.map((call, i) => (
+                    <p key={i}>
+                      {i + 1}. {call.stage} · {call.model.provider} /{" "}
+                      {call.model.id} ·{" "}
+                      {call.status === "running" ? "interrupted" : call.status}{" "}
+                      · {call.input} estimated input tokens
+                    </p>
+                  ))}
+                </details>
+              )}
               {r.edit?.state === "uncertain" && (
                 <p>
                   {r.edit.batch
@@ -241,7 +401,11 @@ export function ProviderTasks({
             </small>
           )}
           {c.status === "ready" && !canSend(c) && (
-            <p>{catalogRestriction(c)}</p>
+            <p>
+              {c.provider === "Antigravity" && planningModels([c]).length
+                ? "In Autopilot, preview a local task and choose Antigravity as team lead for one plan. Use Core for chat."
+                : catalogRestriction(c)}
+            </p>
           )}
           {c.status === "signed out" && (
             <p>
@@ -452,8 +616,12 @@ export function ProviderTasks({
                   : t.status}
             </h3>
             <small>
-              {t.id.slice(0, 8)} · {t.role} · {t.estimate} estimated input
-              tokens · reported total {t.tokens ?? "unavailable"}
+              {t.id.slice(0, 8)} · {t.role} ·{" "}
+              {t.coordination
+                ? t.coordination.calls.reduce((sum, c) => sum + c.input, 0)
+                : t.estimate}{" "}
+              estimated input tokens · reported total{" "}
+              {t.tokens ?? "unavailable"}
             </small>
             <p role="status">{t.log.join(" ")}</p>
             {t.file && (
@@ -496,6 +664,12 @@ export function ProviderTasks({
                 </p>
               )}
             {t.wire && <pre>{t.wire}</pre>}
+            <LocalTeam
+              task={t}
+              data={data}
+              run={run}
+              disabled={local || !!checking || active}
+            />
             {t.edit && (
               <>
                 <p>
@@ -575,7 +749,7 @@ export function ProviderTasks({
                     Review file
                   </button>
                 )}
-              {t.status === "preview" && (
+              {t.status === "preview" && !t.teamOnly && (
                 <button
                   className={s.primary}
                   disabled={

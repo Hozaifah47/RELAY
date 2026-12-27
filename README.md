@@ -13,7 +13,9 @@
 3. **Delegate.** Choose **Prepare agent task** for a reviewed text request, or **Create mission** to prepare a digest from approved notes. Review the diff before writing. Follow work in **Agents** while you chat. Minimize to let [Ember](docs/EMBER-REVIEW.md) signal when you’re needed.
 4. **Come back tomorrow.** Search the conversation, check **Team → Recent tasks**, reopen a mission or review a reminder in **Tools → Routines**. Schedules run while RELAY is open with their workspace selected.
 
-**Alpha.22** · Installed Codex and OpenCode can run [local tasks](docs/RELAY-CORE.md#local-cli-tasks). Team also offers [optional API tasks](docs/RELAY-CORE.md#api-tasks-through-an-installed-cli) with a separately configured service key. Each turn starts in isolation. In a selected project, [review a source edit](docs/RELAY-CORE.md#review-a-source-edit) or [delegate a Markdown file](docs/RELAY-CORE.md#delegate-a-markdown-file). Source edits require a syntax check and a separate decision before applying, even in Autopilot.
+**Alpha.23** · [Coordinate a team](docs/RELAY-CORE.md#coordinate-a-team). Choose **Autopilot**, check local models in **F2**, then type `/team` followed by a goal. For an edit, preview a source file in Team and open **Coordinate a team**. Approve one run to plan, assign work, combine drafts and review changes. Choose a checked Antigravity, Codex account or CLI API model for one optional external plan. Keep profiles with team receipts on alpha.23 or later.
+
+Installed Codex and OpenCode can run [local tasks](docs/RELAY-CORE.md#local-cli-tasks). Team also offers [optional API tasks](docs/RELAY-CORE.md#api-tasks-through-an-installed-cli) with a separately configured service key. Each turn starts in isolation. In a selected project, [review a source edit](docs/RELAY-CORE.md#review-a-source-edit) or [delegate a Markdown file](docs/RELAY-CORE.md#delegate-a-markdown-file). Source edits require a syntax check and a separate decision before applying, even in Autopilot.
 
 [Reviewed OpenCode sessions](docs/ARCHITECTURE.md#reviewed-opencode-sessions) allow one text turn. A permission request, unexpected update, malformed message or change of settings stops the task. Run `node_modules/.bin/vitest run tests/unit/opencode-review.test.ts` to test the protocol with a disposable peer. Check installed OpenCode separately with `node_modules/.bin/vitest run tests/contract/cli-local.test.ts -t 'opencode|OpenCode'` using the pinned Node toolchain and local CLI prerequisites below.
 
@@ -35,7 +37,7 @@ With two checked files in Team, choose a second task under **Review with** to [r
 
 For a standalone JavaScript module, choose **Add function check**. Enter the export, arguments and expected results. [Local checks](docs/RELAY-CORE.md#check-a-javascript-function) run on the returned draft. A failed case blocks the edit. Cases stay on this computer.
 
-[Codex account tasks](docs/RELAY-CORE.md#dedicated-codex-account) are an experimental, opt-in Team feature for one reviewed text reply. RELAY supports Codex 0.179.0 and 0.180.0. A live 0.180.0 check verified the dedicated login, quota eligibility and a single text reply without project context or tools. Run `npm run test:codex-local` for an offline runtime and empty-thread check with no prompt. If offline verification times out, `npm run login:codex -- --resume --online` allows OpenAI to verify the pending workspace session without a new device code. OpenCode account tasks, project mounts and unrestricted commands remain blocked. [Antigravity 1.6.1 and 1.6.3](docs/ANTIGRAVITY.md) supports reviewed Core chat with a dedicated account. Agent tasks remain preview-only on those versions. Check the [roadmap](docs/ROADMAP.md) and [tested build](docs/STATUS.md) before relying on an integration.
+[Codex account tasks](docs/RELAY-CORE.md#dedicated-codex-account) are an experimental, opt-in Team feature for one reviewed text reply. RELAY supports Codex 0.179.0 and 0.180.0. A live 0.180.0 check verified the dedicated login, quota eligibility and a single text reply without project context or tools. Run `npm run test:codex-local` for an offline runtime and empty-thread check with no prompt. If offline verification times out, `npm run login:codex -- --resume --online` allows OpenAI to verify the pending workspace session without a new device code. OpenCode account tasks, project mounts and unrestricted commands remain blocked. [Antigravity 1.6.1 and 1.6.3](docs/ANTIGRAVITY.md) supports reviewed Core chat with a dedicated account. These versions can also plan one explicitly approved team run. Standalone Antigravity agent tasks remain preview-only. Check the [roadmap](docs/ROADMAP.md) and [tested build](docs/STATUS.md) before relying on an integration.
 
 If a Codex account task stops, open **Team → Recent tasks**. If the [delivery record](docs/ARCHITECTURE.md#account-task-delivery) says the provider may have received the prompt, check the account before sending it again. Keep using alpha.22 or later with profiles that contain these new receipts.
 
@@ -115,7 +117,7 @@ The first build downloads packaging tools. Relay checks the AppImage launcher, d
 npm run dist:linux
 root="$PWD"
 work=$(mktemp -d)
-(cd "$work" && "$root/release/Relay-0.1.0-alpha.22.AppImage" --appimage-extract)
+(cd "$work" && "$root/release/Relay-0.1.0-alpha.23.AppImage" --appimage-extract)
 RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts ember-display.spec.ts objectgraph.spec.ts
 ```
@@ -123,7 +125,7 @@ RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
 To test the mounted image on a compatible Linux desktop, run the following command as a regular user. The test checks the running executable's read-only FUSE mount, renderer sandbox flags, SQLite, FTS5, network activity and shutdown. It rejects the extracted app and the unsandboxed test option.
 
 ```sh
-RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.22.AppImage" \
+RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.23.AppImage" \
   RELAY_TEST_STANDALONE=1 RELAY_TEST_MOUNTED=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts companion.spec.ts
 ```

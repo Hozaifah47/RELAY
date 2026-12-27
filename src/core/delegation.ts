@@ -18,6 +18,13 @@ import { randomUUID } from "node:crypto";
 import {
   catalog,
   canSend,
+  localPartners,
+  planningModels,
+  planningPrompt,
+  teamLimits,
+  type Assignment,
+  type Coordination,
+  type Candidate,
   manualCli,
   supportsStrictChat,
   catalogRestriction,
@@ -37,6 +44,7 @@ import { ModelError } from "./adapters/model";
 import { canHandle, route, type AgentProvider } from "./routing";
 import type { AgentAdapter } from "./adapters/agent";
 import type { Relay } from "./relay";
+import { managedTeam } from "./managed-team";
 
 type Job = {
   delivery?: AccountDelivery;
@@ -58,6 +66,7 @@ function requestDigest(wire: string, check: TaskDraft["check"]) {
 export class Delegation {
   private providers = new Map<string, AgentProvider>();
   private catalogs = new Map<string, Catalog>();
+  private plannerProfile?: string;
   private jobs = new Map<string, Job>();
   readonly chat: ConversationService;
   constructor(
@@ -72,6 +81,8 @@ export class Delegation {
         throw Error("Duplicate agent provider.");
       this.providers.set(c.provider, p);
       this.catalogs.set(c.provider, c);
+      if (c.provider === "Antigravity" && c.strictChat)
+        this.plannerProfile = p.profileIdentity?.();
     }
   }
   get state() {
@@ -89,11 +100,16 @@ export class Delegation {
         .map(({ payload }) => taskReceipt.parse(JSON.parse(String(payload)))),
     };
   }
-  private record(job: Job) {
+  private record(job: Job, checkpoint = false) {
     const t = job.task;
     if (t.turn) return;
     const receipt = taskReceipt.parse({
       kind: "agent",
+      coordination: t.coordination && {
+        calls: t.coordination.calls,
+        repairs: t.coordination.repairs,
+        verdict: t.coordination.verdict,
+      },
       delivery: job.delivery,
       edit: t.edit && {
         batch: t.edit.batch,
@@ -113,7 +129,19 @@ export class Delegation {
       tokens: t.tokens,
     });
     if (containsSecret(receipt)) throw Error("Sensitive model metadata.");
-    if (t.status === "running") {
+    if (checkpoint) {
+      if (
+        t.status !== "running" ||
+        this.core.run(
+          `UPDATE model_receipts SET payload=? WHERE turn=? AND project=?
+         AND json_extract(payload,'$.outcome')='running'`,
+          JSON.stringify(receipt),
+          t.id,
+          t.project,
+        ).changes !== 1
+      )
+        throw new ModelError("interrupted");
+    } else if (t.status === "running") {
       this.core.transaction(() => {
         this.core.run(
           "INSERT INTO model_receipts VALUES(?,?,?,?)",
@@ -160,7 +188,12 @@ export class Delegation {
     job.delivery = "unconfirmed";
   }
   get running() {
-    return [...this.jobs.values()].filter((j) => j.agent).length;
+    return [...this.jobs.values()].reduce(
+      (n, j) =>
+        n +
+        (!j.agent ? 0 : j.task.coordination && !this.core.singleWorker ? 2 : 1),
+      0,
+    );
   }
   private guardEdit(draft: TaskDraft, provider: string) {
     if (!draft.project) throw new ModelError("policy");
@@ -224,6 +257,7 @@ export class Delegation {
       signal,
     );
     this.catalogs.set(name, p.initial);
+    const identity = name === "Antigravity" ? p.profileIdentity?.() : undefined;
     const info = catalog.parse(await p.discover(signal, requiredProfile));
     signal.throwIfAborted();
     if (
@@ -235,6 +269,11 @@ export class Delegation {
       info.models.some((m) => m.provider !== name)
     )
       throw Error("Unexpected provider.");
+    if (name === "Antigravity")
+      this.plannerProfile =
+        info.strictChat && identity === p.profileIdentity?.()
+          ? identity
+          : undefined;
     this.catalogs.set(name, info);
   }
   dismissChatPreviews() {
@@ -480,6 +519,25 @@ export class Delegation {
       canSend(this.catalogs.get(m.provider), !!turn),
     );
     let pool = enabled.length || turn ? enabled : available;
+    if (draft.teamOnly) {
+      if (
+        turn ||
+        draft.file ||
+        manual ||
+        this.core.authority.mode !== "Autopilot"
+      )
+        throw Error("Choose Autopilot and a local team.");
+      const priority = ["Codex", "OpenCode", "Local"];
+      pool = enabled
+        .filter((m) => priority.includes(m.provider))
+        .sort(
+          (a, b) => priority.indexOf(a.provider) - priority.indexOf(b.provider),
+        );
+      if (!pool.length)
+        throw Error(
+          "In Agents, check Codex, OpenCode or Local models before preparing a team.",
+        );
+    }
     if (session) {
       pool = pool.filter(
         (m) =>
@@ -506,6 +564,7 @@ export class Delegation {
     }
     const task: Task = {
       turn,
+      teamOnly: draft.teamOnly,
       id: randomUUID(),
       project: turn ? this.chat.project : this.core.authority.project,
       model,
@@ -547,6 +606,8 @@ export class Delegation {
     digest: string,
     signal: AbortSignal,
     session?: string,
+    partner?: Assignment,
+    planner?: Assignment,
   ) {
     const job = this.jobs.get(id);
     if (
@@ -559,6 +620,27 @@ export class Delegation {
     const { task: t, draft } = job;
     const m = t.model,
       provider = this.providers.get(m.provider)!;
+    const peer =
+      partner &&
+      localPartners(t, [...this.catalogs.values()]).find(
+        (candidate) =>
+          candidate.provider === partner.provider &&
+          candidate.id === partner.id,
+      );
+    const head =
+      planner &&
+      planningModels([...this.catalogs.values()]).find(
+        (model) =>
+          model.id === planner.id && model.provider === planner.provider,
+      );
+    if (t.teamOnly && !peer) throw Error("Review the team run.");
+    if (planner && (!head || !peer))
+      throw Error("Review the team planner again.");
+    if (
+      partner &&
+      (!peer || session || this.core.authority.mode !== "Autopilot")
+    )
+      throw Error("Choose a checked local team in Autopilot.");
     const checkAccess = () => {
       if (session) {
         const approved = this.chat.session;
@@ -599,7 +681,7 @@ export class Delegation {
         Date.now() - t.created >= 120000
       )
         throw Error("Review expired. Prepare a new task.");
-      if (this.running >= (this.core.singleWorker ? 1 : 2))
+      if (this.running >= (partner || this.core.singleWorker ? 1 : 2))
         throw Error("Worker limit reached.");
       checkAccess();
       if (t.file) fileIntent(this.core, t);
@@ -640,6 +722,7 @@ export class Delegation {
       (item) => item.id === m.id && canHandle(item, t.estimate),
     );
     if (!canSend(fresh, !!t.turn) || !selected || selected.cost !== m.cost) {
+      if (peer) throw Error("Team lead unavailable. Check the models again.");
       t.status = "failed";
       t.failure =
         fresh.status === "ready"
@@ -722,23 +805,37 @@ export class Delegation {
         signal,
       );
     }
-    job.agent = provider.create(
-      m,
-      (stage) => {
-        if (this.jobs.get(id) !== job || !job.agent)
-          throw new ModelError("cancelled");
-        if (Date.now() - t.created >= 120000) throw new ModelError("policy");
-        try {
-          checkAccess();
-        } catch {
-          throw new ModelError("policy");
-        }
-        if (stage === "submit") this.markSubmission(job);
-      },
-      t.turn && fresh.strictChat ? "strict-chat" : undefined,
-    );
+    if (peer) {
+      this.guardMember(job, peer);
+      this.guardMember(job, m);
+      if (peer.provider !== m.provider || peer.id !== m.id) {
+        await this.checkTeamCatalog(peer, t.estimate, signal);
+        check();
+        this.guardMember(job, peer);
+      }
+      if (head) this.guardPlanner(job, head);
+    }
+    job.agent = peer
+      ? this.coordinate(job, peer, wire, head)
+      : provider.create(
+          m,
+          (stage) => {
+            if (this.jobs.get(id) !== job || !job.agent)
+              throw new ModelError("cancelled");
+            if (Date.now() - t.created >= 120000)
+              throw new ModelError("policy");
+            try {
+              checkAccess();
+            } catch {
+              throw new ModelError("policy");
+            }
+            if (stage === "submit") this.markSubmission(job);
+          },
+          t.turn && fresh.strictChat ? "strict-chat" : undefined,
+        );
     job.started = Date.now();
-    if (fresh.cliAccount) job.delivery = "not-sent";
+    if (fresh.cliAccount || head?.provider === "Codex-Account")
+      job.delivery = "not-sent";
     t.status = "running";
     try {
       if (t.file?.mode === "automatic") {
@@ -755,6 +852,8 @@ export class Delegation {
       }
       this.record(job);
     } catch {
+      t.coordination = undefined;
+      job.delivery = undefined;
       if (t.file) this.core.authority.finish(t.id);
       job.agent.close();
       job.agent = undefined;
@@ -764,8 +863,262 @@ export class Delegation {
     t.wire = undefined;
     t.log.push("Approved. Starting agent.");
     this.core.activity?.("working");
-    job.timer = setTimeout(() => this.finish(job, "timeout"), this.timeout);
+    job.timer = setTimeout(
+      () => this.finish(job, "timeout"),
+      peer ? teamLimits.seconds * 1000 : this.timeout,
+    );
     void this.execute(job, job.agent, wire, session);
+  }
+  private guardMember(job: Job, model: Candidate) {
+    const { task: t, draft } = job;
+    const policy = this.core.authority;
+    const provider = this.providers.get(model.provider);
+    const catalog = this.catalogs.get(model.provider);
+    if (
+      !provider ||
+      !catalog ||
+      manualCli(provider.initial) ||
+      provider.initial.endpoint !== catalog.endpoint ||
+      provider.initial.version !== catalog.version ||
+      provider.initial.cli !== catalog.cli ||
+      (provider.runtime && provider.runtime.backing !== "Local")
+    )
+      throw new ModelError("policy");
+    if (policy.mode !== "Autopilot" || policy.project !== t.project)
+      throw new ModelError("policy");
+    for (const principal of ["owner", model.provider])
+      policy.guard("team", "coordinate", t.project, principal);
+    this.guard(model.provider, "probe");
+    this.guard(model.provider, "send", true);
+    if (job.edit) {
+      this.guardEdit(draft, model.provider);
+      recheckSource(this.core, job.edit.original);
+    }
+    if (t.file) policy.guard("agent_file", "create", t.project, model.provider);
+  }
+  private async checkTeamCatalog(
+    model: Candidate,
+    tokens: number,
+    signal: AbortSignal,
+  ) {
+    const provider = this.providers.get(model.provider)!;
+    const current = this.catalogs.get(model.provider)!;
+    const fresh = catalog.parse(await provider.discover(signal));
+    signal.throwIfAborted();
+    if (
+      !canSend(fresh) ||
+      manualCli(fresh) ||
+      fresh.provider !== model.provider ||
+      fresh.cli !== current.cli ||
+      fresh.version !== current.version ||
+      fresh.endpoint !== current.endpoint ||
+      !fresh.models.some(
+        (candidate) =>
+          candidate.id === model.id &&
+          candidate.provider === model.provider &&
+          candidate.cost === model.cost &&
+          canHandle(candidate, tokens),
+      )
+    )
+      throw new ModelError("policy");
+    return fresh;
+  }
+  private guardPlanner(job: Job, model: Candidate) {
+    const policy = this.core.authority;
+    if (policy.mode !== "Autopilot" || job.task.project !== policy.project)
+      throw new ModelError("policy");
+    for (const principal of ["owner", model.provider])
+      policy.guard("team", "coordinate", job.task.project, principal);
+    this.guard(model.provider, "probe");
+    this.guard(model.provider, "send", true);
+  }
+  private coordinate(
+    job: Job,
+    partner: Candidate,
+    wire: string,
+    planner?: Candidate,
+  ) {
+    const { task: t, draft } = job;
+    const strict = planner?.provider === "Antigravity";
+    const profile = strict ? this.plannerProfile : undefined;
+    if (
+      strict &&
+      (!profile ||
+        this.providers.get(planner.provider)?.profileIdentity?.() !== profile)
+    )
+      throw new ModelError("policy");
+    let planned = false;
+    const state: Coordination = (t.coordination = {
+      calls: [],
+      steps: [],
+      repairs: 0,
+      verdict: "pending" as const,
+    });
+    const policy = this.core.authority;
+    const deadline = Date.now() + teamLimits.seconds * 1000;
+    const check = () => {
+      if (!job.agent || this.jobs.get(t.id) !== job || Date.now() >= deadline)
+        throw new ModelError("cancelled");
+      try {
+        this.guardMember(job, t.model);
+        this.guardMember(job, partner);
+        if (planner) {
+          this.guardPlanner(job, planner);
+          if (
+            strict &&
+            this.providers.get(planner.provider)?.profileIdentity?.() !==
+              profile
+          )
+            throw new ModelError("policy");
+        }
+      } catch {
+        throw new ModelError("policy");
+      }
+    };
+    return managedTeam({
+      id: t.id,
+      lead: t.model,
+      planner,
+      partner,
+      state,
+      check,
+      limit: this.core.singleWorker ? 1 : 2,
+      checkpoint: () => {
+        check();
+        if (
+          job.delivery === "unconfirmed" &&
+          state.calls[0]?.status === "completed"
+        )
+          job.delivery = "replied";
+        try {
+          this.record(job, true);
+        } catch {
+          throw new ModelError("interrupted");
+        }
+      },
+      prepare: async (model, body, tokens, signal) => {
+        check();
+        const provider = this.providers.get(model.provider)!;
+        const external = planner && model === planner;
+        let fresh: Catalog;
+        if (external) {
+          if (
+            planned ||
+            body !== planningPrompt(wire) ||
+            state.calls.length !== 1 ||
+            Date.now() - t.created >= 120000
+          )
+            throw new ModelError("policy");
+          planned = true;
+          const current = this.catalogs.get(model.provider)!;
+          fresh = catalog.parse(await provider.discover(signal, profile));
+          if (
+            fresh.provider !== current.provider ||
+            fresh.endpoint !== current.endpoint ||
+            fresh.cli !== current.cli ||
+            fresh.cliApi !== current.cliApi ||
+            fresh.cliAccount !== current.cliAccount ||
+            fresh.version !== current.version ||
+            !planningModels([fresh]).some(
+              (m) =>
+                m.id === model.id &&
+                m.cost === model.cost &&
+                canHandle(m, tokens),
+            )
+          )
+            throw new ModelError("policy");
+        } else fresh = await this.checkTeamCatalog(model, tokens, signal);
+        check();
+        if (
+          draft.graph &&
+          (await this.packet(draft, signal, undefined, job.edit?.original))
+            .wire !== wire
+        )
+          throw new ModelError("policy");
+        check();
+        const intent = {
+          project: t.project,
+          task: t.id,
+          worker: "owner",
+          delegate: model.provider,
+          revision: hash(
+            JSON.stringify([
+              t.id,
+              t.digest,
+              model.provider,
+              model.id,
+              fresh.endpoint,
+              body,
+            ]),
+          ),
+          destination: model.provider,
+        };
+        policy.reviewed(
+          { ...intent, tool: "team", action: "coordinate" },
+          signal,
+        );
+        for (const tool of ["model", "context"] as const)
+          policy.reviewed({ ...intent, tool, action: "send" }, signal);
+        if (provider.runtime)
+          policy.reviewed(
+            {
+              ...intent,
+              tool: provider.runtime.name,
+              action: "session",
+              executable: provider.runtime.installation.path,
+              destination: provider.runtime.backing,
+            },
+            signal,
+          );
+        if (!external) return provider.create(model, check);
+        return provider.create(
+          model,
+          (stage) => {
+            check();
+            if (Date.now() - t.created >= 120000)
+              throw new ModelError("policy");
+            if (stage === "submit") this.markSubmission(job);
+          },
+          strict ? "strict-chat" : undefined,
+        );
+      },
+      verify: async (text, signal) => {
+        check();
+        if (!job.edit) return;
+        try {
+          await checkSyntax(job.edit.original.path, text);
+        } catch {
+          return "Return valid source for the requested file type without Markdown fences.";
+        }
+        check();
+        if (!draft.check) return;
+        policy.reviewed(
+          {
+            project: t.project,
+            task: t.id,
+            worker: "owner",
+            delegate: t.model.provider,
+            tool: "script",
+            action: "execute",
+            destination: "QuickJS",
+            revision: hash(
+              JSON.stringify([
+                t.digest,
+                job.edit.original.revision,
+                hash(text),
+              ]),
+            ),
+          },
+          signal,
+        );
+        const results = await checkBehavior(text, draft.check, signal);
+        check();
+        if (results.some((result) => result !== "passed")) {
+          t.log.push("Local function check failed.");
+          return "A private function check failed. Recheck the requested behavior and exports.";
+        }
+      },
+    });
   }
   private async execute(
     job: Job,
@@ -840,7 +1193,7 @@ export class Delegation {
             recheck();
             const check = job.draft.check;
             if (check) {
-              if (Date.now() - t.created >= 120000) {
+              if (!t.coordination && Date.now() - t.created >= 120000) {
                 t.log.push("Check approval expired. Start a new task.");
                 throw new ModelError("policy");
               }
@@ -921,6 +1274,7 @@ export class Delegation {
       const failure = e instanceof ModelError ? e.kind : "invalid response";
       this.finish(job, failure);
       if (
+        !t.coordination &&
         job.delivery !== "unconfirmed" &&
         !job.edit &&
         ["unavailable", "rate limit", "quota", "credentials"].includes(failure)
@@ -954,7 +1308,7 @@ export class Delegation {
     if (failure) void agent.interrupt().catch(() => {});
     agent.close();
     t.finished = Date.now();
-    if (!failure && job.started) {
+    if (!failure && job.started && !t.coordination) {
       const current = this.catalogs
         .get(t.model.provider)
         ?.models.find((m) => m.id === t.model.id);
@@ -965,6 +1319,25 @@ export class Delegation {
     t.status =
       failure === "cancelled" ? "cancelled" : failure ? "failed" : "completed";
     if (failure) t.output = "";
+    const failedCall = t.coordination?.calls.find((c) => c.status === "failed");
+    if (failure && t.coordination) {
+      if (failedCall)
+        t.log.push(
+          `Stopped during ${failedCall.stage} on ${failedCall.model.provider} / ${failedCall.model.id}.`,
+        );
+      else if (failure === "invalid response") {
+        if (!t.coordination.steps.length)
+          t.log.push(
+            "The planner did not return a valid task list. Try another lead.",
+          );
+        else if (
+          t.coordination.verdict === "changes requested" &&
+          t.coordination.repairs === teamLimits.repairs
+        )
+          t.log.push("Two revisions still need changes. No answer released.");
+        else t.log.push("The team could not verify the result.");
+      }
+    }
     t.log.push(
       failure ??
         (t.file?.state === "staged" || t.edit?.state === "checked"
@@ -981,9 +1354,10 @@ export class Delegation {
       failure &&
       ["unavailable", "rate limit", "quota", "credentials"].includes(failure)
     ) {
-      const c = this.catalogs.get(t.model.provider)!;
+      const model = failedCall?.model ?? t.model;
+      const c = this.catalogs.get(model.provider)!;
       if (failure === "unavailable")
-        c.models = c.models.filter((m) => m.id !== t.model.id);
+        c.models = c.models.filter((m) => m.id !== model.id);
       else
         c.status =
           failure === "credentials"
@@ -991,7 +1365,7 @@ export class Delegation {
             : failure === "quota"
               ? "quota"
               : "rate limit";
-      if (job.delivery !== "unconfirmed") {
+      if (!t.coordination && job.delivery !== "unconfirmed") {
         if (!job.draft.graph && !job.edit) t.retryGoal = job.draft.goal;
         t.log.push("Refresh or preview a new route. Nothing was retried.");
       }

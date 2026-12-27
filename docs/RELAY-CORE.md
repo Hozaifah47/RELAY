@@ -37,6 +37,24 @@ Choose **Team** from Core to preview a text task. The workspace connection is se
 
 **Recent tasks** appears after a task ends. It shows up to ten records for the current workspace across restarts. Match the short ID to the task, then check the model, start time, role, result and reported tokens. Prompts and answers stay out of this log. Keep a copy of any task output you need before closing. An interrupted record means RELAY could not confirm the outcome. Check what happened before sending again. Revoking a folder removes its records.
 
+### Coordinate a team
+
+1. Choose **Settings → Execution mode → Autopilot**. Follow [Local CLI tasks](#local-cli-tasks) to enable the workspace gateway and check Codex and OpenCode. Use a trusted loopback endpoint that supports streaming and JSON schema output. Refresh the catalog if a preview expires.
+2. Type `/team Compare two designs for a retry queue and recommend one` in Core. For a particular coder, choose **Team → Preferred model** and preview a local task instead. For code, [choose a source file](#review-a-source-edit) and optionally [add private JavaScript checks](#check-a-javascript-function) before previewing.
+3. Open **Coordinate a team**. The preview model combines and revises the work. Choose **Reviewer** from the checked models on the same local server. Different CLI names can run the same underlying model. Choose distinct model IDs for a second model. Both can receive assignments. A local lead also plans the work.
+4. For an optional external lead, check [Antigravity](ANTIGRAVITY.md), the [dedicated Codex account](#dedicated-codex-account) or a [CLI API](#api-tasks-through-an-installed-cli) first. Pick the exact model under **Team lead**. Check the displayed planning prompt. The goal itself goes to that service, so leave private material out of it. RELAY excludes the selected source, memory, chat, private tests and worker replies. Check billing and overages before approving. A personal chat connection never approves team work.
+5. Choose **Run local team** or **Review team run** and review the native dialog. A single approval covers at most four assignments, eleven model calls, two revisions and ten minutes. RELAY runs up to two ready assignments at once. Use **Limit teams to one active worker** on a small machine. Intermediate text is shared within this team. A local server can store or forward requests.
+6. Follow the assignments, dependencies and review in Team. **Stop task** interrupts active sessions. Check **Recent tasks** for the call history. Failure ends the run without changing providers. A reviewer can miss errors. Inspect the proposed diff before **Review edit** and use **Review undo** to restore the original. Creating a team Markdown file also requires review.
+
+The OpenCode choices come from the configured model server. Native OpenCode Console execution remains disabled. Verify a new model with a disposable task first. Some servers list models that cannot produce the required structured responses. An invalid plan or review stops the run.
+
+To repeat the local checks with both CLIs, Bubblewrap and a locally installed Ollama `qwen2.5-coder:3b`, run the following from a built checkout with a private desktop display. The second check uses a simulated strict Antigravity planner. Both use real local inference.
+
+```sh
+RELAY_TEST_OLLAMA=1 node_modules/.bin/vitest run tests/contract/managed-team-local.test.ts
+RELAY_TEST_OLLAMA=1 node_modules/.bin/playwright test team-code.spec.ts
+```
+
 ### Review a source edit
 
 Use this for a small change in one file, such as fixing an off-by-one error in a TypeScript function. Save your editor buffer first. The snapshot includes uncommitted changes on disk. Keep a backup of important work and avoid files that rely on extended attributes or custom access controls. See [file replacement and recovery](ARCHITECTURE.md#reviewed-source-edits).
@@ -105,7 +123,7 @@ Use **Settings → Tool to block → Agent files** to block a provider or all pr
 
 | Source | How it works | Limits |
 | --- | --- | --- |
-| [Antigravity](ANTIGRAVITY.md) | Select a listed Helium or Hydrogen variant for chat. Hydrogen High returned a verified live reply. | Versions 1.6.1 and 1.6.3 require a dedicated login, strict mode and approval per message or per continuous personal chat. Agent tasks on these versions are preview-only. Other versions must confirm zero tools before receiving text. |
+| [Antigravity](ANTIGRAVITY.md) | Select a listed Helium or Hydrogen variant for chat. Hydrogen High returned a verified live reply. | Versions 1.6.1 and 1.6.3 require a dedicated login, strict mode and approval per message or per continuous personal chat. These versions can plan one approved team run. Standalone agent tasks are preview-only. Other versions must confirm zero tools before receiving text. |
 | Local | The default endpoint is `http://127.0.0.1:11434/v1`. Start a compatible server separately and select **Check Local**. | No model installation, scanning or background probing. Loopback also requires explicit connection and send approvals. |
 | Compatible API | Launch with `RELAY_COMPATIBLE_URL` set to a trusted HTTPS endpoint ending in `/v1`. An optional `RELAY_COMPATIBLE_KEY` is used only with the configured endpoint. | Only use a trusted, unbilled service. Relay cannot impose a billing cap or guarantee provider retention practices. No automatic retry or credential forwarding on redirects. |
 | Codex and OpenCode | Choose a local model or an [explicit API route](#api-tasks-through-an-installed-cli) for a reviewed turn through App Server or ACP. **Installed CLI sessions** separately starts and stops empty sessions. | These local and API routes do not use terminal logins or mount a project. Codex stages requested drafts inside a private sandbox. RELAY stages OpenCode drafts. Each turn starts fresh. |

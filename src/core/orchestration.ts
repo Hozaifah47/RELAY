@@ -147,7 +147,7 @@ export function invalidate(t: Team, id: string) {
 }
 
 export async function schedule(
-  t: Team,
+  t: Pick<Team, "steps" | "limit" | "usage" | "limits">,
   signal: AbortSignal,
   save: () => void,
   execute: (s: Step, lease: string) => Promise<void>,

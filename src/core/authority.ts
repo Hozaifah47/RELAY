@@ -29,7 +29,7 @@ const actions: Record<Tool, readonly string[]> = {
   agent_file: ["create", "edit", "rollback"],
   digest: ["create"],
   context: ["send"],
-  team: ["exercise", "apply", "rollback"],
+  team: ["exercise", "apply", "rollback", "coordinate"],
   launch: ["execute"],
   research: ["read"],
   compare: ["read"],

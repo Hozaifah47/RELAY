@@ -145,7 +145,7 @@ export class CompatibleProvider implements AgentProvider {
           provider: state.provider,
           id: m.id,
           label: m.id,
-          role: "light",
+          role: m.capabilities?.includes("reasoning") ? "reasoning" : "light",
           capabilities: ["text", "stream"],
           context: m.context_length,
         });
@@ -189,7 +189,9 @@ export class CompatibleProvider implements AgentProvider {
         if (resume) throw new ModelError("policy");
         return randomUUID();
       },
-      async *runTurn(prompt): AsyncGenerator<AgentEvent> {
+      async *runTurn(prompt, output): AsyncGenerator<AgentEvent> {
+        if (output && model.provider !== "Local")
+          throw new ModelError("policy");
         const response = await request(
           "/chat/completions",
           control.signal,
@@ -198,6 +200,10 @@ export class CompatibleProvider implements AgentProvider {
             messages: [{ role: "user", content: prompt }],
             stream: true,
             max_tokens: 1024,
+            temperature: output ? 0 : undefined,
+            response_format: output?.schema
+              ? { type: "json_schema", json_schema: output.schema }
+              : undefined,
           }),
         );
         let stopped = false,

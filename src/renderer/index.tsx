@@ -903,6 +903,34 @@ export function App() {
       fail(intent.text);
       return;
     }
+    if (intent.kind === "team") {
+      if (busy || !data) return;
+      if (data.permissions?.mode !== "Autopilot") {
+        fail(
+          "Choose Autopilot in Settings to run a team. Your goal is still here.",
+        );
+        return;
+      }
+      if (data.gateway?.localOnly !== false) {
+        fail(
+          "Enable workspace model requests in Agents and check a local model first.",
+        );
+        return;
+      }
+      if (
+        await run(
+          api.agentPreview({
+            project: data.project,
+            goal: intent.text,
+            role: "auto",
+            teamOnly: true,
+          }),
+          "Agents",
+        )
+      )
+        type((current) => (current === raw ? "" : current));
+      return;
+    }
     if (intent.kind === "plan" && page === "Core" && !mission) {
       if (waitingForChat) {
         fail(
@@ -1323,8 +1351,9 @@ export function App() {
               <p>
                 Use /core to chat with Relay. Press F5 to preview a local
                 digest. Attach a folder with /attach. Open Agents to prepare a
-                task. Use /file for a document or screenshot, /read followed by
-                a page address, or /calculator for a reviewed launch. Use
+                task. In Autopilot, type /team followed by a goal to review a
+                team run. Use /file for a document or screenshot, /read followed
+                by a page address, or /calculator for a reviewed launch. Use
                 /routines for reminders, schedules and the local inbox.
               </p>
               <p>
@@ -1493,8 +1522,8 @@ export function App() {
                 <>
                   <h1>Team</h1>
                   <p>
-                    Prepare independent tasks for connected agents. Each send
-                    needs separate approval.
+                    Preview a task for one agent. In Autopilot, you can also
+                    approve a local team to plan, work and review together.
                   </p>
                   <ProviderTasks open key={project} data={data} run={run} />
                 </>

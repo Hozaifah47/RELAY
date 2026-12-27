@@ -1,0 +1,475 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Delegation } from "../../src/core/delegation";
+import { ModelError } from "../../src/core/adapters/model";
+import { Relay } from "../../src/core/relay";
+import type { AgentProvider } from "../../src/core/routing";
+import type { AgentEvent } from "../../src/core/adapters/agent";
+import {
+  delegation,
+  planningPrompt,
+  type Task,
+  type Catalog,
+} from "../../src/shared/delegation";
+import { request } from "../../src/shared/protocol";
+import { randomUUID } from "node:crypto";
+
+const signal = new AbortController().signal;
+const lead = { provider: "Codex", id: "writer" },
+  peer = { provider: "OpenCode", id: "reviewer" };
+const goal = "Improve a private calculation";
+const draft = { goal, role: "auto" as const, project: null, preferred: lead };
+const jobs = [
+  { id: "Design", text: "Choose an algorithm", role: "reasoning", needs: [] },
+  { id: "Edge", text: "Identify boundary cases", role: "light", needs: [] },
+  { id: "Build", text: "Write a change", role: "reasoning", needs: ["Design"] },
+];
+type Input = {
+  stage: string;
+  assignment?: string;
+  prerequisites?: unknown[];
+  answer?: string;
+  feedback?: string;
+};
+let home: string, core: Relay, agents: Delegation;
+let sent: (Input & { provider: string })[],
+  active: number,
+  peak: number,
+  closed: number;
+let respond: (input: Input) => string;
+let catalogs: Catalog[];
+function adapter(initial: Catalog): AgentProvider {
+  return {
+    initial,
+    discover: async () => initial,
+    create: (_, recheck, mode) => {
+      if (initial.provider === "Antigravity" && mode !== "strict-chat")
+        throw Error("Strict mode missing");
+      const abort = new AbortController();
+      return {
+        probe: () => ({
+          runtime: initial.provider,
+          authentication: "none",
+          capabilities: [],
+        }),
+        open: async () => randomUUID(),
+        interrupt: async () => abort.abort(),
+        close() {
+          closed++;
+          abort.abort();
+        },
+        respondToApproval() {
+          throw Error();
+        },
+        async *runTurn(wire): AsyncGenerator<AgentEvent> {
+          recheck(initial.cliAccount ? "submit" : undefined);
+          const input = JSON.parse(wire);
+          sent.push({ ...input, provider: initial.provider });
+          active++;
+          peak = Math.max(peak, active);
+          try {
+            const answer = respond(input);
+            if (answer === "hold")
+              await new Promise((resolve) =>
+                abort.signal.addEventListener("abort", resolve, { once: true }),
+              );
+            else await new Promise((resolve) => setTimeout(resolve, 4));
+            yield { kind: "message", text: answer };
+            yield { kind: "usage", tokens: 10 };
+            yield { kind: "end", status: "completed" };
+          } finally {
+            active--;
+          }
+        },
+      };
+    },
+  };
+}
+const normal = (input: Input) => {
+  if (input.stage === "plan") return JSON.stringify({ tasks: jobs });
+  if (input.stage === "work") return "Result for " + input.assignment;
+  if (input.stage === "review")
+    return JSON.stringify({
+      approved: input.answer === "fixed",
+      feedback: "Resolve rounding",
+    });
+  return input.stage === "repair" ? "fixed" : "first draft";
+};
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), "relay-team-run-"));
+  core = new Relay(home, "migrations");
+  core.authority.setMode("Autopilot");
+  sent = [];
+  active = peak = closed = 0;
+  respond = normal;
+  catalogs = [lead, peer].map(({ provider, id }, i) => ({
+    provider,
+    status: "ready",
+    profile: true,
+    limits: [],
+    checked: Date.now(),
+    endpoint: "http://127.0.0.1:11434/v1",
+    models: [
+      {
+        provider,
+        id,
+        label: id,
+        capabilities: ["text"],
+        role: i ? "light" : "reasoning",
+      },
+    ],
+  }));
+  agents = new Delegation(core, catalogs.map(adapter));
+});
+afterEach(() => {
+  agents.clear();
+  core.db.close();
+  rmSync(home, { recursive: true, force: true });
+});
+async function run(task: Task) {
+  await agents.dispatch(task.id, task.digest, signal, undefined, peer);
+  await vi.waitFor(() => expect(task.status).not.toBe("running"), {
+    timeout: 4500,
+  });
+  delegation.parse(agents.state);
+}
+it.each(["Antigravity", "Codex-Account", "OpenCode-API"])(
+  "sends only the reviewed goal once to %s for planning",
+  async (provider) => {
+    const planner = { provider, id: "planner" };
+    const catalog: Catalog = {
+      ...catalogs[0],
+      provider,
+      endpoint: undefined,
+      models: [{ ...catalogs[0].models[0], ...planner }],
+      ...(provider === "Antigravity"
+        ? { strictChat: true as const, version: "1.6.3" }
+        : provider === "Codex-Account"
+          ? { cli: "codex" as const, cliAccount: true as const }
+          : {
+              cli: "opencode" as const,
+              cliApi: true as const,
+              endpoint: "https://example.invalid/v1",
+            }),
+    };
+    agents = new Delegation(core, [
+      ...catalogs.map(adapter),
+      { ...adapter(catalog), profileIdentity: () => "fixture" },
+    ]);
+    const task = await agents.preview({ ...draft, teamOnly: true }, signal);
+    const expected = JSON.parse(planningPrompt(task.wire!));
+    await expect(
+      agents.dispatch(
+        task.id,
+        task.digest,
+        signal,
+        undefined,
+        undefined,
+        planner,
+      ),
+    ).rejects.toThrow();
+    await agents.dispatch(
+      task.id,
+      task.digest,
+      signal,
+      undefined,
+      peer,
+      planner,
+    );
+    await vi.waitFor(() => expect(task.status).toBe("completed"));
+    expect(sent.filter((i) => i.provider === provider)).toEqual([
+      { ...expected, provider },
+    ]);
+    expect(sent[1].provider).toBe(lead.provider);
+    expect(sent.at(-1)?.provider).toBe(peer.provider);
+    if (provider === "Codex-Account")
+      expect(agents.state.history[0].delivery).toBe("replied");
+  },
+);
+it.each(["before review", "profile", "version", "strict"])(
+  "blocks an Antigravity planner after a %s change",
+  async (change) => {
+    const planner = { provider: "Antigravity", id: "planner" };
+    const initial: Catalog = {
+      ...catalogs[0],
+      provider: planner.provider,
+      endpoint: undefined,
+      version: "1.6.3",
+      strictChat: true,
+      models: [{ ...catalogs[0].models[0], ...planner }],
+    };
+    let identity = "before";
+    agents = new Delegation(core, [
+      ...catalogs.map(adapter),
+      {
+        ...adapter(initial),
+        profileIdentity: () => identity,
+        discover: async () => {
+          if (change === "profile") identity = "after";
+          return {
+            ...initial,
+            version: change === "version" ? "1.6.4" : "1.6.3",
+            strictChat: change === "strict" ? undefined : true,
+          };
+        },
+      },
+    ]);
+    const task = await agents.preview(draft, signal);
+    if (change === "before review") {
+      identity = "new";
+      await expect(
+        agents.dispatch(task.id, task.digest, signal, undefined, peer, planner),
+      ).rejects.toThrow();
+      expect(sent).toEqual([]);
+      return;
+    }
+    await agents.dispatch(
+      task.id,
+      task.digest,
+      signal,
+      undefined,
+      peer,
+      planner,
+    );
+    await vi.waitFor(() => expect(task.status).toBe("failed"));
+    expect(sent).toEqual([]);
+  },
+);
+it("attributes an unavailable reviewer to its own catalog", async () => {
+  respond = (i) => {
+    if (i.stage === "review") throw new ModelError("unavailable");
+    return normal(i);
+  };
+  const t = await agents.preview(draft, signal);
+  await run(t);
+  expect(t.log).toContain("Stopped during review on OpenCode / reviewer.");
+  expect(agents.state.catalogs.map((c) => c.models.length)).toEqual([1, 0]);
+  expect(t.output).toBe("");
+});
+it.each([1, 2])(
+  "routes dependencies, reviews and repairs with %i workers",
+  async (limit) => {
+    if (limit === 1)
+      core.run("INSERT INTO settings VALUES('singleWorker','1')");
+    const task = await agents.preview(draft, signal);
+    await run(task);
+    expect(task).toMatchObject({
+      status: "completed",
+      output: "fixed",
+      tokens: 80,
+      coordination: { repairs: 1, verdict: "accepted" },
+    });
+    expect(peak).toBe(limit);
+    expect(closed).toBe(8);
+    expect(sent.map((s) => s.stage)).toEqual([
+      "plan",
+      "work",
+      "work",
+      "work",
+      "combine",
+      "review",
+      "repair",
+      "review",
+    ]);
+    expect(sent[2].provider).toBe("OpenCode");
+    expect(sent[3].prerequisites).toEqual([
+      { id: "Design", result: "Result for Choose an algorithm" },
+    ]);
+    expect(sent[6].feedback).toBe("Resolve rounding");
+    expect(JSON.stringify(agents.state.history)).not.toMatch(
+      /rounding|calculation|algorithm|first draft/,
+    );
+    await expect(run(task)).rejects.toThrow("Review");
+  },
+);
+it.each([
+  "cycle",
+  "unknown",
+  "duplicate",
+  "instruction",
+  "secret",
+  "malformed",
+])("rejects %s before workers start", async (scenario) => {
+  const item = jobs[0];
+  respond = () =>
+    scenario === "secret"
+      ? "password=hidden"
+      : scenario === "malformed"
+        ? "bad"
+        : JSON.stringify({
+            tasks:
+              scenario === "duplicate"
+                ? [item, item]
+                : scenario === "instruction"
+                  ? [{ ...item, tool: "write" }]
+                  : [
+                      {
+                        ...item,
+                        needs: [scenario === "unknown" ? "Missing" : item.id],
+                      },
+                    ],
+          });
+  const task = await agents.preview(draft, signal);
+  await run(task);
+  expect(task.status).toBe("failed");
+  expect(sent).toHaveLength(1);
+});
+it("caps repairs, withholds an unaccepted answer and never retries a failed transport", async () => {
+  respond = (i) =>
+    i.stage === "review"
+      ? JSON.stringify({ approved: false, feedback: "Needs work" })
+      : normal(i);
+  const task = await agents.preview(draft, signal);
+  await run(task);
+  expect(task.status).toBe("failed");
+  expect(task.output).toBe("");
+  expect(task.coordination?.repairs).toBe(2);
+  expect(sent.filter((i) => i.stage === "review")).toHaveLength(3);
+  respond = () => {
+    throw Error("Connection closed");
+  };
+  await run(await agents.preview(draft, signal));
+  expect(sent).toHaveLength(11);
+});
+it.each([
+  "Observe",
+  "Supervised",
+  "remote",
+  "account",
+  "blocked",
+  "team",
+  "changed",
+])("prevents an unauthorized %s run", async (mode) => {
+  const task = await agents.preview(draft, signal);
+  if (mode === "Observe" || mode === "Supervised") core.authority.setMode(mode);
+  if (mode === "remote") catalogs[1].endpoint = "https://example.invalid/v1";
+  if (mode === "account") catalogs[1].cliAccount = true;
+  if (mode === "blocked") core.authority.block("local", "model", peer.provider);
+  if (mode === "team") core.authority.block("local", "team");
+  expect(
+    request.safeParse({
+      id: randomUUID(),
+      op: "agentDispatch",
+      args: { id: task.id, project: null, digest: task.digest, partner: peer },
+    }).success,
+  ).toBe(false);
+  await expect(
+    agents.dispatch(
+      task.id,
+      mode === "changed" ? "0".repeat(64) : task.digest,
+      signal,
+      undefined,
+      peer,
+    ),
+  ).rejects.toThrow();
+  expect(sent).toHaveLength(0);
+});
+it("cancels both active workers and recovers the interrupted receipt without replay", async () => {
+  respond = (i) => (i.stage === "work" ? "hold" : normal(i));
+  const task = await agents.preview(draft, signal);
+  await agents.dispatch(task.id, task.digest, signal, undefined, peer);
+  await vi.waitFor(() => expect(active).toBe(2));
+  const running = core.rows("SELECT payload FROM model_receipts")[0].payload;
+  const another = await agents.preview(draft, signal);
+  await expect(
+    agents.dispatch(another.id, another.digest, signal),
+  ).rejects.toThrow("Worker limit");
+  agents.cancel(task.id);
+  await vi.waitFor(() => expect(active).toBe(0));
+  expect(closed).toBe(3);
+  expect(task.status).toBe("cancelled");
+  core.run("UPDATE model_receipts SET payload=?", running);
+  core.db.close();
+  core = new Relay(home, "migrations");
+  agents = new Delegation(core, catalogs.map(adapter));
+  expect(agents.state.history[0]).toMatchObject({
+    failure: "interrupted",
+    coordination: { verdict: "pending" },
+  });
+  expect(agents.state.tasks).toHaveLength(0);
+  expect(sent).toHaveLength(3);
+});
+it("stops after permission revocation and withholds dependent work", async () => {
+  respond = (i) => {
+    if (i.stage === "plan")
+      core.authority.block("local", "context", "OpenCode");
+    return normal(i);
+  };
+  const task = await agents.preview(draft, signal);
+  await run(task);
+  expect(task.status).toBe("failed");
+  expect(sent).toHaveLength(1);
+});
+it("blocks release on loss of the running record", async () => {
+  core.run(
+    "CREATE TRIGGER deny_team BEFORE UPDATE ON model_receipts BEGIN SELECT RAISE(ABORT,'blocked'); END",
+  );
+  const task = await agents.preview(draft, signal);
+  await run(task);
+  expect(task.failure).toBe("interrupted");
+  expect(sent).toHaveLength(0);
+});
+it.each(["raw", "fenced", "prose", "multiple"] as const)(
+  "checks a %s edit before review and separate apply and undo",
+  async (kind) => {
+    const root = join(home, "project"),
+      file = join(root, "count.js");
+    mkdirSync(root);
+    const original = "export const count = x => x;";
+    const fixed = "export const count = x => x+1;";
+    const block = "```javascript\n" + fixed + "\n```";
+    const content = {
+      raw: fixed,
+      fenced: block,
+      prose: "Use this\n" + block,
+      multiple: block + "\n" + block,
+    }[kind];
+    writeFileSync(file, original);
+    const project = (await core.handle({ op: "pick", args: {} }, root))
+      .project!;
+    respond = (i) =>
+      i.stage === "combine"
+        ? JSON.stringify({ content: "export const count = x => x-1;" })
+        : i.stage === "repair"
+          ? JSON.stringify({ content })
+          : i.stage === "review"
+            ? JSON.stringify({ approved: true, feedback: "Correct" })
+            : normal(i);
+    const task = await agents.preview(
+      {
+        ...draft,
+        project,
+        file: "edit",
+        check: { name: "count", cases: [{ args: [7741], expected: 7742 }] },
+      },
+      signal,
+      undefined,
+      { project, file, expires: Date.now() + 60000 },
+    );
+    await run(task);
+    if (kind === "multiple" || kind === "prose") {
+      expect(task.status).toBe("failed");
+      expect(task.output).toBe("");
+      expect(sent.some((i) => i.stage === "review")).toBe(false);
+      expect(readFileSync(file, "utf8")).toBe(original);
+      return;
+    }
+    expect(sent.find((i) => i.stage === "review")?.answer).toBe(fixed);
+    expect(task.edit).toMatchObject({ state: "checked", results: ["passed"] });
+    expect(task.coordination?.repairs).toBe(1);
+    expect(JSON.stringify(sent)).not.toMatch(/7741|7742/);
+    expect(readFileSync(file, "utf8")).toBe(original);
+    await agents.publish(task.id, task.edit!.digest!, signal);
+    expect(readFileSync(file, "utf8")).toBe(fixed);
+    await agents.publish(task.id, task.edit!.digest!, signal);
+    expect(readFileSync(file, "utf8")).toBe(original);
+  },
+);

@@ -123,6 +123,7 @@ const file = z.strictObject({
 export const taskDraft = z
   .strictObject({
     ...scope,
+    teamOnly: z.literal(true).optional(),
     check: sourceCheck.optional(),
     file: fileMode.or(z.literal("edit")).optional(),
     goal: prompt,
@@ -138,8 +139,83 @@ export const suggestion = z.strictObject({
   node: z.string().max(191),
   note: prompt,
 });
+export const teamLimits = {
+  calls: 11,
+  repairs: 2,
+  seconds: 600,
+  tokens: 48000,
+};
+export const planInstruction =
+  'Split the goal into one to four concrete tasks. Use independent tasks where possible. Return only JSON {"tasks":[{"id":"Name","text":"work to perform","needs":[],"role":"reasoning"}]}. Use unique short capitalized names, prerequisite names in needs and role reasoning or light. Keep text under 500 characters.';
+export function planningPrompt(wire: string) {
+  return JSON.stringify({
+    stage: "plan",
+    goal: JSON.parse(wire).goal,
+    tools: [],
+    instructions: planInstruction + " Do not invoke tools.",
+  });
+}
+export function planningModels(catalogs: Catalog[]) {
+  return catalogs
+    .filter((c) =>
+      c.provider === "Antigravity"
+        ? c.strictChat &&
+          supportsStrictChat(c.version) &&
+          canSend(c, true) &&
+          !c.cli &&
+          !c.endpoint
+        : canSend(c) &&
+          ((c.provider === "Codex-Account" &&
+            c.cliAccount &&
+            c.cli === "codex") ||
+            (c.cliApi &&
+              ["Codex-API", "OpenCode-API"].includes(c.provider) &&
+              c.endpoint?.startsWith("https://"))),
+    )
+    .flatMap((c) =>
+      c.models.filter(
+        (m) =>
+          m.provider === c.provider &&
+          m.remaining !== 0 &&
+          m.capabilities.includes("text"),
+      ),
+    );
+}
+const teamCall = z.strictObject({
+  stage: z.enum(["plan", "work", "combine", "review", "repair"]),
+  model: preference,
+  status: z.enum(["running", "completed", "failed", "cancelled"]),
+  started: z.number(),
+  finished: z.number().optional(),
+  tokens: z.int().nonnegative().optional(),
+  input: z.int().nonnegative(),
+});
+const teamRecord = z.strictObject({
+  calls: z.array(teamCall).max(teamLimits.calls),
+  repairs: z.int().min(0).max(teamLimits.repairs),
+  verdict: z.enum(["pending", "accepted", "changes requested"]),
+});
+const coordination = teamRecord.extend({
+  steps: z
+    .array(
+      z.strictObject({
+        id: z.string().max(24),
+        needs: z.array(z.string().max(24)).max(3),
+        text: z.string().max(500),
+        model: preference,
+        status: z.string().max(20),
+        result: z.string().max(8192).optional(),
+      }),
+    )
+    .max(4),
+  feedback: z.string().max(1600).optional(),
+});
+export type Coordination = z.infer<typeof coordination>;
+export type Assignment = z.infer<typeof preference>;
 export const task = z.strictObject({
   id: z.uuid(),
+  teamOnly: z.literal(true).optional(),
+  coordination: coordination.optional(),
   file: file.optional(),
   edit: edit.optional(),
   project: z.string(),
@@ -161,6 +237,40 @@ export const task = z.strictObject({
   saved: z.boolean().optional(),
 });
 export type Task = z.infer<typeof task>;
+export function localPartners(t: Task, catalogs: Catalog[]) {
+  const lead = catalogs.find((c) => c.provider === t.model.provider);
+  if (
+    t.turn ||
+    t.file?.mode === "automatic" ||
+    !lead?.endpoint ||
+    !/^https?:\/\/(127\.0\.0\.1|\[::1\])(:\d+)?\/v1$/.test(lead.endpoint)
+  )
+    return [];
+  const choices = catalogs
+    .filter(
+      (c) =>
+        canSend(c) &&
+        !manualCli(c) &&
+        c.endpoint === lead.endpoint &&
+        ["Codex", "OpenCode", "Local"].includes(c.provider),
+    )
+    .flatMap((c) =>
+      c.models.filter(
+        (m) =>
+          m.provider === c.provider &&
+          m.remaining !== 0 &&
+          m.capabilities.includes("text"),
+      ),
+    );
+  const same = (m: Candidate) =>
+    m.provider === t.model.provider && m.id === t.model.id;
+  if (!choices.some(same)) return [];
+  const rank = (m: Candidate) =>
+    Number(same(m)) * 4 +
+    Number(m.provider === t.model.provider) * 2 +
+    Number(m.provider === "Local");
+  return choices.sort((a, b) => rank(a) - rank(b));
+}
 const accountDelivery = z.enum(["not-sent", "unconfirmed", "replied"]);
 export type AccountDelivery = z.infer<typeof accountDelivery>;
 export function deliveryNote(delivery: AccountDelivery) {
@@ -175,6 +285,7 @@ export function deliveryNote(delivery: AccountDelivery) {
 }
 export const taskReceipt = z.strictObject({
   kind: z.literal("agent"),
+  coordination: teamRecord.optional(),
   delivery: accountDelivery.optional(),
   edit: editReceipt.optional(),
   file: file.pick({ name: true, state: true }).optional(),
@@ -202,6 +313,8 @@ export const delegationCommands = {
   agentPreview: taskDraft,
   agentDispatch: z.strictObject({
     ...scope,
+    partner: preference.optional(),
+    planner: preference.optional(),
     id: z.uuid(),
     digest: z.string().regex(/^[0-9a-f]{64}$/),
   }),

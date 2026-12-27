@@ -1,4 +1,11 @@
 export type AgentRecheck = (stage?: "submit") => void;
+export type TeamOutput = {
+  schema?: {
+    name: "plan" | "review" | "edit";
+    schema: Record<string, unknown>;
+    strict: true;
+  };
+};
 export type AgentEvent =
   | { kind: "message"; text: string; replace?: boolean }
   | { kind: "usage"; tokens: number }
@@ -7,7 +14,7 @@ export type AgentEvent =
 export interface AgentAdapter {
   probe(): { runtime: string; authentication: string; capabilities: string[] };
   open(resume?: string): Promise<string>;
-  runTurn(prompt: string): AsyncIterable<AgentEvent>;
+  runTurn(prompt: string, output?: TeamOutput): AsyncIterable<AgentEvent>;
   stageFile?(text: string): Promise<void>;
   respondToApproval(request: string | number, success: boolean): void;
   interrupt(): Promise<void>;

@@ -45,6 +45,12 @@ int main(int argc, char **argv) {
     fflush(stdout);
     char line[8192];
     if (!fgets(line, sizeof line, stdin)) return 4;
+#ifdef TEAM_PLAN
+    if (!strstr(line, "Fix increment") || strstr(line,"export const") ||
+        strstr(line,"7741") || strstr(line,"7742") || getchar()!=EOF) return 8;
+    puts("{\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"response\":\"{\\\"tasks\\\":[{\\\"id\\\":\\\"Implementation\\\",\\\"text\\\":\\\"Correct the implementation\\\",\\\"needs\\\":[],\\\"role\\\":\\\"reasoning\\\"},{\\\"id\\\":\\\"Audit\\\",\\\"text\\\":\\\"Check the arithmetic in the proposed implementation\\\",\\\"needs\\\":[\\\"Implementation\\\"],\\\"role\\\":\\\"light\\\"}]}\"}}");
+    return 0;
+#endif
     FILE *marker = fopen("/tmp/profile/received", "w");
     if (!marker) return 6;
     fclose(marker);

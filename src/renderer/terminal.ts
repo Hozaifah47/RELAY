@@ -40,9 +40,11 @@ export type Intent =
   | { kind: "tool"; action: "read"; url: string }
   | { kind: "view"; view: View }
   | { kind: "stop" | "attach" }
-  | { kind: "plan" | "draft" | "error"; text: string };
+  | { kind: "plan" | "draft" | "team" | "error"; text: string };
 export function parse(raw: string): Intent {
   const text = raw.trim();
+  const team = /^\/team\s+([\s\S]+)$/i.exec(text);
+  if (team) return { kind: "team", text: team[1] };
   if (/^(?:\/calculator|(?:open|launch) (?:gnome )?calculator)$/i.test(text))
     return { kind: "tool", action: "calculator" };
   if (/^\/file$/i.test(text)) return { kind: "tool", action: "file" };
@@ -89,15 +91,30 @@ export function processes(data: Snapshot) {
     ["starting", "running", "waiting", "interrupting"].includes(a.status);
   const group = !!t && ["running", "stopping"].includes(t.status);
   const rows = [
-    ...(data.delegation?.tasks ?? []).map((t) => ({
-      name: t.model.provider,
-      task: t.model.id,
-      state: t.status,
-      tokens: t.tokens,
-      started: t.created,
-      end: t.finished,
-      active: t.status === "running",
-    })),
+    ...(data.delegation?.tasks ?? []).flatMap((t) => {
+      const calls = t.coordination?.calls.filter((c) => c.status === "running");
+      if (calls?.length)
+        return calls.map((c) => ({
+          name: c.model.provider,
+          task: c.stage + " · " + c.model.id,
+          state: c.status,
+          tokens: c.tokens,
+          started: c.started,
+          end: c.finished,
+          active: true,
+        }));
+      return [
+        {
+          name: t.coordination ? "Team" : t.model.provider,
+          task: t.model.id,
+          state: t.status,
+          tokens: t.tokens,
+          started: t.created,
+          end: t.finished,
+          active: t.status === "running",
+        },
+      ];
+    }),
     ...(data.graphs ?? []).flatMap((d) =>
       d.lastDelivery
         ? [
@@ -165,11 +182,18 @@ export function processes(data: Snapshot) {
 }
 export function events(data: Snapshot) {
   const list = [
-    ...(data.delegation?.tasks ?? []).map((t) => ({
-      who: t.model.provider,
-      time: t.finished ?? t.created,
-      text: t.model.id + " · " + (t.failure ?? t.status),
-    })),
+    ...(data.delegation?.tasks ?? []).flatMap((t) => [
+      {
+        who: t.coordination ? "Team" : t.model.provider,
+        time: t.finished ?? t.created,
+        text: t.model.id + " · " + (t.failure ?? t.status),
+      },
+      ...(t.coordination?.calls ?? []).map((c) => ({
+        who: c.model.provider,
+        time: c.finished ?? c.started,
+        text: [c.stage, c.model.id, c.status].join(" · "),
+      })),
+    ]),
     ...(data.workflows?.history ?? []).map((o) => ({
       who: "Routines",
       time: o.stamp,

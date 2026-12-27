@@ -18,6 +18,9 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 
 ## Phase 10
 
+- [x] Connect [managed teams](RELAY-CORE.md#coordinate-a-team) to Core, Team and the installed CLI adapters. Support scoped automatic planning, assignments, review, repairs and one optional external planning turn.
+- [ ] Verify an attended three-provider run with a live, explicitly approved external planner and local coding and review. Keep multi-file changes and any expansion of automatic writes separately scoped.
+
 - [x] [Verify alpha.22 on clean main](STATUS.md#clean-verification-of-386d8b8) at `386d8b8`. Reproduce the Linux AppImage and check completed and stopped tasks through the packaged desktop with a simulated Codex account.
 - [x] Add [Always connected](STATUS.md#26-december-2026--always-connected) for personal Antigravity chat. Verify three durations, revocation, recovery, no automatic sends and startup with the dedicated Hydrogen High profile. Reproduce and install alpha.21 from clean main at `9fc3bb6`.
 - [x] Make [personal conversation](RELAY-CORE.md#conversation) independent of project folders. Test history, model switching, prompt edits, project retrieval and concurrent work.

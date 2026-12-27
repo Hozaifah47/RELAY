@@ -117,7 +117,7 @@ export class CliModelProvider implements AgentProvider {
           throw new ModelError("unavailable");
         }
       },
-      async *runTurn(prompt): AsyncGenerator<AgentEvent> {
+      async *runTurn(prompt, output): AsyncGenerator<AgentEvent> {
         recheck();
         endpoint.checkText(prompt);
         const result = readCli(cli, prompt).catch(() => {
@@ -128,7 +128,7 @@ export class CliModelProvider implements AgentProvider {
         await bridge.accept(prompt);
         recheck();
         let text = "";
-        for await (const event of target.runTurn(prompt)) {
+        for await (const event of target.runTurn(prompt, output)) {
           if (event.kind === "message") {
             text += event.text;
             if (event.replace || containsSecret(text) || text.length > 8192)

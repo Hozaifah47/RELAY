@@ -19,7 +19,7 @@ const names: Record<Tool, string> = {
   script: "Reviewed scripts",
   compare: "Note comparison",
   context: "Context delivery",
-  team: exercises ? "Team fixture" : "Legacy team",
+  team: exercises ? "Team fixture" : "Team coordination",
   codex: exercises ? "Codex and its fixture" : "Codex CLI",
   opencode: "OpenCode CLI",
   model: "Model gateway",
@@ -32,7 +32,7 @@ const descriptions = {
     : "Review requests before they run.",
   Autopilot: exercises
     ? "Reuse exact fixture grants. Context delivery and digest exports still need fresh approval."
-    : "Reuse authorized checks. You can approve one new agent file when sending a task. Other writes still need review.",
+    : "Approve a local team run or one new Markdown file. Source edits still need review.",
 };
 export function Permissions({ data, run }: Controls) {
   const p = data.permissions;
@@ -65,7 +65,7 @@ export function Permissions({ data, run }: Controls) {
           onChange={(e) => select(tools.parse(e.target.value))}
         >
           {tools.options
-            .filter((t) => exercises || !["team", "relay_note"].includes(t))
+            .filter((t) => exercises || t !== "relay_note")
             .map((t) => (
               <option value={t} key={t}>
                 {names[t]}

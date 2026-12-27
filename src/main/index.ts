@@ -1,5 +1,9 @@
 import {
   canSend,
+  localPartners,
+  planningModels,
+  planningPrompt,
+  teamLimits,
   manualCli,
   codexBase,
   codexInstructions,
@@ -342,6 +346,8 @@ async function openWindow() {
           throw Error("Workspace changed.");
         let detail: string;
         let automaticFile = false;
+        let coordinate = false;
+        let externalPlan = false;
         let chatRequest = false;
         let editQuestion: string | undefined;
         const deadline = Date.now() + 120000;
@@ -471,8 +477,63 @@ async function openWindow() {
             );
             chatRequest = !!t.turn;
             const endpoint = catalog?.endpoint;
-            detail = catalog?.cliAccount
-              ? `Send one text task to OpenAI through Codex ${catalog.version} with your dedicated ChatGPT login?
+            const partner = cmd.op === "agentDispatch" && cmd.args.partner;
+            const planner = cmd.op === "agentDispatch" && cmd.args.planner;
+            if (planner && !partner) throw Error("Review the whole team.");
+            if (partner) {
+              if (
+                state.permissions?.mode !== "Autopilot" ||
+                !localPartners(t, state.delegation.catalogs).some(
+                  (m) => m.provider === partner.provider && m.id === partner.id,
+                )
+              )
+                throw Error("Review a local team in Autopilot first.");
+              coordinate = true;
+              detail = [
+                (planner ? "Coder · " : "Lead · ") +
+                  t.model.provider +
+                  " / " +
+                  t.model.id,
+                "Reviewer · " + partner.provider + " / " + partner.id,
+                "Local endpoint · " + endpoint,
+                "Allow these models to plan, divide work, share the brief and generated text, combine drafts and review this task. Each call starts a fresh session. No CLI login, project mount or agent tools.",
+                `Up to ${teamLimits.calls} calls and ${teamLimits.repairs} repairs in ${teamLimits.seconds / 60} minutes. Only use a trusted, unbilled local service. It may retain or forward data and receive configured credentials. Stop cannot recall text.`,
+                t.wire,
+              ].join("\n\n");
+              if (planner) {
+                const head = state.delegation.catalogs.find(
+                  (c) => c.provider === planner.provider,
+                );
+                if (
+                  !head ||
+                  !planningModels([head]).some((m) => m.id === planner.id)
+                )
+                  throw Error("Check the planner first.");
+                externalPlan = true;
+                detail = [
+                  "External planner · " + head.provider + " / " + planner.id,
+                  head.cliAccount
+                    ? "OpenAI · dedicated ChatGPT login · Codex " +
+                      head.version +
+                      "\n" +
+                      codexBase +
+                      "\n" +
+                      codexInstructions
+                    : head.cliApi
+                      ? "Configured API key · " + head.endpoint
+                      : "Antigravity " +
+                        head.version +
+                        " · dedicated login · strict text session with tools denied",
+                  "Approve one account check and one external planning request. The service may retain data or use quota. Proceed only with billing and paid overages disabled. RELAY cannot cap charges. The resulting plan goes to the local team.",
+                  "Only this request goes to the planner",
+                  planningPrompt(t.wire),
+                  "Local work and review",
+                  detail,
+                ].join("\n\n");
+              }
+            } else
+              detail = catalog?.cliAccount
+                ? `Send one text task to OpenAI through Codex ${catalog.version} with your dedicated ChatGPT login?
 Model · ${t.model.id}
 
 RELAY requires an isolated thread without native tools. The CLI has network access. OpenAI may retain data and count usage. Only proceed with paid overages disabled. Stop cannot recall submitted text.
@@ -482,34 +543,39 @@ ${codexBase}
 ${codexInstructions}
 
 ${t.wire}`
-              : catalog?.cliApi
-                ? `Start ${catalog.provider} ${catalog.version} for one task?\nModel · ${t.model.id}\nExternal service · ${endpoint}\n\nRELAY will recheck the catalog and send the text below using the configured API key. The service may retain the text and charge for use. Only proceed with an unbilled service. The isolated CLI sees the text without the key, project files or unrestricted tools. Stop cannot recall a submitted request.\n\n${t.wire}`
-                : catalog?.cli
-                  ? `Start ${catalog.provider} ${catalog.version} for one task?\nLocal model · ${t.model.id} at ${endpoint}\n\nThe isolated CLI and the local endpoint receive the prompt below. No project mount, CLI account or unrestricted tools. Only use a trusted, unbilled endpoint. Stop cannot recall a sent prompt.\n\n${t.wire}`
-                  : endpoint
-                    ? t.model.id +
-                      " at " +
-                      endpoint +
-                      "\nSend this prompt once with the configured credentials? This endpoint can store data and charge for usage. Only use a trusted, unbilled service. No tools.\n\n" +
-                      t.wire
-                    : t.model.provider +
-                      " · " +
-                      t.model.id +
-                      "\nRecheck quota and send this exact request once with the isolated account. " +
-                      (t.turn && catalog?.strictChat
-                        ? "RELAY requires strict mode for chat. The CLI lists tools, but RELAY denies tool access and never approves tool calls. "
-                        : "RELAY will withhold the prompt until the CLI reports zero tools. ") +
-                      "The CLI has network access. The provider can retain the request and consume quota. Cost is unknown and Relay cannot enforce a billing cap. Only proceed with a quota-only account. Stop cannot recall submitted text.\n\n" +
-                      t.wire;
+                : catalog?.cliApi
+                  ? `Start ${catalog.provider} ${catalog.version} for one task?\nModel · ${t.model.id}\nExternal service · ${endpoint}\n\nRELAY will recheck the catalog and send the text below using the configured API key. The service may retain the text and charge for use. Only proceed with an unbilled service. The isolated CLI sees the text without the key, project files or unrestricted tools. Stop cannot recall a submitted request.\n\n${t.wire}`
+                  : catalog?.cli
+                    ? `Start ${catalog.provider} ${catalog.version} for one task?\nLocal model · ${t.model.id} at ${endpoint}\n\nThe isolated CLI and the local endpoint receive the prompt below. No project mount, CLI account or unrestricted tools. Only use a trusted, unbilled endpoint. Stop cannot recall a sent prompt.\n\n${t.wire}`
+                    : endpoint
+                      ? t.model.id +
+                        " at " +
+                        endpoint +
+                        "\nSend this prompt once with the configured credentials? This endpoint can store data and charge for usage. Only use a trusted, unbilled service. No tools.\n\n" +
+                        t.wire
+                      : t.model.provider +
+                        " · " +
+                        t.model.id +
+                        "\nRecheck quota and send this exact request once with the isolated account. " +
+                        (t.turn && catalog?.strictChat
+                          ? "RELAY requires strict mode for chat. The CLI lists tools, but RELAY denies tool access and never approves tool calls. "
+                          : "RELAY will withhold the prompt until the CLI reports zero tools. ") +
+                        "The CLI has network access. The provider can retain the request and consume quota. Cost is unknown and Relay cannot enforce a billing cap. Only proceed with a quota-only account. Stop cannot recall submitted text.\n\n" +
+                        t.wire;
             if (t.edit) {
               if (!state.root || t.project !== state.project || t.turn)
                 throw Error("Check the selected project.");
               detail =
-                "Share the full contents of " +
+                (coordinate
+                  ? "Share with the local workers the full contents of "
+                  : "Share the full contents of ") +
                 JSON.stringify(join(state.root, t.edit.path)) +
                 " for one proposed edit? Applying changes needs a separate review.\n\n" +
                 (t.edit.check
-                  ? "Also run the returned JavaScript module locally in QuickJS for each case below? No host files or network. Each case has 8 MiB and 100 ms. These cases stay local. A failed check blocks Apply.\n" +
+                  ? (coordinate
+                      ? "Check up to three drafts and recheck the final module locally in QuickJS? The team can learn that a check failed. "
+                      : "Also run the returned JavaScript module locally in QuickJS for each case below? ") +
+                    "No host files or network. Each case has 8 MiB and 100 ms. These cases stay local. A failed check blocks Apply.\n" +
                     checkLines(t.edit.check) +
                     "\n\n"
                   : "") +
@@ -533,7 +599,7 @@ ${t.wire}`
                   : "Stage a Markdown draft for " +
                     destination +
                     ". Creating it requires a separate review.") +
-                (catalog?.cli === "codex"
+                (!coordinate && catalog?.cli === "codex"
                   ? " Codex writes and reads a temporary copy in isolation."
                   : "") +
                 "\nThe agent has no access to this folder.\n\n" +
@@ -568,20 +634,23 @@ ${t.wire}`
                 }
               : {}),
             type: "question",
-            message:
-              cmd.op === "agentCatalog"
-                ? cmd.args.personal
-                  ? "Check account for personal chat?"
-                  : "Check account for workspace tasks?"
-                : cmd.op === "agentRemember"
-                  ? "Save this memory note?"
-                  : cmd.op === "agentPublish"
-                    ? (editQuestion ?? "Create the reviewed file?")
-                    : automaticFile
-                      ? "Send and create one file automatically?"
-                      : chatRequest
-                        ? "Send this chat message?"
-                        : "Send this agent task?",
+            message: externalPlan
+              ? "Send one external plan request and run the local team?"
+              : coordinate
+                ? "Run this local team once?"
+                : cmd.op === "agentCatalog"
+                  ? cmd.args.personal
+                    ? "Check account for personal chat?"
+                    : "Check account for workspace tasks?"
+                  : cmd.op === "agentRemember"
+                    ? "Save this memory note?"
+                    : cmd.op === "agentPublish"
+                      ? (editQuestion ?? "Create the reviewed file?")
+                      : automaticFile
+                        ? "Send and create one file automatically?"
+                        : chatRequest
+                          ? "Send this chat message?"
+                          : "Send this agent task?",
             detail,
             buttons: [
               "Cancel",

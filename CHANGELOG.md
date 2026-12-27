@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.23 · 2026-12-27
+
+- Start a team with `/team` or from a local task preview. Choose models for planning, coding and review. Allow one bounded run with dependencies, private function checks, two possible repairs and a separate decision to apply edits.
+- Offer a single reviewed planning turn through strict Antigravity, the dedicated Codex account or a configured Codex or OpenCode API. Keep selected files and memory with local workers.
+- Show assignments and review feedback while running. Keep call outcomes in Recent tasks without saving the task text or replaying work after restart.
+
 ## 0.1.0-alpha.22 · 2026-12-26
 
 - Show whether a Team account prompt stayed local, may have reached the provider or received a reply. Preserve that information after restart and skip retry suggestions when delivery is uncertain.

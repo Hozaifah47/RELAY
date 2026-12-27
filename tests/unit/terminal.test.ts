@@ -10,6 +10,10 @@ it("recognizes only the declared commands and treats goal text as data", () => {
   for (const [command, view] of Object.entries(routes))
     expect(parse(command)).toEqual({ kind: "view", view });
   expect(parse("/stop")).toEqual({ kind: "stop" });
+  expect(parse("/team Review this goal")).toEqual({
+    kind: "team",
+    text: "Review this goal",
+  });
   expect(parse("/attach")).toEqual({ kind: "attach" });
   expect(parse("@codex check notes")).toEqual({
     kind: "draft",
