@@ -145,19 +145,21 @@
   font-size: 12px;
 }
 .inspector {
-  padding: 8px 13px;
+  padding: 9px 13px;
   overflow: auto;
 }
 .inspector strong {
   font-size: 16px;
 }
 .inspector h2 {
-  margin: 4px 0;
-  font-size: 19px;
+  margin: 4px 0 7px;
+  font-size: 20px;
+  line-height: 1.25;
 }
 .inspector h3 {
-  margin: 6px 0;
-  padding-top: 5px;
+  margin: 9px 0 5px;
+  padding-top: 9px;
+  border-color: var(--edge);
 }
 .inspector details {
   margin-block: 6px;
@@ -220,6 +222,33 @@
 .inspector .item button {
   padding-block: 2px;
 }
+.list > b svg {
+  color: var(--gold);
+}
+.inspector .item .nodeText {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.inspector .nodeText > span {
+  flex: 2 1 auto;
+}
+.inspector .nodeText small[data-repeat="true"] {
+  display: none;
+}
+.inspector .item .nodeText small {
+  flex: 1 2 4em;
+  text-align: right;
+}
+.selection > small {
+  line-height: 1.6;
+}
+.selection > div {
+  margin-top: 4px;
+}
+.selection button:first-child {
+  color: var(--gold);
+}
 .item small {
   font-size: 12px;
 }
@@ -245,12 +274,20 @@
   padding-top: 6px;
 }
 .measure {
-  margin-block: 8px;
+  margin-block: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--edge);
 }
 .measure meter {
   width: 100%;
-  height: 16px;
+  height: 18px;
+  margin-top: 4px;
   display: block;
+  mask-image: repeating-linear-gradient(
+    90deg,
+    black 0 calc(5% - 2px),
+    transparent calc(5% - 2px) 5%
+  );
 }
 .measure meter::-webkit-meter-bar {
   border: none;
@@ -264,6 +301,26 @@
   margin: 0;
   padding-block: 7px;
   color: var(--paper);
+}
+@media (min-width: 1000px) and (max-width: 1250px) {
+  .inspector {
+    padding-inline: 10px;
+  }
+  .selection > div {
+    gap: 3px;
+  }
+  .selection button {
+    gap: 5px;
+    font-size: 13px;
+    padding: 4px;
+  }
+  .selection > small {
+    line-height: 1.42;
+  }
+  .measure {
+    margin-block: 6px;
+    padding-top: 6px;
+  }
 }
 @media (max-width: 999px) {
   .columns {

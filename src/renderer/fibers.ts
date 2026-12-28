@@ -66,8 +66,8 @@ function spray(
       random,
     );
   } else {
-    dot(c, endX, endY, 0.38 + random() * 0.83, "#ffe5be");
-    if (random() < 0.23) light(c, endX, endY, 5 + random() * 6, "#ffce8c");
+    dot(c, endX, endY, 0.32 + random() ** 2 * 0.91, "#ffe5be");
+    if (random() < 0.15) light(c, endX, endY, 2 + random() * 4, "#ffce8c");
   }
 }
 
@@ -76,62 +76,79 @@ function branch(c: Pen, tip: Tip, w: number, h: number, hot = false) {
     s = tip.side;
   const x = w * 0.5,
     y = h * 0.895;
-  const fork = tip.y + (y - tip.y) * (0.27 + 0.17 * rand());
-  const lean = (rand() - 0.45) * w * 0.062;
   const endX = tip.x,
     endY = tip.y;
-  const midX = x + s * (Math.abs(endX - x) * 0.39) + lean,
-    midY = fork;
-  const color = hot ? "255,110,54" : "255,222,184";
+  const rise = y - endY;
+  const reach = endX - x;
+  const bend = (rand() - 0.42) * Math.min(w * 0.08, rise * 0.4);
+  const midX = x + reach * (0.33 + rand() * 0.13);
+  const midY = y - rise * (0.47 + rand() * 0.24);
+  const outerX = x + reach * (0.7 + rand() * 0.1);
+  const outerY = endY + rise * (0.07 + rand() * 0.29);
+  const twist = (rand() - 0.5) * Math.min(h * 0.22, rise * 0.65);
+  const color = hot ? "255,104,46" : "255,222,184";
   const lineCount = hot ? 15 : 24;
+  // Keep the glow on the same curves as the ivory layer. Foliage has
+  // its own sequence, so changing its density never moves a marked path.
+  const leaves = generator("frond/" + tip.id);
   for (let i = 0; i < lineCount; i++) {
-    const f = rand() - 0.5,
-      offset = f * w * 0.041;
+    const offset = (rand() - 0.5) * Math.min(w * 0.065, h * 0.16);
     const a = midX + offset,
-      b = midY + (rand() - 0.5) * h * 0.043;
-    const sway = rand() * h * 0.12;
+      b = midY + (rand() - 0.5) * h * 0.073;
+    const u = outerX - offset * 0.45,
+      v = outerY + (rand() - 0.5) * h * 0.09;
+    const sway = rise * (0.06 + rand() * 0.16);
+    const curl = twist * 0.65 + (rand() - 0.5) * h * 0.09;
     c.strokeStyle =
-      "rgba(" + color + "," + (i < 3 ? 0.055 : 0.12 + rand() * 0.38) + ")";
-    c.lineWidth = i < 3 ? 7 - i * 2 : 0.34 + rand() * 0.85;
+      "rgba(" + color + "," + (i < 3 ? 0.045 : 0.11 + rand() * 0.39) + ")";
+    c.lineWidth = i < 3 ? 8 - i * 2 : 0.31 + rand() * 0.85;
     c.beginPath();
     if (hot) {
-      // Emphasize the terminal segment only. A shared trunk is never proof.
       c.moveTo(a, b);
     } else {
-      c.moveTo(x + offset * 0.68, y);
+      c.moveTo(x + offset * 0.48, y);
       c.bezierCurveTo(
-        x + lean - offset * 1.2,
-        y - (y - fork) * 0.66,
-        x + lean + offset * 1.6,
+        x + bend - offset,
+        y - rise * 0.35,
+        a - reach * 0.23,
         b + sway,
         a,
         b,
       );
     }
     c.bezierCurveTo(
-      a + (endX - a) * 0.44,
+      a + reach * 0.21,
       b - sway,
-      endX - s * w * (0.05 + rand() * 0.08),
-      endY + (rand() - 0.5) * h * 0.078,
+      u - reach * 0.1,
+      v + curl,
+      u,
+      v,
+    );
+    c.bezierCurveTo(
+      u + reach * 0.09,
+      v - curl,
+      endX - reach * 0.13,
+      endY + (rand() - 0.5) * h * 0.11,
       endX,
       endY,
     );
     c.stroke();
-    if (!hot && i % 4 === 0) {
+    if (!hot && i % 3 === 0) {
+      const outer = i % 2 === 0;
       spray(
         c,
-        a,
-        b,
-        (s < 0 ? -Math.PI : 0) - s * (0.52 + rand() * 0.95),
-        Math.min(w * 0.063, h * 0.137) * (0.55 + rand() * 0.56),
+        outer ? u : a,
+        outer ? v : b,
+        (s < 0 ? -Math.PI : 0) - s * (0.16 + leaves() * 1.25),
+        Math.min(w * 0.06, h * 0.113) * (0.5 + leaves() * 0.58),
         4,
-        rand,
+        leaves,
       );
     }
   }
   if (!hot) {
-    for (let i = 0; i < 5; i++) {
-      const angle = (s < 0 ? -Math.PI : 0) - s * (rand() * 1.55 - 0.48);
+    for (let i = 0; i < 7; i++) {
+      const angle = (s < 0 ? -Math.PI : 0) - s * (rand() * 1.88 - 0.82);
       spray(
         c,
         endX,
@@ -187,30 +204,39 @@ export function drawTree(c: Pen, { tips, width: w, height: h }: Geometry) {
   }
   light(c, x, y, 43, "#ffc47c");
   // Weave a central crown through the same root as the labelled branches.
-  for (let i = 0; i < 48; i++) {
-    const spread = (rand() - 0.5) * Math.min(w * 0.31, h * 0.64);
-    const forkY = h * (0.19 + rand() * 0.25) + Math.abs(spread) * 0.5;
-    const twist = (rand() - 0.5) * w * 0.075;
+  for (let i = 0; i < 68; i++) {
+    const spread = (rand() - 0.5) * Math.min(w * 0.49, h * 1.24);
+    const forkY = h * (0.19 + rand() * 0.36) + Math.abs(spread) * 0.23;
+    const twist = (rand() - 0.5) * Math.min(w * 0.11, h * 0.32);
+    const bow = Math.sin((spread / h) * 14) * h * 0.093;
     c.beginPath();
-    c.moveTo(x + twist * 0.58, y);
+    c.moveTo(x + twist * 0.4, y);
     c.bezierCurveTo(
-      x - twist,
-      y - h * 0.28,
-      x + twist,
-      forkY + h * 0.13,
+      x - twist + h * 0.09,
+      y - h * 0.26,
+      x - h * 0.16 + twist * 0.7,
+      y - h * 0.26,
+      x + spread * 0.3,
+      y - (y - forkY) * 0.6,
+    );
+    c.bezierCurveTo(
+      x + spread * 0.68 + h * 0.1 - twist * 0.58,
+      forkY + h * 0.05,
+      x + spread - bow,
+      forkY + h * 0.12,
       x + spread,
       forkY,
     );
-    c.lineWidth = 0.3 + rand() * 0.65;
-    c.strokeStyle = "rgba(255,226,191," + (0.11 + rand() * 0.23) + ")";
+    c.lineWidth = 0.33 + rand() * 0.75;
+    c.strokeStyle = "rgba(255,226,191," + (0.17 + rand() * 0.26) + ")";
     c.stroke();
-    if (i % 2 === 0)
+    if (i % 3 !== 0)
       spray(
         c,
         x + spread,
         forkY,
         -Math.PI / 2 + (spread / h) * 2.8,
-        Math.min(w * 0.048, h * 0.09) * (0.55 + rand() * 0.55),
+        Math.min(w * 0.047, h * 0.075, forkY * 0.31) * (0.55 + rand() * 0.55),
         4,
         rand,
       );

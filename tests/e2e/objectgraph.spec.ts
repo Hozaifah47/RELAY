@@ -103,6 +103,16 @@ test("shows only authorized nodes and verified local turns, invalidates live vie
       );
       await expect.poll(() => page.evaluate(() => innerWidth)).toBe(w);
       await expect(button("Stop")).toBeInViewport();
+      if (w >= 1000) {
+        const inspector = page.getByLabel("Memory inspector", { exact: true });
+        const rows = inspector.getByRole("group", { name: "Authorized nodes" });
+        expect(
+          await rows.evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
+        ).toBe(true);
+        await expect(
+          inspector.getByLabel("Retrieved memory tokens"),
+        ).toBeInViewport();
+      }
       await page.locator("main").evaluate((el) => {
         el.scrollTop = 0;
       });

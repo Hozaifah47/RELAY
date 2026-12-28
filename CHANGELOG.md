@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.27 · 2026-12-28
+
+- Align confirmed Yggdrasil paths with the underlying branches and refine the canopy. Keep the selected source, actions and token meter visible at both reference desktop sizes.
+
 ## 0.1.0-alpha.26 · 2026-12-28
 
 - Start an agent mission from Core with a task, an earlier message or `/mission`. Keep personal chat separate and return to the mission after restart.

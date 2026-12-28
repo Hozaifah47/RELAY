@@ -281,9 +281,15 @@ export function GraphMemory({
                 );
               }}
             >
-              <span>
-                {r.title}
-                <small>{r.id}</small>
+              <span className={g.nodeText}>
+                <span>{r.title}</span>
+                <small
+                  data-repeat={
+                    r.title.toLowerCase().replace(/ +/g, "-") === r.id
+                  }
+                >
+                  {r.id}
+                </small>
               </span>
               {marks.get(r.id) === "confirmed" && (
                 <Check aria-label="Confirmed delivery" />
