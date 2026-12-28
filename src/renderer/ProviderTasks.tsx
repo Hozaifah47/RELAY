@@ -290,6 +290,10 @@ function Handoff({ task, data, run }: Controls & { task: Task }) {
         <div>
           <small>Path only</small>
           <code>{task.inspection}</code>
+          <small>
+            Codex sees the summary and path. Check any suggested code against
+            the file.
+          </small>
           <label>
             Codex model
             <select value={model} onChange={(e) => setModel(e.target.value)}>
@@ -334,10 +338,21 @@ function Handoff({ task, data, run }: Controls & { task: Task }) {
 export function ProviderTasks({
   data,
   run,
+  draft,
   open = false,
-}: Controls & { open?: boolean }) {
+}: Controls & {
+  open?: boolean;
+  draft?: {
+    text: string;
+    edit: (value: string) => void;
+    discard: () => void;
+    preview: (job: Parameters<Controls["run"]>[0]) => Promise<void>;
+  };
+}) {
   const [checking, check] = useState<string>();
-  const [goal, write] = useState("");
+  const [inputGoal, write] = useState("");
+  const goal = draft?.text ?? inputGoal;
+  const editor = useRef<HTMLTextAreaElement>(null);
   const [role, chooseRole] = useState<TaskDraft["role"]>("auto");
   const [choice, choose] = useState("");
   const [output, setOutput] = useState<TaskDraft["file"]>();
@@ -352,12 +367,17 @@ export function ProviderTasks({
   const latest = state?.tasks.findLast((t) => !t.turn);
   const review = useRef<HTMLElement>(null);
   const preview = latest?.status === "preview" ? latest.id : undefined;
+  const fromChat = !!draft;
+  const hasModels = !!state?.catalogs.some((c) => c.models.length > 0);
   useLayoutEffect(() => {
-    if (preview && expanded && review.current) {
+    if (fromChat && expanded) {
+      editor.current?.focus({ preventScroll: true });
+      editor.current?.parentElement?.scrollIntoView({ block: "nearest" });
+    } else if (preview && expanded && review.current) {
       review.current.focus({ preventScroll: true });
       review.current.scrollIntoView({ block: "start" });
     }
-  }, [preview, expanded]);
+  }, [preview, expanded, fromChat, hasModels]);
   if (!state?.catalogs.length) return null;
   const api = window.relay;
   const { project } = data;
@@ -659,17 +679,38 @@ export function ProviderTasks({
           </small>
         </details>
       )}
-      {models.length > 0 && (
+      {(draft || models.length > 0) && (
         <div className={s.taskForm}>
           <label>
-            Task
+            {draft ? "Task from chat" : "Task"}
             <textarea
+              ref={editor}
               rows={3}
               value={goal}
               maxLength={1600}
-              onChange={(e) => write(e.target.value)}
+              onChange={(e) => (draft?.edit ?? write)(e.target.value)}
             />
           </label>
+          {draft && (
+            <div className={s.row}>
+              <small className={s.fill}>
+                Only your selected message was copied. Edit it before
+                previewing.
+              </small>
+              <button onClick={draft.discard}>Discard draft</button>
+            </div>
+          )}
+          {draft && (local || !models.length) && (
+            <p role="status">
+              {local
+                ? "Open the model gateway to enable workspace requests. Your draft stays here."
+                : "Check a model below to preview this task."}
+            </p>
+          )}
+        </div>
+      )}
+      {models.length > 0 && (
+        <div className={s.taskForm}>
           <div className={s.taskChoices}>
             <label>
               Routing
@@ -820,7 +861,7 @@ export function ProviderTasks({
                   : undefined;
               setOutput(undefined);
               setForm(undefined);
-              run(
+              void (draft?.preview ?? run)(
                 api.agentPreview({
                   project,
                   file,

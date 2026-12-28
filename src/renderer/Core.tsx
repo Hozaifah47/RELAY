@@ -12,9 +12,13 @@ export function Core({
   run,
   navigate,
   compose,
+  draftTask,
+  hasDraft,
 }: Controls & {
   navigate: (v: View) => void;
   compose: (text: string, mission: boolean) => void;
+  draftTask: (text: string) => void;
+  hasDraft: boolean;
 }) {
   const chat = data.conversation,
     api = window.relay,
@@ -354,6 +358,11 @@ export function Core({
             Return to personal chat
           </button>
         </div>
+      )}
+      {hasDraft && (
+        <button className={s.line} onClick={() => navigate("Team")}>
+          Resume task draft
+        </button>
       )}
       {data.team && (
         <button className={s.line} onClick={() => navigate("Team")}>
@@ -719,6 +728,11 @@ export function Core({
                     <button onClick={() => compose(t.question, false)}>
                       Edit as new message
                     </button>
+                    {!hasDraft && (
+                      <button onClick={() => draftTask(t.question)}>
+                        Draft agent task
+                      </button>
+                    )}
                     <button onClick={() => compose(t.question, true)}>
                       {t.intent === "execution"
                         ? "Delegate as mission"

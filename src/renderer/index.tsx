@@ -636,6 +636,7 @@ function Diff({ data }: { data: Snapshot }) {
   );
 }
 export function App() {
+  const [taskNote, setTaskNote] = useState<string>();
   const [data, set] = useState<Snapshot>(),
     [error, fail] = useState(""),
     [busy, working] = useState(false);
@@ -692,6 +693,7 @@ export function App() {
         focusAgent("");
         readTurn(undefined);
         usePrompt.getState().reset();
+        setTaskNote(undefined);
         setWorkGoal("");
         reveal(false);
       }
@@ -1166,6 +1168,7 @@ export function App() {
           onClick={() => navigate("Core")}
           aria-current={page === "Core" ? "page" : undefined}
           aria-label="Relay home"
+          title="Relay home"
         >
           <Mark />
           <strong>RELAY</strong>
@@ -1289,6 +1292,11 @@ export function App() {
               data={data}
               run={run}
               navigate={navigate}
+              hasDraft={taskNote !== undefined}
+              draftTask={(text) => {
+                setTaskNote(text);
+                navigate("Team");
+              }}
               compose={(text, mission) => {
                 if (mission) {
                   navigate("New mission");
@@ -1542,17 +1550,18 @@ export function App() {
           {page === "Agents" && <Agents data={data} run={run} />}
           {page === "Team" && (
             <Suspense fallback={<p role="status">Opening team…</p>}>
-              {TeamPanel ? (
+              {TeamPanel && taskNote === undefined ? (
                 <TeamPanel key={project} data={data} run={run} />
               ) : (
                 <>
                   <h1>Team</h1>
-                  {!data.delegation?.tasks.some((t) => !t.turn) && (
-                    <p>
-                      Choose a model for one task. In Autopilot, add a reviewer
-                      to coordinate a team.
-                    </p>
-                  )}
+                  {taskNote === undefined &&
+                    !data.delegation?.tasks.some((t) => !t.turn) && (
+                      <p>
+                        Choose a model for one task. In Autopilot, add a
+                        reviewer to coordinate a team.
+                      </p>
+                    )}
                   {data.gateway?.localOnly !== false && (
                     <button
                       className={s.clearReads}
@@ -1561,7 +1570,30 @@ export function App() {
                       Open model gateway <kbd>F2</kbd>
                     </button>
                   )}
-                  <ProviderTasks open key={project} data={data} run={run} />
+                  <ProviderTasks
+                    open
+                    key={project}
+                    data={data}
+                    run={run}
+                    draft={
+                      taskNote === undefined
+                        ? undefined
+                        : {
+                            text: taskNote,
+                            edit: setTaskNote,
+                            discard: () => {
+                              setTaskNote(undefined);
+                              go("Core");
+                            },
+                            preview: async (job) => {
+                              if (await run(job, "Agents"))
+                                setTaskNote((current) =>
+                                  current === taskNote ? undefined : current,
+                                );
+                            },
+                          }
+                    }
+                  />
                 </>
               )}
             </Suspense>

@@ -134,12 +134,28 @@ test("OpenCode hands only a reviewed summary and path to a fresh Codex session",
       );
       await button("Check Codex models").click();
       await button("Check OpenCode models").click();
+      await button("Relay home").click();
+      const composer = page.locator("#relay-prompt");
+      for (const note of ["PRIVATE_NOTE", "Inspect the counter DRAFT_ONLY"]) {
+        await composer.fill(note);
+        await composer.press("Enter");
+        await expect(main.getByText(note, { exact: true })).toBeVisible();
+      }
+      await main
+        .locator("article")
+        .filter({ hasText: "DRAFT_ONLY" })
+        .getByRole("button", { name: "Draft agent task" })
+        .click();
+      const editor = main.getByLabel("Task from chat");
+      await expect(editor).toHaveValue("Inspect the counter DRAFT_ONLY");
+      await editor.fill(goal);
       await main
         .getByLabel("Preferred model")
         .selectOption({ label: "OpenCode · " + model });
-      await main.getByRole("textbox", { name: "Task", exact: true }).fill(goal);
       await main.getByLabel("Task output").selectOption("inspect");
       await button("Choose source and preview").click();
+      await expect(button("Review send")).toBeVisible();
+      expect(requests).toEqual([]);
       await button("Review send").click();
       await expect(page.getByTitle("Inspect · " + model).first()).toContainText(
         "running",
@@ -203,8 +219,11 @@ test("OpenCode hands only a reviewed summary and path to a fresh Codex session",
         timeout: 85000,
       });
       expect(requests).toHaveLength(2);
+      expect(requests[0]).toContain(goal);
       expect(requests[0]).toContain("SOURCE_ONLY");
-      expect(requests.join("")).not.toContain("NEVER_SHARE");
+      expect(requests.join("")).not.toMatch(
+        /NEVER_SHARE|PRIVATE_NOTE|DRAFT_ONLY/,
+      );
       expect(JSON.parse(requests[1])).toEqual({
         model,
         messages: [{ role: "user", content: expected }],

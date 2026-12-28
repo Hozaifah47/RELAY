@@ -31,6 +31,12 @@ Leave continuous chat off to inspect each request before sending. Project chat a
 
 Switching providers never sends an old request. It invalidates pending conversation previews. Running requests keep their original adapter. Team progress, current mission state, agent tasks and review status remain available during conversation. With the one-worker limit, a new model request waits for the user to retry after other work stops.
 
+### Start a task from chat
+
+Choose **Draft agent task** under a message. Only your question enters the editable Team draft. Replies, personal instructions, earlier messages and unsent text stay in Core. Use **F2** to configure workspace models if needed. Click the firefly to return to Core and choose **Resume task draft**. RELAY keeps one draft in memory until you discard it, change workspaces, close the app or successfully preview the task.
+
+Edit the goal and choose a model. Check any source or Yggdrasil context you add. **Preview agent task** opens the request for review without submitting it. Use **Review send** for one task or [coordinate a team](#coordinate-a-team) on a supported local route. A personal chat connection does not authorize either action.
+
 ## Following delegated work
 
 Choose **Team** from Core to preview a text task. The workspace connection is separate from personal chat. Enable it under **F2 → Model gateway** and check the intended provider. Select **Preferred model** to pin the request, then check the exact destination in the preview before sending. You can return to chat while it runs.

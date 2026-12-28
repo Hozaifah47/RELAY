@@ -6,6 +6,140 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launchDesktop } from "./harness";
 
+test("a chat task stays private while editing, checking models and changing workspace", async ({}, info) => {
+  const home = await mkdtemp(join(tmpdir(), "relay-draft-"));
+  const root = join(home, "notes");
+  const posts: string[] = [];
+  const server = createServer(async (req, res) => {
+    if (req.method === "GET" && req.url === "/v1/models")
+      return res.end(JSON.stringify({ data: [{ id: "local-test" }] }));
+    posts.push(req.url ?? "unknown");
+    res.writeHead(403).end();
+  });
+  try {
+    await mkdir(root);
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string") throw Error();
+    const { app, page, errors } = await launchDesktop(
+      home,
+      root,
+      false,
+      address.port,
+    );
+    try {
+      const main = page.locator("main");
+      const button = (name: string) =>
+        page.getByRole("button", { name, exact: true }).first();
+      const input = page.locator("#relay-prompt");
+      const editor = main.getByLabel("Task from chat");
+      const question = "Prepare a weekend checklist";
+      const edited = "List the equipment for a short hike";
+      for (const text of ["Private earlier message", question]) {
+        await input.fill(text);
+        await input.press("Enter");
+        await expect(main.getByText(text, { exact: true })).toBeVisible();
+      }
+      await input.fill("Unsent personal note");
+      const draft = main
+        .locator("article")
+        .filter({ hasText: question })
+        .getByRole("button", { name: "Draft agent task" });
+      await draft.click();
+      await expect(editor).toBeFocused();
+      await expect(editor).toHaveValue(question);
+      await editor.fill(edited);
+      await app.evaluate(({ BrowserWindow, dialog }) => {
+        BrowserWindow.getAllWindows()[0].setContentSize(360, 680);
+        dialog.showMessageBox = async (...args: unknown[]) => {
+          const box = args.at(-1) as Electron.MessageBoxOptions;
+          if (
+            !box.detail?.startsWith(
+              "Check the model catalog at http://127.0.0.1:",
+            )
+          )
+            throw Error("Unexpected send");
+          return { response: 1, checkboxChecked: false };
+        };
+      });
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(360);
+      await expect(button("Discard draft")).toBeVisible();
+      await expect(button("Relay home")).toBeInViewport();
+      expect(
+        await page
+          .locator("header")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      ).toBe(true);
+      expect(
+        await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      ).toBe(true);
+      await page.screenshot({ path: info.outputPath("draft-360.png") });
+      await page.keyboard.press("F2");
+      await main.getByText("Model gateway · Local only").click();
+      await button("Enable external requests").click();
+      await button("Relay home").click();
+      await expect(input).toHaveValue("Unsent personal note");
+      await button("Resume task draft").click();
+      await expect(editor).toHaveValue(edited);
+      await button("Check Local models").click();
+      await expect(button("Preview agent task")).toBeEnabled();
+      await expect(editor).toBeFocused();
+      await expect(editor).toBeInViewport();
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].setContentSize(1366, 768),
+      );
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1366);
+      expect(
+        await page.locator("header").evaluate((el) => {
+          const bounds = el.getBoundingClientRect();
+          return Array.from(el.querySelectorAll("button")).every((button) => {
+            const rect = button.getBoundingClientRect();
+            return (
+              rect.top >= bounds.top &&
+              rect.bottom <= bounds.bottom &&
+              rect.right <= bounds.right &&
+              button.scrollHeight <= button.clientHeight + 1
+            );
+          });
+        }),
+      ).toBe(true);
+      await page.screenshot({ path: info.outputPath("draft-1366.png") });
+      await button("Preview agent task").click();
+      await expect(button("Review send")).toBeVisible();
+      const task = await page.evaluate(async () =>
+        (await window.relay.agentStatus({})).delegation?.tasks.at(-1),
+      );
+      expect(task?.status).toBe("preview");
+      expect(task?.wire).toContain(edited);
+      expect(task?.wire).not.toMatch(
+        /Private earlier|weekend checklist|Unsent personal/,
+      );
+      await button("Dismiss task").click();
+      await button("Relay home").click();
+      await expect(input).toHaveValue("Unsent personal note");
+      await draft.click();
+      await button("Discard draft").click();
+      await expect(button("Resume task draft")).toHaveCount(0);
+      await draft.click();
+      await button("Relay home").click();
+      await button("New mission").click();
+      await button("Choose folder").click();
+      await expect(button("notes")).toBeVisible();
+      await button("Relay home").click();
+      await expect(button("Resume task draft")).toHaveCount(0);
+      await expect(input).toHaveValue("Unsent personal note");
+      expect(posts).toEqual([]);
+      expect(errors).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  } finally {
+    server.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
 test("Core keeps a conversation through switching, streamed replies, background work and restart", async ({}, info) => {
   const home = await mkdtemp(join(tmpdir(), "relay-dialogue-"));
   const calls: { model: string; messages: { content: string }[] }[] = [];

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.25 · 2026-12-28
+
+- Draft a task from one chat message, check a model and resume editing from Core. Previewing keeps the rest of the conversation private.
+- Keep the firefly Home button available on narrow screens. Explain why Codex may need more detail when reviewing an OpenCode summary.
+
 ## 0.1.0-alpha.24 · 2026-12-28
 
 - Start a task or open memory directly from Core. Focus the newest review above the form, group task settings, show assignment states and keep earlier events under Run history.

@@ -108,8 +108,11 @@ header {
   border-bottom: 1px solid var(--paper);
   padding: 0 1vw;
   padding-left: calc(env(titlebar-area-x, 0px) + 1vw);
-  padding-right: calc(
-    101% - env(titlebar-area-width, 100%) - env(titlebar-area-x, 0px)
+  /* Electron can report the previous titlebar width for a frame after resize. */
+  padding-right: clamp(
+    1vw,
+    101% - env(titlebar-area-width, 100%) - env(titlebar-area-x, 0px),
+    1vw + 180px
   );
   app-region: drag;
   gap: 1vw;
@@ -756,8 +759,12 @@ footer button {
     padding-right: 0;
     border: none;
   }
-  .brand {
-    display: none;
+  header button {
+    min-width: min(44px, calc((98vw - 32px) / 8));
+    padding-inline: 3px;
+  }
+  .brand svg {
+    width: min(30px, 8vw);
   }
   .panes fieldset {
     padding: 0 3px;
