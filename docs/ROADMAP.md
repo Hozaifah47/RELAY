@@ -18,7 +18,7 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 
 ## Phase 10
 
-- [ ] Resume the [alpha.27 handoff](STATUS.md#28-december-2026--yggdrasil-handoff). Separate the exercise-only reader switch from the packaged test, keep production bridges restricted, repeat clean verification and test the launcher before updating the desktop. Alpha.26 remains installed.
+- [x] [Verify and install alpha.27](STATUS.md#28-december-2026--packaged-yggdrasil-reader-verification). The packaged reader check uses a production Local task. Both builds matched and the installed launcher passed before the trusted shortcut was updated.
 
 - [x] Ship [alpha.26 mission chats](STATUS.md#28-december-2026--mission-chats) with separate workspace history, follow-ups, explicit strict Antigravity text selection and reviewed single-agent and team runs. Verify the packaged desktop and update the launcher.
 - [ ] Repeat a mission on a host with enough free RAM for local inference. Verify approved source edits and review in the mission conversation. Keep live external planning offline until separately approved.

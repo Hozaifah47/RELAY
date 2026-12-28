@@ -4,6 +4,7 @@
 
 ## 0.1.0-alpha.27 · 2026-12-28
 
+- Verify Yggdrasil reader switching in the packaged desktop with a Local task while keeping the exercise bridge exclusive to acceptance tests. Test the installed launcher with a fresh profile.
 - Align confirmed Yggdrasil paths with the underlying branches and refine the canopy. Keep the selected source, actions and token meter visible at both reference desktop sizes.
 
 ## 0.1.0-alpha.26 · 2026-12-28

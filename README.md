@@ -15,6 +15,8 @@
 
 **Alpha.27** · [Coordinate a team](docs/RELAY-CORE.md#coordinate-a-team). Choose **Autopilot**, check local models in **F2**, then type `/team` followed by a goal. For an edit, preview a source file in Team and open **Coordinate a team**. Approve one run to plan, assign work, combine drafts and review changes. Choose a checked Antigravity, Codex account or CLI API model for one optional external plan. Keep profiles with team receipts on alpha.23 or later.
 
+The [Linux desktop verification record](docs/STATUS.md#28-december-2026--packaged-yggdrasil-reader-verification) includes the AppImage checksum and the Yggdrasil reader checks.
+
 [Hand off an inspection to Codex](docs/RELAY-CORE.md#hand-off-an-inspection-to-codex) from **Delegate a task** in Core. Choose **OpenCode** and **Inspect source**, then review a summary and one relative path for a new Codex session. Press **F3** after Codex replies to inspect the delivered JSON in **Agent handoffs**.
 
 Installed Codex and OpenCode can run [local tasks](docs/RELAY-CORE.md#local-cli-tasks). Team also offers [optional API tasks](docs/RELAY-CORE.md#api-tasks-through-an-installed-cli) with a separately configured service key. Each turn starts in isolation. In a selected project, [review a source edit](docs/RELAY-CORE.md#review-a-source-edit) or [delegate a Markdown file](docs/RELAY-CORE.md#delegate-a-markdown-file). Source edits require a syntax check and a separate decision before applying, even in Autopilot.
@@ -123,7 +125,7 @@ The first build downloads packaging tools. Relay checks the AppImage launcher, d
 npm run dist:linux
 root="$PWD"
 work=$(mktemp -d)
-(cd "$work" && "$root/release/Relay-0.1.0-alpha.25.AppImage" --appimage-extract)
+(cd "$work" && "$root/release/Relay-0.1.0-alpha.27.AppImage" --appimage-extract)
 RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts ember-display.spec.ts objectgraph.spec.ts
 ```
@@ -131,7 +133,7 @@ RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
 To test the mounted image on a compatible Linux desktop, run the following command as a regular user. The test checks the running executable's read-only FUSE mount, renderer sandbox flags, SQLite, FTS5, network activity and shutdown. It rejects the extracted app and the unsandboxed test option.
 
 ```sh
-RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.25.AppImage" \
+RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.27.AppImage" \
   RELAY_TEST_STANDALONE=1 RELAY_TEST_MOUNTED=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts companion.spec.ts
 ```

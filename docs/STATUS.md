@@ -1,4 +1,21 @@
-# RELAY · alpha.27 source · alpha.26 desktop
+# RELAY · alpha.27
+
+## 28 December 2026 · Packaged Yggdrasil reader verification
+
+**Phase 10 remains open.** Tested main commit `48f994ae07a4a813e08764b5140d8b4849c9e487` separates the acceptance fixture from the [production reader check](../tests/e2e/yggdrasil.spec.ts). The trusted desktop shortcut now runs `release/desktop-alpha.27/relay-ember`. Alpha.26 remains available. The previous shortcut was backed up as `.RELAY.desktop.alpha26-20261228T233656.bak` beside the original. No running session or personal profile was changed.
+
+The production check asserts that the exercise bridge is absent. It dispatches one ordinary Local task to a temporary loopback server, verifies its request contains no graph context, switches readers and checks that only the acknowledged turn restores highlights. Acceptance retains the Codex fixture. The production [empty-profile check](../tests/e2e/clean.spec.ts) also passed.
+
+### Verification of 48f994a
+
+- Node 24.24.0, offline npm install and a clean index export on a private X11 display. `npm test -- --maxWorkers=1` passed 437 tests. `npm run verify:foundation` passed runtime, types, lint, formatting, builds, 24 focused checks and 30 desktop cases with 15 conditional skips. `npm run bench:team` measured 294 and 241 ms. `npm run bench:og` found 3/3 targets among 1,204 nodes with 10/11 cache hits and an 8.33 ms warm median.
+- `SOURCE_DATE_EPOCH=1798480779 npm run dist:linux:repro` using the verified Electron archive produced matching AppImages with SHA-256 `834bc23e89675cf57b044434437be5f3e34d64ff8055e8e9cf3739aff3798af8`. The extracted AppRun and installed launcher passed `node scripts/check-offline.mjs` at 125% scale.
+- With `RELAY_BINARY` set to the extracted AppRun and CLI, OpenCode and mission checks enabled, Playwright passed all 16 packaged cases listed in the [previous handoff](#28-december-2026--yggdrasil-handoff). The installed launcher passed clean startup and both Yggdrasil cases separately. Installed Codex and OpenCode used simulated local responses. Antigravity used a test executable. No live account or real model inference ran for this update.
+- Scoped interface check passed for keyboard selection, List, confirmed versus unconfirmed delivery and switching readers. Production API and UI code were unchanged. The interrupted verification export was checked for inactivity and removed. The successful run removed its export and scratch builds. At handoff the project filesystem had 83 GiB free, `.cache/` used 609 MiB and `release/` used 6.1 GiB. Older releases were left intact pending ownership and activity checks.
+
+Next, verify a reviewed mission edit and repair with real local models when memory permits. The host reported 3.2 GiB of RAM. Keep external planning offline. The paused storage branch remains separate. See [remaining Phase 10 checks](ROADMAP.md#remaining-phase-10-checks).
+
+Resume with “Read AGENTS.md and the latest checkpoint. Continue Phase 10 from alpha.27. Keep external planning offline.” Use high GPT-6.3 Astra effort for isolation and low for routine review.
 
 ## 28 December 2026 · Yggdrasil handoff
 
@@ -6,7 +23,7 @@
 
 ### Resume here
 
-1. Separate the exercise-only part of [the Yggdrasil reader test](../tests/e2e/yggdrasil.spec.ts#L113) from the production scenario. I ran the whole file against the packaged app. After the normal map and List checks it called `window.relay.agentStart` to create a fixture task. [Production excludes that bridge](../src/shared/protocol.ts#L268). Keep it excluded. Preserve the acceptance check for switching readers and the production check for an empty profile. Use a supported production task for packaged reader switching.
+1. Separate the exercise-only part of [the Yggdrasil reader test](https://github.com/Hozaifah47/RELAY/blob/96c1eb61be3a0c45114cac432f40f6707a614d1f/tests/e2e/yggdrasil.spec.ts#L113) from the production scenario. I ran the whole file against the packaged app. After the normal map and List checks it called `window.relay.agentStart` to create a fixture task. [Production excludes that bridge](../src/shared/protocol.ts#L268). Keep it excluded. Preserve the acceptance check for switching readers and the production check for an empty profile. Use a supported production task for packaged reader switching.
 2. Verify the correction on a feature branch, integrate it and repeat checks from clean main. Rebuild the package. The disposable export was removed after verifying all 308 source files and checking inactivity. Use the [packaging instructions](../README.md) and record the new digest. Test the installed launcher before backing up and updating the shortcut under [the standing instructions](../AGENTS.md).
 3. Continue prioritizing the assistant and managed teams. Verify a mission edit and reviewer-requested repair with sufficient memory. Keep external planning offline pending explicit approval. A single Wayland monitor and 3.2 GiB of visible RAM limited this session. [Remaining Phase 10 checks](ROADMAP.md#remaining-phase-10-checks) include physical Xorg displays and supported OpenCode renewal evidence.
 
