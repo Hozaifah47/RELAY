@@ -1,4 +1,19 @@
-# RELAY · alpha.23
+# RELAY · alpha.24
+
+## 28 December 2026 · Reviewed handoffs
+
+**Phase 10 remains open.** The verified desktop shortcut now starts `release/desktop-alpha.24/relay-ember`. Quit an older running version fully before opening it. The owner approved keeping this shortcut up to date after launcher tests. The previous launcher was backed up and desktop validation and trust checks passed. No profile or account settings were changed.
+
+The three integrated checkpoints are `b127da5` for defect-based review, `8cd1d5e` for [reviewed handoffs](RELAY-CORE.md#hand-off-an-inspection-to-codex) and `09ca93288d88ed07b59fca4193f28c0ceabc0999` for the [Team workspace](screenshots/team-review.png). The three feature tips and all 99 remote heads checked were included in local main. The paused local storage prototype stays separate.
+
+### Alpha.24 verification
+
+- Rechecked all 302 tracked files in the interrupted export against the main index. The saved clean-run logs show 434 unit tests, 24 focused checks, runtime, types, lint, formatting, builds and 28 desktop tests passing with 15 conditional skips. Team benchmarks took 241 and 196 ms. ObjectGraph found 3/3 targets with 300 of 54,696 tokens and a 7.3 ms warm median.
+- Two reproducible builds matched. Rechecked AppImage SHA-256 `09a6d7cc3a822f09d09a202f9e038ac149e209895d711baafab3207c31029a60`. After the earlier restart the old extraction had a truncated executable and failed startup. A fresh extraction passed standalone 125% launch, sandbox, network, SQLite and FTS checks. The previous restart cause is unknown.
+- `RELAY_TEST_CLI=1 RELAY_TEST_STANDALONE=1 bash scripts/test-ember-x11.sh clean.spec.ts managed-team.spec.ts handoff.spec.ts core.spec.ts provider.spec.ts --reporter=list` with the extracted AppRun passed ten tests. The installed launcher passed the seven cases excluding Core and the standalone checks. X11 logged transient display warnings. Reviewed the task controls, keyboard focus, history, approval preview and confirmed F3 receipt at desktop and narrow widths.
+- With the installed launcher, `RELAY_TEST_CLI=1 RELAY_TEST_OLLAMA=1 bash scripts/test-ember-x11.sh handoff.spec.ts --reporter=list` passed in 25.1 seconds. Both installed CLIs used local Qwen 2.5 Coder 3B. The inspection identified subtraction. Codex suggested addition but guessed an unseen line. This verified the reviewed transfer, not the accuracy of a proposed edit. No live external planner or CLI account ran.
+
+The next local priority is a private, editable chat-to-task draft. Keep the two-model repair experiment separate from builds and avoid repeating the memory pressure of the earlier run. The [remaining checks](ROADMAP.md#remaining-phase-10-checks) still require physical displays and supported OpenCode renewal evidence. External planning stays offline.
 
 ## 28 December 2026 · Two local models in one packaged team
 

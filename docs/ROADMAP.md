@@ -18,6 +18,14 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 
 ## Phase 10
 
+- [x] Verify [alpha.24](STATUS.md#28-december-2026--reviewed-handoffs) and install it on the desktop. Check a real local Qwen handoff with both installed CLIs.
+- [ ] Let the owner prepare an editable task from a personal message without sharing the whole conversation. Preserve the draft while checking models and clear it on workspace changes.
+- [ ] Refine Yggdrasil canopy density and inspector spacing against the reference while keeping only confirmed branches highlighted.
+
+- [x] Verify [reviewed OpenCode to Codex handoffs](RELAY-CORE.md#hand-off-an-inspection-to-codex) with installed CLIs. Check the approval boundary, exact relative path, terminal activity and confirmed delivery under F3 Memory.
+- [x] Put current reviews first in Team. Check Core shortcuts, keyboard focus, responsive handoff controls, Run history and the delivery view at 360 and 1,366 pixels.
+- [x] Require an empty defect list from reviewers. Test rejection, malformed reviews, two automatic repairs, changed files and revoked access.
+- [ ] Repeat the [two-model repair experiment](RELAY-CORE.md#verify-a-reviewer-requested-repair) on a host with enough memory for both local models. The earlier host restarted during the run. Keep changes withheld until the reviewer accepts and the operator approves Apply.
 - [x] [Verify alpha.23 on clean main](STATUS.md#clean-verification-of-279f860) at `279f860`. Reproduce the Linux AppImage and run the packaged launcher with real local Qwen through installed Codex and OpenCode, a simulated Antigravity planner, private checks, Apply and Undo.
 - [x] [Verify two local models](STATUS.md#28-december-2026--two-local-models-in-one-packaged-team) on the packaged desktop. Qwen planned and coded through Codex. Dolphin Phi reviewed through OpenCode. Check the private result, reviewed Apply, Undo and restart without replay.
 - [x] Connect [managed teams](RELAY-CORE.md#coordinate-a-team) to Core, Team and the installed CLI adapters. Support scoped automatic planning, assignments, review, repairs and one optional external planning turn.
