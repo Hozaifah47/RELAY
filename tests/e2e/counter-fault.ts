@@ -4,10 +4,30 @@ import { createServer } from "node:http";
 
 // Preserve the model's increment implementation byte for byte. Refuse
 // unfamiliar module shapes instead of fabricating a replacement.
-function omitDecrement(source: string) {
+export function omitDecrement(source: string): string {
+  const fenced =
+    /^(```(?:js|jsx|javascript|ts|tsx|typescript|json)?\r?\n)([^]*?)(\r?\n```)$/i.exec(
+      source.trim(),
+    );
+  if (fenced && !fenced[2].includes("```"))
+    return fenced[1] + omitDecrement(fenced[2]) + fenced[3];
   const body = parse(source, { sourceType: "module" }).program.body;
   for (const statement of body) {
     if (statement.type !== "ExportNamedDeclaration") continue;
+    const names = statement.specifiers;
+    const index = names.findIndex(
+      (spec) =>
+        spec.type === "ExportSpecifier" &&
+        spec.exported.type === "Identifier" &&
+        spec.exported.name === "decrement",
+    );
+    if (index >= 0) {
+      if (names.length === 1)
+        return source.slice(0, statement.start!) + source.slice(statement.end!);
+      const start = index === 0 ? names[0].start! : names[index - 1].end!;
+      const end = index === 0 ? names[1].start! : names[index].end!;
+      return source.slice(0, start) + source.slice(end);
+    }
     const decl = statement.declaration;
     const id =
       decl?.type === "FunctionDeclaration"
@@ -19,7 +39,10 @@ function omitDecrement(source: string) {
       return source.slice(0, statement.start!) + source.slice(statement.end!);
     }
   }
-  throw Error("Expected a separate decrement export from the coder");
+  throw Error(
+    "Expected a separate decrement export from the coder. Statements: " +
+      body.map((s) => s.type).join(", "),
+  );
 }
 
 export async function counterFault(coder: string, reviewer: string) {
@@ -46,7 +69,7 @@ export async function counterFault(coder: string, reviewer: string) {
       if (
         ![coder, reviewer].includes(request.model) ||
         goal !== faultGoal ||
-        /7741|7742/.test(raw)
+        /7741|7742|8326|8325/.test(raw)
       )
         return res.writeHead(403).end();
       const combine = stage === "combine";
@@ -88,6 +111,7 @@ export async function counterFault(coder: string, reviewer: string) {
           "\n\ndata: [DONE]\n\n",
       );
     } catch (error) {
+      if (stop.signal.aborted) return;
       console.error(
         "Local fault check failed",
         error instanceof Error ? error.message : "invalid response",
@@ -111,4 +135,4 @@ export async function counterFault(coder: string, reviewer: string) {
 }
 
 export const faultGoal =
-  "Plan one task. Fix the counter module. It must have two separate named exports. The function increment(x) must return x + 1. The function decrement(x) must return x - 1. Check for both exports.";
+  "Plan one task. Fix the counter module. Use exactly two separate export const declarations, one per line. Do not use an export list. The function increment(x) must return x + 1. The function decrement(x) must return x - 1. Check for both exports.";

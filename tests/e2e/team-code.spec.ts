@@ -16,7 +16,8 @@ import { counterReviewer } from "./counter-reviewer";
 
 import { counterFault, faultGoal } from "./counter-fault";
 
-const seeded = process.env.RELAY_TEST_COUNTER_FAULT === "1";
+const privateRepair = process.env.RELAY_TEST_COUNTER_FAULT === "private";
+const seeded = privateRepair || process.env.RELAY_TEST_COUNTER_FAULT === "1";
 const mission = process.env.RELAY_TEST_MISSION === "1";
 const simulated =
   !seeded &&
@@ -35,15 +36,17 @@ const goal = seeded
   : repair
     ? "Two-pass counter exercise. Final API for review and repair: export increment(x) returning x + 1 and decrement(x) returning x - 1. Reviewer: report any missing export by name. Repair: implement both exports. Plan one task. First pass (work and combine) must only change the minus sign in the existing function to plus. Do not add any exports until repair."
     : "Fix increment so it adds one to its argument. Keep the existing export.";
-const title = seeded
-  ? "real local reviewer and coder recover a deliberately removed export"
-  : simulated
-    ? "repairs a mission edit with installed CLIs and simulated local responses"
-    : repair
-      ? "repairs an incomplete counter after a real local reviewer requests changes"
-      : reviewer
-        ? "uses distinct local Codex and OpenCode models for a checked edit and restores the receipt"
-        : "checks a team edit with a strict planner fixture, installed CLIs and local Qwen";
+const title = privateRepair
+  ? "private export checks trigger real local repair before model review"
+  : seeded
+    ? "real local reviewer and coder recover a deliberately removed export"
+    : simulated
+      ? "repairs a mission edit with installed CLIs and simulated local responses"
+      : repair
+        ? "repairs an incomplete counter after a real local reviewer requests changes"
+        : reviewer
+          ? "uses distinct local Codex and OpenCode models for a checked edit and restores the receipt"
+          : "checks a team edit with a strict planner fixture, installed CLIs and local Qwen";
 
 async function counterResults(source: string) {
   const results = [];
@@ -154,7 +157,7 @@ test(title, async () => {
         .filter({ hasText: "Local · unchecked" })
         .click();
       await app.evaluate(
-        ({ dialog }, { file, reviewer, model, goal }) => {
+        ({ dialog }, { file, reviewer, model, goal, privateRepair }) => {
           dialog.showOpenDialog = async () => ({
             canceled: false,
             filePaths: [file],
@@ -182,11 +185,13 @@ test(title, async () => {
                       "Reviewer · OpenCode / " + (reviewer || model) + "\n",
                     ) &&
                     detail.includes(goal) &&
+                    (!privateRepair ||
+                      detail.includes("decrement(8326) expects 8325")) &&
                     detail.includes("increment(7741)"))));
             return { response: allowed ? 1 : 0, checkboxChecked: false };
           };
         },
-        { file, reviewer, model, goal },
+        { file, reviewer, model, goal, privateRepair },
       );
       if (!reviewer) await button("Check models and quota").click();
       await button("Check Codex models").click();
@@ -214,6 +219,12 @@ test(title, async () => {
       await main.getByLabel("Export name").fill("increment");
       await main.getByLabel("Arguments 1").fill("[7741]");
       await main.getByLabel("Expected result 1").fill("7742");
+      if (privateRepair) {
+        await button("Add case").click();
+        await main.getByLabel("Export name 2").fill("decrement");
+        await main.getByLabel("Arguments 2").fill("[8326]");
+        await main.getByLabel("Expected result 2").fill("8325");
+      }
       await button("Choose source and preview").click();
       await expect(
         main.getByText("Coordinate a team", { exact: true }),
@@ -258,7 +269,11 @@ test(title, async () => {
           );
         if (seeded) expect(fault?.injected()).toBe(true);
         expect(team?.verdict).toBe("changes requested");
-        expect(team?.feedback).toMatch(/decrement/i);
+        if (privateRepair) {
+          expect(task?.log).toContain("Local function check failed.");
+          expect(team?.feedback).toMatch(/private function check failed/i);
+          expect(team?.calls.some((c) => c.stage === "review")).toBe(false);
+        } else expect(team?.feedback).toMatch(/decrement/i);
         expect(task?.output).toBe("");
         expect(await readFile(file, "utf8")).toBe(original);
         expect(await button("Review edit").isVisible()).toBe(false);
@@ -298,7 +313,9 @@ test(title, async () => {
         ]);
         expect(chats![0].turns[0].answer).toBeUndefined();
       }
-      expect(t?.edit?.results).toEqual(["passed"]);
+      expect(t?.edit?.results).toEqual(
+        privateRepair ? ["passed", "passed"] : ["passed"],
+      );
       expect(t?.coordination?.verdict).toBe("accepted");
       const calls = t!.coordination!.calls;
       const coder = { provider: "Codex", id: model };
@@ -319,7 +336,7 @@ test(title, async () => {
         const stages = calls.map((c) => c.stage);
         expect(stages.slice(stages.indexOf("combine"))).toEqual([
           "combine",
-          "review",
+          ...(privateRepair ? [] : ["review"]),
           ...revisions.flatMap(() => ["repair", "review"]),
         ]);
         expect(await counterResults(t!.output)).toEqual([
