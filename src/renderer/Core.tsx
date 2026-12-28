@@ -487,16 +487,18 @@ export function Core({
         <section className={s.start}>
           <h2>What’s on your mind?</h2>
           <p>
-            Ask a question, work through an idea or plan your next step. A
-            mission starts only when you choose it.
+            {!chat.remembered && (!options.length || local)
+              ? "Connect a model for replies. You can write offline and keep messages on this device."
+              : "Type a message at the prompt below. Press Enter to send it."}
           </p>
-          {!chat.remembered && (!options.length || local) && (
-            <p>
-              {!linked && agy && agy.status !== "absent"
-                ? "Connect Antigravity for replies. Offline messages stay on this device."
-                : "Connect a model for replies. Offline messages stay on this device."}
-            </p>
-          )}
+          <div className={s.startActions}>
+            <button onClick={() => navigate("Team")}>
+              Delegate a task <kbd>/team</kbd>
+            </button>
+            <button onClick={() => navigate("Memory")}>
+              Explore memory <kbd>F3</kbd>
+            </button>
+          </div>
         </section>
       )}
       {(turns.length > 0 || !!chat.search) && (

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { launchDesktop } from "./harness";
 
-test("production starts empty with no exercise bridges or sample data", async () => {
+test("production starts empty with no exercise bridges or sample data", async ({}, info) => {
   test.skip(
     process.env.RELAY_TEST_ACCEPTANCE === "1",
     "Checks the ordinary build",
@@ -63,6 +63,22 @@ test("production starts empty with no exercise bridges or sample data", async ()
         const main = page.locator("main");
         await expect(main.locator("h1")).toHaveText("RELAY Core");
         await expect(page.getByLabel("Mission goal")).toHaveValue("");
+        if (!i) {
+          await page.screenshot({ path: info.outputPath("personal-home.png") });
+          await main
+            .getByRole("button", { name: /Delegate a task/ })
+            .press("Enter");
+          await expect(main.locator("h1")).toHaveText("Team");
+          await main
+            .getByRole("button", { name: /Open model gateway/ })
+            .click();
+          await expect(main.locator("h1")).toHaveText("Agents");
+          const prompt = page.locator("#relay-prompt");
+          await prompt.fill("/core");
+          await prompt.press("Enter");
+          await main.getByRole("button", { name: /Explore memory/ }).click();
+          await expect(main.locator("h1")).toHaveText("Memory");
+        }
         for (const name of ["Agents", "Team", "Missions", "Settings"]) {
           await page.getByRole("button", { name, exact: true }).first().click();
           await expect(main.locator("h1")).toHaveText(name);

@@ -297,7 +297,7 @@ function Memory({
           : "Memory"}
       </h1>
       {deliveries.length > 0 && (
-        <section aria-label="Agent handoffs">
+        <section className={s.handoffs} aria-label="Agent handoffs">
           <h2>Agent handoffs</h2>
           <p>
             Each entry shows the exact request that received a reply. Dismissing
@@ -513,6 +513,7 @@ function Processes({
         rows.map((r, i) => (
           <button
             key={i}
+            data-active={r.active}
             onClick={() =>
               select(
                 r.name + " · " + r.task,
@@ -1546,10 +1547,20 @@ export function App() {
               ) : (
                 <>
                   <h1>Team</h1>
-                  <p>
-                    Preview a task for one agent. In Autopilot, you can also
-                    approve a local team to plan, work and review together.
-                  </p>
+                  {!data.delegation?.tasks.some((t) => !t.turn) && (
+                    <p>
+                      Choose a model for one task. In Autopilot, add a reviewer
+                      to coordinate a team.
+                    </p>
+                  )}
+                  {data.gateway?.localOnly !== false && (
+                    <button
+                      className={s.clearReads}
+                      onClick={() => navigate("Agents")}
+                    >
+                      Open model gateway <kbd>F2</kbd>
+                    </button>
+                  )}
                   <ProviderTasks open key={project} data={data} run={run} />
                 </>
               )}

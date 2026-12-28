@@ -4,6 +4,7 @@
 
 ## 0.1.0-alpha.24 · 2026-12-28
 
+- Start a task or open memory directly from Core. Focus the newest review above the form, group task settings, show assignment states and keep earlier events under Run history.
 - Inspect one source with OpenCode and review the exact summary and relative path for a fresh Codex session. Follow both steps in the terminal and inspect confirmed handoffs under F3 Memory → Agent handoffs.
 - Require the reviewer to list unresolved defects. Only an empty list passes review. This prevents a separate approval flag from overriding a reported problem. The reviewer sees the current source proposal without earlier worker drafts.
 - Exercise reviewer-requested changes in a real two-model desktop run. Check that a rejected draft stays out of the project and that revocation or a concurrent file change stops automatic repair.

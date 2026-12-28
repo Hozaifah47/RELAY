@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { checkLines } from "../shared/source-check";
 import { SourceChecks, parseCheck, type CheckForm } from "./SourceChecks";
 import {
@@ -47,7 +47,7 @@ function LocalTeam({
     const current = team.calls.filter((c) => c.status === "running");
     return (
       <>
-        <p role="status">
+        <p role="status" className={s.teamStatus}>
           {teamSummary(team)}
           {current
             .map(
@@ -62,10 +62,10 @@ function LocalTeam({
             .join("")}
         </p>
         {team.steps.map((step) => (
-          <details key={step.id}>
+          <details className={s.assignment} key={step.id}>
             <summary>
-              {step.id} · {step.model.provider} / {step.model.id} ·{" "}
-              {step.status}
+              {step.id} · {step.model.provider} / {step.model.id}{" "}
+              <span>{step.status}</span>
             </summary>
             <p>{step.text}</p>
             {step.needs.length > 0 && (
@@ -74,7 +74,9 @@ function LocalTeam({
             {step.result && <pre>{step.result}</pre>}
           </details>
         ))}
-        {team.feedback && <p>Review · {team.feedback}</p>}
+        {team.feedback && (
+          <p className={s.feedback}>Review · {team.feedback}</p>
+        )}
       </>
     );
   }
@@ -235,6 +237,31 @@ function EditAction({
   );
 }
 
+const milestones = new Set([
+  "Ready for review.",
+  "Approved. Starting agent.",
+  "Dispatch started.",
+  "Completed.",
+]);
+function RunLog({ task }: { task: Task }) {
+  const messages = task.log.filter((line) => !milestones.has(line));
+  return (
+    <>
+      {messages.length > 0 && (
+        <p className={s.runLog} role="status">
+          {messages.join(" ")}
+        </p>
+      )}
+      {task.status !== "preview" && task.log.length > messages.length && (
+        <details className={s.milestones}>
+          <summary>Run history</summary>
+          <p>{task.log.filter((line) => milestones.has(line)).join(" ")}</p>
+        </details>
+      )}
+    </>
+  );
+}
+
 function Handoff({ task, data, run }: Controls & { task: Task }) {
   const [summary, setSummary] = useState(task.output);
   const [model, setModel] = useState("");
@@ -244,56 +271,62 @@ function Handoff({ task, data, run }: Controls & { task: Task }) {
     (c) => c.provider === "Codex" && localCli(c, "codex"),
   );
   return (
-    <details>
+    <details className={s.transfer}>
       <summary>Hand off to Codex</summary>
-      <p>
-        Keep only the details Codex needs. The summary and{" "}
-        <code>{task.inspection}</code> will go to a new session. Remove any
-        private text or code before sending.
-      </p>
-      <label>
-        Handoff summary
-        <textarea
-          rows={4}
-          value={summary}
-          onChange={(e) => setSummary(e.target.value)}
-        />
-      </label>
-      <small>{summary.trim().length} / 1600 characters</small>
-      <label>
-        Codex model
-        <select value={model} onChange={(e) => setModel(e.target.value)}>
-          <option value="">
-            {codex ? "Choose a local model" : "Check Codex models first"}
-          </option>
-          {codex?.models.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.id}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button
-        disabled={
-          data.gateway?.localOnly !== false ||
-          !codex?.models.some((m) => m.id === model) ||
-          !summary.trim() ||
-          summary.trim().length > 1600
-        }
-        onClick={() =>
-          run(
-            window.relay.agentPreview({
-              project,
-              role: "auto",
-              goal: summary,
-              handoffFrom: task.id,
-              preferred: { provider: "Codex", id: model },
-            }),
-          )
-        }
-      >
-        Preview handoff
-      </button>
+      <div className={s.transferForm}>
+        <div>
+          <label>
+            Handoff summary
+            <textarea
+              rows={5}
+              value={summary}
+              onChange={(e) => setSummary(e.target.value)}
+            />
+          </label>
+          <small>
+            {summary.trim().length} / 1600 characters · Remove anything private.
+          </small>
+        </div>
+        <div>
+          <small>Path only</small>
+          <code>{task.inspection}</code>
+          <label>
+            Codex model
+            <select value={model} onChange={(e) => setModel(e.target.value)}>
+              <option value="">
+                {codex ? "Choose a local model" : "Check Codex models first"}
+              </option>
+              {codex?.models.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.id}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            className={s.primary}
+            disabled={
+              data.gateway?.localOnly !== false ||
+              !codex?.models.some((m) => m.id === model) ||
+              !summary.trim() ||
+              summary.trim().length > 1600
+            }
+            onClick={() =>
+              run(
+                window.relay.agentPreview({
+                  project,
+                  role: "auto",
+                  goal: summary,
+                  handoffFrom: task.id,
+                  preferred: { provider: "Codex", id: model },
+                }),
+              )
+            }
+          >
+            Preview handoff
+          </button>
+        </div>
+      </div>
     </details>
   );
 }
@@ -316,6 +349,15 @@ export function ProviderTasks({
   const [expanded, expand] = useState(
     () => open || !!state?.tasks.some((t) => !t.turn && t.status === "preview"),
   );
+  const latest = state?.tasks.findLast((t) => !t.turn);
+  const review = useRef<HTMLElement>(null);
+  const preview = latest?.status === "preview" ? latest.id : undefined;
+  useLayoutEffect(() => {
+    if (preview && expanded && review.current) {
+      review.current.focus({ preventScroll: true });
+      review.current.scrollIntoView({ block: "start" });
+    }
+  }, [preview, expanded]);
   if (!state?.catalogs.length) return null;
   const api = window.relay;
   const { project } = data;
@@ -339,16 +381,231 @@ export function ProviderTasks({
   const account = state.catalogs.some(
     (c) => c.cliAccount && c.provider === preferred?.provider,
   );
+  const tasks = state.tasks.filter((t) => !t.turn).reverse();
+  const renderTask = (t: Task) => (
+    <section
+      key={t.id}
+      ref={t === latest ? review : undefined}
+      tabIndex={-1}
+      aria-labelledby={"task-" + t.id}
+      className={s.taskRun}
+      data-state={t.status}
+    >
+      <h3 id={"task-" + t.id}>
+        {state.catalogs.some((c) => c.provider === t.model.provider && c.cli)
+          ? t.model.provider + " · "
+          : ""}
+        {t.model.id} ·{" "}
+        {t.edit?.state === "checked"
+          ? "edit ready"
+          : t.status === "completed" && t.file?.state === "staged"
+            ? "draft ready"
+            : t.status}
+      </h3>
+      <small>
+        {t.id.slice(0, 8)} · {t.role} ·{" "}
+        {t.coordination
+          ? t.coordination.calls.reduce((sum, c) => sum + c.input, 0)
+          : t.estimate}{" "}
+        estimated input tokens
+        {t.tokens !== undefined && " · reported total " + t.tokens}
+      </small>
+      <RunLog task={t} />
+      {t.file && (
+        <p>
+          {t.file.state === "created"
+            ? "Saved"
+            : t.file.state === "uncertain"
+              ? "Check the destination before retrying"
+              : t.status === "failed" || t.status === "cancelled"
+                ? "No file created"
+                : t.file.mode === "automatic"
+                  ? "Create once on approval"
+                  : "Review before saving"}
+          {" · "}
+          {data.root}/{t.file.name}
+        </p>
+      )}
+      {t.wire &&
+        state.catalogs
+          .filter((c) => c.cliApi && c.provider === t.model.provider)
+          .map((c) => (
+            <p key={c.provider}>
+              External request to {c.endpoint} using the configured API key. The
+              service may charge for use.
+            </p>
+          ))}
+      {t.retryGoal && (
+        <p>
+          Model gateway offers a public chat fallback for the last failed text
+          task. Clear any current gateway request to use it.
+        </p>
+      )}
+      {t.wire &&
+        state.catalogs.some(
+          (c) => c.cliAccount && c.provider === t.model.provider,
+        ) && (
+          <p>
+            OpenAI · Dedicated ChatGPT login · Uses account quota. {codexBase}{" "}
+            {codexInstructions}
+          </p>
+        )}
+      {t.inspection && <p>Read-only inspection · {t.inspection}</p>}
+      {t.handoff && (
+        <p>
+          OpenCode → Codex ·{" "}
+          {t.status === "completed"
+            ? "Open F3 Memory → Agent handoffs to see exactly what was sent."
+            : "Summary and relative path only"}
+        </p>
+      )}
+      {t.wire && (
+        <>
+          <small className={s.requestLabel}>
+            {t.handoff ? "Exact handoff request" : "Request preview"}
+          </small>
+          <pre>{t.wire}</pre>
+        </>
+      )}
+      <LocalTeam
+        task={t}
+        data={data}
+        run={run}
+        disabled={local || !!checking || active}
+      />
+      {t.edit && (
+        <>
+          <p>
+            {t.edit.state === "uncertain"
+              ? "Inspect the file and any .relay-edit- directory"
+              : "Selected source"}{" "}
+            · {t.edit.path}
+          </p>
+          {t.edit.check && (
+            <>
+              <h3>
+                {t.edit.results
+                  ? "Draft results · QuickJS"
+                  : "Local cases · QuickJS"}
+              </h3>
+              <pre>{checkLines(t.edit.check, t.edit.results)}</pre>
+              {!t.edit.results && (
+                <small>
+                  {t.status === "preview"
+                    ? "Send approval also runs these cases locally on the returned draft."
+                    : t.status === "running"
+                      ? "Waiting for results."
+                      : "No results recorded."}
+                </small>
+              )}
+            </>
+          )}
+          {t.edit.diff && (
+            <>
+              <h3>
+                {t.edit.state === "applied"
+                  ? "Undo preview"
+                  : "Proposed changes"}
+              </h3>
+              <pre>{t.edit.diff}</pre>
+              <small>
+                {t.edit.state === "applied"
+                  ? "Undo requires an unchanged file and the original snapshot. Closing RELAY or dismissing this task clears the snapshot."
+                  : t.edit.state === "rejected"
+                    ? "The original file is unchanged."
+                    : t.edit.check
+                      ? "Review the diff. These cases cover only the listed inputs."
+                      : "Review every change. The syntax check does not test behavior."}
+              </small>
+            </>
+          )}
+        </>
+      )}
+      {t.output && (!t.edit || t.status === "running") && <pre>{t.output}</pre>}
+      {t.inspection && t.status === "completed" && (
+        <Handoff task={t} data={data} run={run} />
+      )}
+      <div className={s.row}>
+        {project && t.edit && (
+          <EditAction
+            task={t}
+            tasks={state.tasks}
+            project={project}
+            run={run}
+          />
+        )}
+        {project &&
+          t.status === "completed" &&
+          t.file?.state === "staged" &&
+          t.file.mode === "review" && (
+            <button
+              className={s.primary}
+              onClick={() =>
+                run(
+                  api.agentPublish({
+                    project,
+                    id: t.id,
+                    digest: t.file!.digest!,
+                  }),
+                )
+              }
+            >
+              Review file
+            </button>
+          )}
+        {t.status === "preview" && !t.teamOnly && (
+          <button
+            className={s.primary}
+            disabled={
+              local ||
+              !!checking ||
+              !state.catalogs.some(
+                (c) =>
+                  c.provider === t.model.provider &&
+                  canSend(c) &&
+                  c.models.some((m) => m.id === t.model.id),
+              )
+            }
+            onClick={() =>
+              run(
+                api.agentDispatch({
+                  project,
+                  id: t.id,
+                  digest: t.digest,
+                }),
+              )
+            }
+          >
+            {t.file?.mode === "automatic"
+              ? "Review send and file"
+              : "Review send"}
+          </button>
+        )}
+        {t.suggestion && (
+          <button
+            disabled={t.saved}
+            onClick={() => run(api.agentRemember({ project, id: t.id }))}
+          >
+            {t.saved ? "Note saved" : "Review memory note"}
+          </button>
+        )}
+        <button onClick={() => run(api.agentDismiss({ project, id: t.id }))}>
+          {t.status === "running" ? "Stop task" : "Dismiss task"}
+        </button>
+      </div>
+    </section>
+  );
   return (
-    <details open={expanded} onToggle={(e) => expand(e.currentTarget.open)}>
+    <details
+      className={s.taskDesk}
+      open={expanded}
+      onToggle={(e) => expand(e.currentTarget.open)}
+    >
       <summary>
         {state.catalogs.map((c) => c.provider + " · " + status(c)).join(" / ")}
         {active ? " · Working" : ""}
       </summary>
-      <p>
-        Review each task or team run. Requests may use provider quota. Agents
-        have no direct access to your files.
-      </p>
+      {latest && renderTask(latest)}
       {state.history.length > 0 && (
         <details>
           <summary>Recent tasks · {state.history.length}</summary>
@@ -402,113 +659,8 @@ export function ProviderTasks({
           </small>
         </details>
       )}
-      {local && (
-        <p>
-          Local only is on. Enable external requests in Model gateway to check
-          an account.
-        </p>
-      )}
-      {state.catalogs.map((c) => (
-        <section key={c.provider}>
-          <div className={s.providerHeader}>
-            <b className={s.fill}>
-              {c.provider} {c.version} · {status(c)}
-              {c.endpoint && (
-                <small>
-                  {c.cliApi
-                    ? "External API · "
-                    : c.cli
-                      ? "Local models · "
-                      : ""}
-                  {c.endpoint}
-                </small>
-              )}
-            </b>
-            <button
-              disabled={!!checking || active || local || c.status === "absent"}
-              onClick={async () => {
-                check(c.provider);
-                try {
-                  await run(
-                    api.agentCatalog({ project, provider: c.provider }),
-                  );
-                } finally {
-                  check(undefined);
-                }
-              }}
-            >
-              {checking === c.provider
-                ? "Checking account…"
-                : c.endpoint || c.cliAccount
-                  ? "Check " + c.provider + " models"
-                  : "Check models and quota"}
-            </button>
-          </div>
-          {c.cliAccount && (
-            <small>
-              Dedicated ChatGPT login · Select a model below for one text reply.
-              Every check and send requires approval.
-              {c.status === "unavailable" &&
-                " Check the dedicated login, CLI version and account limits."}
-            </small>
-          )}
-          {c.cliApi && (
-            <small>
-              Choose this route under Preferred model. Each check and send
-              requires approval.
-            </small>
-          )}
-          {c.checked && (
-            <small>
-              Checked {new Date(c.checked).toLocaleTimeString()} ·{" "}
-              {c.limits.length
-                ? c.limits
-                    .map(
-                      (l) => l.name + " " + Math.round(l.fraction * 100) + "%",
-                    )
-                    .join(" · ")
-                : "Quota unavailable"}
-            </small>
-          )}
-          {c.status === "ready" && !canSend(c) && (
-            <p>
-              {c.provider === "Antigravity" && planningModels([c]).length
-                ? "In Autopilot, preview a local task and choose Antigravity as team lead for one plan. Use Core for chat."
-                : catalogRestriction(c)}
-            </p>
-          )}
-          {c.status === "signed out" && (
-            <p>
-              {c.cliAccount
-                ? "Check the dedicated login with npm run login:codex -- --status."
-                : "Sign in through the CLI, then check again."}
-            </p>
-          )}
-          {c.status !== "absent" && (
-            <button
-              disabled={data.permissions?.rules.some(
-                (r) =>
-                  r.principal === c.provider &&
-                  r.kind === "deny" &&
-                  r.tool === "model",
-              )}
-              onClick={() =>
-                run(
-                  api.policyBlock({
-                    project: project ?? "local",
-                    tool: "model",
-                    principal: c.provider,
-                  }),
-                )
-              }
-            >
-              Block {c.provider} in this workspace
-            </button>
-          )}
-        </section>
-      ))}
       {models.length > 0 && (
-        <>
+        <div className={s.taskForm}>
           <label>
             Task
             <textarea
@@ -518,7 +670,7 @@ export function ProviderTasks({
               onChange={(e) => write(e.target.value)}
             />
           </label>
-          <div className={s.row}>
+          <div className={s.taskChoices}>
             <label>
               Routing
               <select
@@ -555,47 +707,49 @@ export function ProviderTasks({
                 ))}
               </select>
             </label>
+            {project && !account && (
+              <label>
+                Task output
+                <select
+                  value={output ?? ""}
+                  onChange={(e) => {
+                    setForm(undefined);
+                    if (e.target.value === "inspect") {
+                      select("");
+                      edit("");
+                    }
+                    setOutput(
+                      e.target.value === "inspect"
+                        ? "inspect"
+                        : e.target.value === "review"
+                          ? "review"
+                          : e.target.value === "automatic"
+                            ? "automatic"
+                            : e.target.value === "edit"
+                              ? "edit"
+                              : undefined,
+                    );
+                  }}
+                >
+                  <option value="">Reply only</option>
+                  {inspectable && (
+                    <option value="inspect">Inspect source · OpenCode</option>
+                  )}
+                  <option value="review">
+                    Markdown · review before saving
+                  </option>
+                  <option value="edit">Source edit · review changes</option>
+                  {data.permissions?.mode === "Autopilot" && (
+                    <option value="automatic">
+                      Markdown · approve one file on send
+                    </option>
+                  )}
+                </select>
+              </label>
+            )}
           </div>
           {account && (
             <small>Codex account · Reply only · No native tools</small>
-          )}
-          {project && !account && (
-            <label>
-              Task output
-              <select
-                value={output ?? ""}
-                onChange={(e) => {
-                  setForm(undefined);
-                  if (e.target.value === "inspect") {
-                    select("");
-                    edit("");
-                  }
-                  setOutput(
-                    e.target.value === "inspect"
-                      ? "inspect"
-                      : e.target.value === "review"
-                        ? "review"
-                        : e.target.value === "automatic"
-                          ? "automatic"
-                          : e.target.value === "edit"
-                            ? "edit"
-                            : undefined,
-                  );
-                }}
-              >
-                <option value="">Reply only</option>
-                {inspectable && (
-                  <option value="inspect">Inspect source · OpenCode</option>
-                )}
-                <option value="review">Markdown · review before saving</option>
-                <option value="edit">Source edit · review changes</option>
-                {data.permissions?.mode === "Autopilot" && (
-                  <option value="automatic">
-                    Markdown · approve one file on send
-                  </option>
-                )}
-              </select>
-            </label>
           )}
           {project && !account && output === "edit" && (
             <>
@@ -641,6 +795,7 @@ export function ProviderTasks({
             </label>
           )}
           <button
+            className={s.primary}
             disabled={
               local ||
               (output === "inspect" &&
@@ -689,216 +844,125 @@ export function ProviderTasks({
               ? "Choose source and preview"
               : "Preview agent task"}
           </button>
-        </>
+        </div>
       )}
-      {state.tasks
-        .filter((t) => !t.turn)
-        .reverse()
-        .map((t) => (
-          <section key={t.id} className={s.review}>
-            <h3>
-              {state.catalogs.some(
-                (c) => c.provider === t.model.provider && c.cli,
-              )
-                ? t.model.provider + " · "
-                : ""}
-              {t.model.id} ·{" "}
-              {t.edit?.state === "checked"
-                ? "edit ready"
-                : t.status === "completed" && t.file?.state === "staged"
-                  ? "draft ready"
-                  : t.status}
-            </h3>
-            <small>
-              {t.id.slice(0, 8)} · {t.role} ·{" "}
-              {t.coordination
-                ? t.coordination.calls.reduce((sum, c) => sum + c.input, 0)
-                : t.estimate}{" "}
-              estimated input tokens · reported total{" "}
-              {t.tokens ?? "unavailable"}
-            </small>
-            <p role="status">{t.log.join(" ")}</p>
-            {t.file && (
-              <p>
-                {t.file.state === "created"
-                  ? "Saved"
-                  : t.file.state === "uncertain"
-                    ? "Check the destination before retrying"
-                    : t.status === "failed" || t.status === "cancelled"
-                      ? "No file created"
-                      : t.file.mode === "automatic"
-                        ? "Create once on approval"
-                        : "Review before saving"}
-                {" · "}
-                {data.root}/{t.file.name}
-              </p>
-            )}
-            {t.wire &&
-              state.catalogs
-                .filter((c) => c.cliApi && c.provider === t.model.provider)
-                .map((c) => (
-                  <p key={c.provider}>
-                    External request to {c.endpoint} using the configured API
-                    key. The service may charge for use.
-                  </p>
-                ))}
-            {t.retryGoal && (
-              <p>
-                Model gateway offers a public chat fallback for the last failed
-                text task. Clear any current gateway request to use it.
-              </p>
-            )}
-            {t.wire &&
-              state.catalogs.some(
-                (c) => c.cliAccount && c.provider === t.model.provider,
-              ) && (
-                <p>
-                  OpenAI · Dedicated ChatGPT login · Uses account quota.{" "}
-                  {codexBase} {codexInstructions}
-                </p>
-              )}
-            {t.inspection && <p>Read-only inspection · {t.inspection}</p>}
-            {t.handoff && (
-              <p>
-                OpenCode → Codex ·{" "}
-                {t.status === "completed"
-                  ? "Open F3 Memory → Agent handoffs to see exactly what was sent."
-                  : "Summary and relative path only"}
-              </p>
-            )}
-            {t.wire && <pre>{t.wire}</pre>}
-            <LocalTeam
-              task={t}
-              data={data}
-              run={run}
-              disabled={local || !!checking || active}
-            />
-            {t.edit && (
-              <>
-                <p>
-                  {t.edit.state === "uncertain"
-                    ? "Inspect the file and any .relay-edit- directory"
-                    : "Selected source"}{" "}
-                  · {t.edit.path}
-                </p>
-                {t.edit.check && (
-                  <>
-                    <h3>
-                      {t.edit.results
-                        ? "Draft results · QuickJS"
-                        : "Local cases · QuickJS"}
-                    </h3>
-                    <pre>{checkLines(t.edit.check, t.edit.results)}</pre>
-                    {!t.edit.results && (
-                      <small>
-                        {t.status === "preview"
-                          ? "Send approval also runs these cases locally on the returned draft."
-                          : t.status === "running"
-                            ? "Waiting for results."
-                            : "No results recorded."}
-                      </small>
-                    )}
-                  </>
+      <h3>Connections</h3>
+      <p>
+        Each request needs approval and can use provider quota. Share files
+        through a preview.
+      </p>
+      {local && (
+        <p>
+          Local only is on. Enable external requests in Model gateway to check
+          an account.
+        </p>
+      )}
+      <div className={s.agentCatalogs}>
+        {state.catalogs.map((c) => (
+          <section key={c.provider}>
+            <div className={s.providerHeader}>
+              <b className={s.fill}>
+                {c.provider} {c.version} · {status(c)}
+                {c.endpoint && (
+                  <small>
+                    {c.cliApi
+                      ? "External API · "
+                      : c.cli
+                        ? "Local models · "
+                        : ""}
+                    {c.endpoint}
+                  </small>
                 )}
-                {t.edit.diff && (
-                  <>
-                    <h3>
-                      {t.edit.state === "applied"
-                        ? "Undo preview"
-                        : "Proposed changes"}
-                    </h3>
-                    <pre>{t.edit.diff}</pre>
-                    <small>
-                      {t.edit.state === "applied"
-                        ? "Undo requires an unchanged file and the original snapshot. Closing RELAY or dismissing this task clears the snapshot."
-                        : t.edit.state === "rejected"
-                          ? "The original file is unchanged."
-                          : t.edit.check
-                            ? "Review the diff. These cases cover only the listed inputs."
-                            : "Review every change. The syntax check does not test behavior."}
-                    </small>
-                  </>
-                )}
-              </>
-            )}
-            {t.output && (!t.edit || t.status === "running") && (
-              <pre>{t.output}</pre>
-            )}
-            {t.inspection && t.status === "completed" && (
-              <Handoff task={t} data={data} run={run} />
-            )}
-            <div className={s.row}>
-              {project && t.edit && (
-                <EditAction
-                  task={t}
-                  tasks={state.tasks}
-                  project={project}
-                  run={run}
-                />
-              )}
-              {project &&
-                t.status === "completed" &&
-                t.file?.state === "staged" &&
-                t.file.mode === "review" && (
-                  <button
-                    className={s.primary}
-                    onClick={() =>
-                      run(
-                        api.agentPublish({
-                          project,
-                          id: t.id,
-                          digest: t.file!.digest!,
-                        }),
-                      )
-                    }
-                  >
-                    Review file
-                  </button>
-                )}
-              {t.status === "preview" && !t.teamOnly && (
-                <button
-                  className={s.primary}
-                  disabled={
-                    local ||
-                    !!checking ||
-                    !state.catalogs.some(
-                      (c) =>
-                        c.provider === t.model.provider &&
-                        canSend(c) &&
-                        c.models.some((m) => m.id === t.model.id),
-                    )
-                  }
-                  onClick={() =>
-                    run(
-                      api.agentDispatch({
-                        project,
-                        id: t.id,
-                        digest: t.digest,
-                      }),
-                    )
-                  }
-                >
-                  {t.file?.mode === "automatic"
-                    ? "Review send and file"
-                    : "Review send"}
-                </button>
-              )}
-              {t.suggestion && (
-                <button
-                  disabled={t.saved}
-                  onClick={() => run(api.agentRemember({ project, id: t.id }))}
-                >
-                  {t.saved ? "Note saved" : "Review memory note"}
-                </button>
-              )}
+              </b>
               <button
-                onClick={() => run(api.agentDismiss({ project, id: t.id }))}
+                disabled={
+                  !!checking || active || local || c.status === "absent"
+                }
+                onClick={async () => {
+                  check(c.provider);
+                  try {
+                    await run(
+                      api.agentCatalog({ project, provider: c.provider }),
+                    );
+                  } finally {
+                    check(undefined);
+                  }
+                }}
               >
-                {t.status === "running" ? "Stop task" : "Dismiss task"}
+                {checking === c.provider
+                  ? "Checking account…"
+                  : c.endpoint || c.cliAccount
+                    ? "Check " + c.provider + " models"
+                    : "Check models and quota"}
               </button>
             </div>
+            {c.cliAccount && (
+              <small>
+                Dedicated ChatGPT login · Select a model below for one text
+                reply. Every check and send requires approval.
+                {c.status === "unavailable" &&
+                  " Check the dedicated login, CLI version and account limits."}
+              </small>
+            )}
+            {c.cliApi && (
+              <small>
+                Choose this route under Preferred model. Each check and send
+                requires approval.
+              </small>
+            )}
+            {c.checked && (
+              <small>
+                Checked {new Date(c.checked).toLocaleTimeString()} ·{" "}
+                {c.limits.length
+                  ? c.limits
+                      .map(
+                        (l) =>
+                          l.name + " " + Math.round(l.fraction * 100) + "%",
+                      )
+                      .join(" · ")
+                  : "Quota unavailable"}
+              </small>
+            )}
+            {c.status === "ready" && !canSend(c) && (
+              <p>
+                {c.provider === "Antigravity" && planningModels([c]).length
+                  ? "In Autopilot, preview a local task and choose Antigravity as team lead for one plan. Use Core for chat."
+                  : catalogRestriction(c)}
+              </p>
+            )}
+            {c.status === "signed out" && (
+              <p>
+                {c.cliAccount
+                  ? "Check the dedicated login with npm run login:codex -- --status."
+                  : "Sign in through the CLI, then check again."}
+              </p>
+            )}
+            {c.status !== "absent" && (
+              <button
+                disabled={data.permissions?.rules.some(
+                  (r) =>
+                    r.principal === c.provider &&
+                    r.kind === "deny" &&
+                    r.tool === "model",
+                )}
+                onClick={() =>
+                  run(
+                    api.policyBlock({
+                      project: project ?? "local",
+                      tool: "model",
+                      principal: c.provider,
+                    }),
+                  )
+                }
+              >
+                Block {c.provider} in this workspace
+              </button>
+            )}
           </section>
         ))}
+      </div>
+      {tasks.length > 1 && <h3>Earlier tasks</h3>}
+      {tasks.slice(1).map(renderTask)}
     </details>
   );
 }

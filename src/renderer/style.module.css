@@ -938,3 +938,227 @@ footer button {
   max-width: 100%;
   min-width: 0;
 }
+
+.taskDesk {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+.taskDesk > summary {
+  border-bottom: 1px solid var(--rule);
+  padding-block: 10px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.taskDesk > summary::marker,
+.handoffs summary::marker {
+  color: var(--clay);
+}
+.taskDesk > details > summary,
+.transfer > summary,
+.handoffs summary {
+  padding-block: 10px;
+}
+.taskRun {
+  margin: 16px 0;
+  padding: 0 0 16px 16px;
+  border: 0;
+  border-left: 2px solid var(--edge);
+  scroll-margin-top: 16px;
+}
+.taskRun[data-state="running"],
+.taskRun[data-state="preview"] {
+  border-color: var(--gold);
+}
+.taskRun[data-state="failed"] {
+  border-color: var(--clay);
+}
+.taskRun > h3 {
+  font:
+    600 1.14em/1.4 Jet,
+    monospace;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--paper);
+  padding: 0;
+  border: 0;
+  margin: 0 0 4px;
+}
+.taskRun pre,
+.handoffs pre {
+  color: var(--paper);
+  margin: 6px 0 14px;
+  padding: 12px 14px;
+  line-height: 1.65;
+}
+.runLog {
+  font-size: 13px;
+  margin: 6px 0 14px;
+}
+.transfer code,
+.taskChoices label,
+.taskForm > label:first-child {
+  color: var(--paper);
+}
+.requestLabel {
+  color: var(--gold);
+}
+.taskForm {
+  margin-block: 12px 22px;
+}
+.taskForm textarea,
+.transfer textarea {
+  background: var(--base);
+  color: var(--paper);
+  border-color: var(--edge);
+  padding: 12px;
+}
+.taskForm select,
+.transfer select {
+  color: var(--paper);
+  width: 100%;
+}
+.taskForm :is(select, textarea),
+.transfer :is(select, textarea) {
+  margin-top: 5px;
+}
+.taskChoices,
+.transferForm {
+  display: grid;
+  align-items: end;
+  gap: 0 14px;
+  margin-bottom: 10px;
+}
+.transfer {
+  margin-bottom: 10px;
+  border-block: 1px solid var(--rule);
+}
+.transferForm {
+  align-items: start;
+  gap: 12px 22px;
+  padding-bottom: 6px;
+}
+.transferForm > div:last-child {
+  padding-top: 8px;
+}
+.transferForm button {
+  margin-top: 16px;
+}
+.agentCatalogs > section {
+  margin: 0;
+  border-bottom: none;
+}
+.agentCatalogs > section > button {
+  padding-inline: 0;
+  font-size: 13px;
+  color: var(--dim);
+}
+.agentCatalogs .providerHeader > button {
+  border: 1px solid var(--edge);
+}
+@container (min-width: 630px) {
+  .taskChoices {
+    grid-template-columns: 0.65fr 1.4fr 1.15fr;
+  }
+  .taskChoices:not(:has(label:nth-child(3))) {
+    grid-template-columns: 1fr 3fr;
+  }
+  .transferForm {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+.handoffs {
+  padding: 4px 0 12px;
+  border-top: 0;
+}
+.handoffs h2 {
+  margin-bottom: 0;
+}
+.handoffs details {
+  border-top: 1px solid var(--rule);
+}
+.startActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+}
+.startActions button {
+  padding-inline: 0;
+  color: var(--paper);
+}
+.startActions kbd {
+  color: var(--gold);
+  border: 1px solid var(--rule);
+  padding: 1px 6px;
+  font:
+    13px Jet,
+    monospace;
+}
+.panes fieldset {
+  border: 0;
+  padding-top: 6px;
+}
+.panes legend {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  padding-left: 0;
+  color: var(--dim);
+}
+.panes {
+  padding-top: 7px;
+  border-bottom-color: var(--rule);
+}
+.table button[data-active="true"] span:nth-child(3) {
+  color: var(--gold);
+}
+@media (min-width: 781px) {
+  .panes fieldset + fieldset {
+    border-left: 1px solid var(--rule);
+  }
+}
+@media (max-width: 540px) {
+  .taskRun {
+    padding-left: 9px;
+  }
+  .transferForm button,
+  .taskForm > button {
+    justify-content: center;
+    width: 100%;
+  }
+}
+
+.taskRun .milestones > summary {
+  padding-block: 4px;
+  color: var(--dim);
+  font-size: 13px;
+}
+.taskRun .teamStatus {
+  color: var(--paper);
+  margin-bottom: 6px;
+}
+.assignment {
+  border-top: 1px solid var(--rule);
+}
+.assignment > summary span {
+  color: var(--dim);
+}
+.assignment[open] > summary {
+  color: var(--gold);
+}
+@container (min-width: 540px) {
+  .assignment > summary span {
+    float: right;
+    padding-inline: 10px;
+  }
+}
+@container (max-width: 539px) {
+  .assignment > summary span {
+    display: block;
+    padding-left: 2ch;
+  }
+}
+.feedback {
+  white-space: pre-wrap;
+  border-top: 1px solid var(--rule);
+  padding-top: 10px;
+}

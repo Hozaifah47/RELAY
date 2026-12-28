@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { launchDesktop } from "./harness";
 import { installClis } from "./installed-clis";
 
-test("OpenCode hands only a reviewed summary and path to a fresh Codex session", async () => {
+test("OpenCode hands only a reviewed summary and path to a fresh Codex session", async ({}, info) => {
   test.skip(process.env.RELAY_TEST_CLI !== "1", "Requires both installed CLIs");
   test.setTimeout(180000);
   const cache = resolve(".cache");
@@ -146,6 +146,11 @@ test("OpenCode hands only a reviewed summary and path to a fresh Codex session",
       );
       const control = main.getByText("Hand off to Codex", { exact: true });
       await expect(control).toBeVisible({ timeout: 85000 });
+      const history = main.getByText("Run history", { exact: true });
+      await expect(main.getByText(/Ready for review/)).toBeHidden();
+      await history.press("Enter");
+      await expect(main.getByText(/Ready for review/)).toBeVisible();
+      await history.press("Enter");
       await control.press("Enter");
       await expect(control).toBeFocused();
       const draft = main.getByLabel("Handoff summary");
@@ -177,8 +182,16 @@ test("OpenCode hands only a reviewed summary and path to a fresh Codex session",
         .selectOption(model);
       await expect(button("Preview handoff")).toBeDisabled();
       await draft.fill(summary);
+      await draft.evaluate((el) =>
+        el.closest("details")!.scrollIntoView({ block: "center" }),
+      );
+      await page.screenshot({ path: info.outputPath("handoff-form.png") });
       await button("Preview handoff").click();
       await expect(main.getByText(expected, { exact: true })).toBeVisible();
+      await expect(
+        main.getByRole("region", { name: /Codex .* preview/ }),
+      ).toBeFocused();
+      await page.screenshot({ path: info.outputPath("handoff-review.png") });
       await button("Review send").click();
       await expect(page.getByText(/Permission denied/).first()).toBeVisible();
       expect(requests).toHaveLength(1);
@@ -214,6 +227,7 @@ test("OpenCode hands only a reviewed summary and path to a fresh Codex session",
       expect(await handoffs.locator("pre").textContent()).toBe(
         JSON.parse(requests[1]).messages[0].content,
       );
+      await page.screenshot({ path: info.outputPath("handoff-memory.png") });
       await app.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows()[0].setContentSize(360, 720),
       );
@@ -223,6 +237,7 @@ test("OpenCode hands only a reviewed summary and path to a fresh Codex session",
       await expect
         .poll(() => handoffs.evaluate((e) => e.scrollWidth <= e.clientWidth))
         .toBe(true);
+      await page.screenshot({ path: info.outputPath("handoff-mobile.png") });
       expect(await readFile(file, "utf8")).toBe(original);
       expect(errors).toEqual([]);
     } finally {
