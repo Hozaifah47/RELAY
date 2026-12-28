@@ -1,4 +1,6 @@
 import { test, expect } from "@playwright/test";
+import { createServer } from "node:http";
+import { once } from "node:events";
 import { DatabaseSync } from "node:sqlite";
 import { mkdir, mkdtemp, copyFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -13,125 +15,231 @@ test("Yggdrasil follows the selected reader, never lights an unconfirmed turn an
     "Relay-Codex-Kit/relay-briefs/playback.og",
     join(notes, "playback.og"),
   );
-  const { app, page, errors } = await launchDesktop(home, notes);
+  const exercise =
+    process.env.RELAY_TEST_ACCEPTANCE === "1" && !process.env.RELAY_BINARY;
+  const requests: string[] = [];
+  const server = createServer(async (req, res) => {
+    if (req.headers.authorization) return res.writeHead(403).end();
+    if (req.method === "GET" && req.url === "/v1/models")
+      return res.end(JSON.stringify({ data: [{ id: "reader-test" }] }));
+    if (req.method !== "POST" || req.url !== "/v1/chat/completions")
+      return res.writeHead(404).end();
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    requests.push(body);
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.end(
+      "data: " +
+        JSON.stringify({
+          choices: [
+            { delta: { content: "Separate reply" }, finish_reason: "stop" },
+          ],
+        }) +
+        "\n\ndata: [DONE]\n\n",
+    );
+  });
   try {
-    page.setDefaultTimeout(5000);
-    const button = (name: string) =>
-      page.getByRole("button", { name, exact: true }).first();
-    const click = (name: string) => button(name).click();
-    const map = page.getByRole("group", { name: "Yggdrasil memory map" });
-    const confirmed = map.locator('[data-mark="confirmed"]');
-    const turn = page.getByLabel("Context turn");
-    await click("New mission");
-    await click("Choose folder");
-    await expect(page.getByText(/1 ObjectGraph/)).toBeVisible();
-    await page.keyboard.press("F3");
-    await click("List");
-    await expect(map).toHaveCount(0);
-    await click("Yggdrasil");
-    const title = page.getByRole("heading", { name: "Yggdrasil", exact: true });
-    await expect(title).toBeVisible();
-    await map.getByRole("button").first().click();
-    await expect(button("Focus timing-contract")).toBeVisible();
-    await expect(title).toBeVisible();
-    await expect(confirmed).toHaveCount(0);
-    await button("Focus timing-contract").press("ArrowRight");
-    await expect(button("Focus audio-clock")).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(button("Focus audio-clock")).toHaveAttribute(
-      "aria-current",
-      "true",
-    );
-    await click("Add to preview");
-    await expect(button("Select audio-clock")).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await click("Remove from preview");
-    await expect(button("Select audio-clock")).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
-    await click("View source");
-    await expect(
-      page.getByRole("region", { name: "Context evidence" }),
-    ).toContainText("Convert to milliseconds once");
-    await click("Back to context");
-    await click("Select seek-behavior");
-    await click("Preview (1)");
-    await expect(map.locator('[data-mark="preview"]')).toHaveCount(3);
-    await click("Send to local worker");
-    await expect(confirmed).toHaveCount(3);
-    const delivered = await turn.inputValue();
-    await click("Clear selection");
-    await click("Select theme");
-    await click("Preview (1)");
-    await expect(confirmed).toHaveCount(0);
-    const pending = await turn.inputValue();
-    await click("All files");
-    // Reopen a disposable interrupted turn with no reader acknowledgment.
-    const db = new DatabaseSync(join(home, "profile", "relay.sqlite"));
-    try {
-      expect(
-        db
-          .prepare(
-            "UPDATE graph_receipts SET evidence=json_set(evidence,'$.events[#]',json_object('stage','sent, unconfirmed','stamp',1)) WHERE turn=?",
-          )
-          .run(pending).changes,
-      ).toBe(1);
-    } finally {
-      db.close();
+    let port: number | undefined;
+    if (!exercise) {
+      server.listen(0, "127.0.0.1");
+      await once(server, "listening");
+      const addr = server.address();
+      if (!addr || typeof addr === "string")
+        throw Error("Missing local endpoint.");
+      port = addr.port;
     }
-    await map.getByRole("button").first().click();
-    await expect(map.locator('[data-mark="unconfirmed"]')).toHaveCount(1);
-    await expect(confirmed).toHaveCount(0);
-    await expect(page.locator('[data-confirmed="true"]')).toHaveCount(0);
-    const reader = page
-      .getByRole("button", { name: /Local worker.*playback.og.*confirmed/i })
-      .first();
-    await reader.click();
-    await expect(turn).toHaveValue(delivered);
-    await expect(confirmed).toHaveCount(3);
-    await turn.selectOption(pending);
-    await expect(confirmed).toHaveCount(0);
-    await reader.click();
-    await expect(confirmed).toHaveCount(3);
-    await page.getByLabel("Filter nodes").selectOption("Turn");
-    await expect(map.locator("button")).toHaveCount(3);
-    await page.getByLabel("Filter nodes").selectOption("Direct");
-    await expect(confirmed).toHaveCount(1);
-    await click("Zoom in");
-    await expect(page.getByText("120%", { exact: true })).toBeVisible();
-    await click("Fit");
-    await click("Zoom out");
-    await expect(page.getByText("80%", { exact: true })).toBeVisible();
-    await click("Fit");
-    await click("List");
-    await expect(page.locator("canvas")).toHaveCount(0);
-    await expect(page.locator('[data-confirmed="true"]')).toHaveCount(1);
-    await click("Yggdrasil");
-    await page.evaluate(async () => {
-      const { project } = await window.relay.snapshot({});
-      await window.relay.agentStart({
-        project,
-        original: "Separate task",
-        goal: "Separate task",
+    const { app, page, errors } = await launchDesktop(home, notes, false, port);
+    try {
+      page.setDefaultTimeout(5000);
+      const button = (name: string) =>
+        page.getByRole("button", { name, exact: true }).first();
+      const click = (name: string) => button(name).click();
+      const map = page.getByRole("group", { name: "Yggdrasil memory map" });
+      const confirmed = map.locator('[data-mark="confirmed"]');
+      const turn = page.getByLabel("Context turn");
+      await click("New mission");
+      await click("Choose folder");
+      await expect(page.getByText(/1 ObjectGraph/)).toBeVisible();
+      await page.keyboard.press("F3");
+      await click("List");
+      await expect(map).toHaveCount(0);
+      await click("Yggdrasil");
+      const title = page.getByRole("heading", {
+        name: "Yggdrasil",
+        exact: true,
       });
-    });
-    await page.keyboard.press("F3");
-    await page
-      .getByRole("button", { name: /Codex.*Separate task/ })
-      .first()
-      .click();
-    await expect(page.getByText(/No confirmed context delivery/)).toBeVisible();
-    await expect(confirmed).toHaveCount(0);
-    await reader.click();
-    await expect(turn).toHaveValue(delivered);
-    await click("Return");
-    await expect(map).toHaveCount(0);
-    expect(errors).toEqual([]);
+      await expect(title).toBeVisible();
+      await map.getByRole("button").first().click();
+      await expect(button("Focus timing-contract")).toBeVisible();
+      await expect(title).toBeVisible();
+      await expect(confirmed).toHaveCount(0);
+      await button("Focus timing-contract").press("ArrowRight");
+      await expect(button("Focus audio-clock")).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(button("Focus audio-clock")).toHaveAttribute(
+        "aria-current",
+        "true",
+      );
+      await click("Add to preview");
+      await expect(button("Select audio-clock")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await click("Remove from preview");
+      await expect(button("Select audio-clock")).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+      await click("View source");
+      await expect(
+        page.getByRole("region", { name: "Context evidence" }),
+      ).toContainText("Convert to milliseconds once");
+      await click("Back to context");
+      await click("Select seek-behavior");
+      await click("Preview (1)");
+      await expect(map.locator('[data-mark="preview"]')).toHaveCount(3);
+      await click("Send to local worker");
+      await expect(confirmed).toHaveCount(3);
+      const delivered = await turn.inputValue();
+      await click("Clear selection");
+      await click("Select theme");
+      await click("Preview (1)");
+      await expect(confirmed).toHaveCount(0);
+      const pending = await turn.inputValue();
+      await click("All files");
+      // Reopen a disposable interrupted turn with no reader acknowledgment.
+      const db = new DatabaseSync(join(home, "profile", "relay.sqlite"));
+      try {
+        expect(
+          db
+            .prepare(
+              "UPDATE graph_receipts SET evidence=json_set(evidence,'$.events[#]',json_object('stage','sent, unconfirmed','stamp',1)) WHERE turn=?",
+            )
+            .run(pending).changes,
+        ).toBe(1);
+      } finally {
+        db.close();
+      }
+      await map.getByRole("button").first().click();
+      await expect(map.locator('[data-mark="unconfirmed"]')).toHaveCount(1);
+      await expect(confirmed).toHaveCount(0);
+      await expect(page.locator('[data-confirmed="true"]')).toHaveCount(0);
+      const reader = page
+        .getByRole("button", { name: /Local worker.*playback.og.*confirmed/i })
+        .first();
+      await reader.click();
+      await expect(turn).toHaveValue(delivered);
+      await expect(confirmed).toHaveCount(3);
+      await turn.selectOption(pending);
+      await expect(confirmed).toHaveCount(0);
+      await reader.click();
+      await expect(confirmed).toHaveCount(3);
+      await page.getByLabel("Filter nodes").selectOption("Turn");
+      await expect(map.locator("button")).toHaveCount(3);
+      await page.getByLabel("Filter nodes").selectOption("Direct");
+      await expect(confirmed).toHaveCount(1);
+      await click("Zoom in");
+      await expect(page.getByText("120%", { exact: true })).toBeVisible();
+      await click("Fit");
+      await click("Zoom out");
+      await expect(page.getByText("80%", { exact: true })).toBeVisible();
+      await click("Fit");
+      await click("List");
+      await expect(page.locator("canvas")).toHaveCount(0);
+      await expect(page.locator('[data-confirmed="true"]')).toHaveCount(1);
+      await click("Yggdrasil");
+      if (exercise) {
+        await page.evaluate(async () => {
+          const { project } = await window.relay.snapshot({});
+          await window.relay.agentStart({
+            project,
+            original: "Separate task",
+            goal: "Separate task",
+          });
+        });
+      } else {
+        expect(await page.evaluate(() => "agentStart" in window.relay)).toBe(
+          false,
+        );
+        await app.evaluate(
+          ({ dialog }, endpoint) => {
+            dialog.showMessageBox = async (...args: unknown[]) => {
+              const { detail = "" } = args.at(-1) as Electron.MessageBoxOptions;
+              const allow =
+                detail.includes(endpoint) &&
+                (detail.startsWith("Check the model catalog at ") ||
+                  (detail.includes("Separate task") &&
+                    detail.includes("reader-test")));
+              return { response: allow ? 1 : 0, checkboxChecked: false };
+            };
+          },
+          "http://127.0.0.1:" + port + "/v1",
+        );
+        await page.keyboard.press("F2");
+        await page
+          .locator("main")
+          .getByText("Model gateway · Local only")
+          .click();
+        await click("Enable external requests");
+        await page.evaluate(async () => {
+          const api = window.relay;
+          const { project } = await api.snapshot({});
+          await api.agentCatalog({ project, provider: "Local" });
+          const result = await api.agentPreview({
+            project,
+            goal: "Separate task",
+            role: "auto",
+            preferred: { provider: "Local", id: "reader-test" },
+          });
+          const task = result.delegation!.tasks.at(-1)!;
+          await api.agentDispatch({
+            project,
+            id: task.id,
+            digest: task.digest,
+          });
+        });
+        await expect
+          .poll(() =>
+            page.evaluate(
+              async () =>
+                (await window.relay.agentStatus({})).delegation?.tasks.at(-1)
+                  ?.output,
+            ),
+          )
+          .toBe("Separate reply");
+        expect(requests).toHaveLength(1);
+        expect(JSON.parse(JSON.parse(requests[0]).messages[0].content)).toEqual(
+          {
+            goal: "Separate task",
+            tools: [],
+            instructions: expect.any(String),
+          },
+        );
+      }
+      await page.keyboard.press("F3");
+      await page
+        .getByRole("button", {
+          name: exercise
+            ? /Codex.*Separate task/
+            : /Local.*reader-test.*completed/i,
+        })
+        .first()
+        .click();
+      await expect(
+        page.getByText(/No confirmed context delivery/),
+      ).toBeVisible();
+      await expect(confirmed).toHaveCount(0);
+      await reader.click();
+      await expect(turn).toHaveValue(delivered);
+      await click("Return");
+      await expect(map).toHaveCount(0);
+      expect(errors).toEqual([]);
+    } finally {
+      await app.close();
+    }
   } finally {
-    await app.close();
+    server.closeAllConnections();
+    server.close();
     await rm(home, { recursive: true, force: true });
   }
 });
