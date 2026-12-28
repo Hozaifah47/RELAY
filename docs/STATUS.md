@@ -1,4 +1,28 @@
-# RELAY · alpha.29
+# RELAY · alpha.30
+
+## 29 December 2026 · Parallel missions and local reassignment
+
+**Phase 10 is complete for the agreed Linux alpha scope.** Tested main commit `7c387a9c2f63ce49fe115246205d818bd42ca1b6`. The [manager](../src/core/managed-team.ts) can fill an idle slot as soon as a prerequisite finishes. It can assign work to either approved local model. The single-worker option keeps work sequential. One unavailable local assignment can move to the other idle model before any text arrives. RELAY records both attempts and checks permissions again. The original server may already have received the assignment. Planning, integration, repairs and review stay with their selected models. File changes still require approval. See [Coordinate a team](RELAY-CORE.md#coordinate-a-team).
+
+### Live mission
+
+The owner approved two separate, single-use Antigravity Hydrogen High plans with billing disabled. Each received the public increment exercise and fixed JSON planning instructions with no tools. The checks used the RELAY core in a temporary runner, separate from desktop automation. The workspace, sample source and three private cases stayed local. The installed CLIs were Antigravity 1.6.3, Codex 0.180.0 and OpenCode 2.2.7. No native OpenCode cloud account was needed.
+
+- Before the update the planner and first local assignment succeeded. The next worker reported unavailable. RELAY stopped before review and the disposable file was unchanged.
+- On the tested update the second plan completed in a six-call mission in 159 seconds. Qwen 2.5 Coder 3B and Dolphin Phi handled three assignments via local Ollama, Qwen combined the edit and Dolphin Phi approved it. All three private checks passed. The runner verified the unchanged original before Apply, checked the written file and undid the edit. It also verified the mission record. This run needed no reassignment.
+- Both local models ran sequentially on the 6.9 GiB host with immediate unload. The second run limited local assignment generation to 256 tokens in the temporary runner. It does not establish the cause of the earlier failure. Neither approval carries forward.
+
+### Desktop and clean main
+
+- [Parallel work](../tests/e2e/managed-team.spec.ts) held one worker open until the other completed a prerequisite and began the dependent task. The team view passed at 360 and 1,366 pixels. [Recovery](../tests/e2e/team-code.spec.ts) used a simulated planner, scripted local replies and an HTTP 503. It verified one planning request, reassignment, review, repair, Apply, Undo and restart. Both checks used installed CLIs on a disposable project. Run with `RELAY_TEST_CLI=1 RELAY_TEST_MISSION=1 RELAY_TEST_PLANNER_FIXTURE=1 bash scripts/test-ember-x11.sh managed-team.spec.ts team-code.spec.ts --reporter=list` after building.
+- Clean main with Node 24.24.0 and offline dependencies passed 451 unit tests via `npm test -- --maxWorkers=1`. `npm run bench:team` measured 285 and 260 ms with fixtures. `npm run bench:og` found 3/3 targets in 1,204 nodes with 10/11 cache hits and a 7.35 ms warm median. `npm run verify:foundation` passed runtime, types, lint, formatting, builds, 24 focused checks and 30 desktop tests with 15 conditional skips.
+- `SOURCE_DATE_EPOCH=1798498937 npm run dist:linux:repro` with the verified Electron archive produced two matching AppImages. SHA-256 `8bee58fcfb0a895261ec64fec16f9d42b4524fe33b670a9402f78fb69b891e39`. The extracted app and installed launcher passed standalone offline startup at 125% scale. The private desktop passed 17 packaged cases and four installed cases.
+- A separate installed mission with `RELAY_TEST_MISSION=1 RELAY_TEST_PLANNER_FIXTURE=1 RELAY_TEST_OLLAMA=1 RELAY_TEST_REVIEWER=dolphin-phi:latest RELAY_TEST_COUNTER_FAULT=1` passed in two minutes. The planner was simulated. Local Qwen and Dolphin Phi did the work. The loopback harness removed `decrement` from the combined draft. Dolphin Phi requested that missing export, Qwen repaired it and Dolphin Phi approved. Six independent checks, Apply, Undo and restart passed.
+- The trusted desktop shortcut launches `release/desktop-alpha.30/relay-ember`. Alpha.29 remains installed and the previous shortcut backup is `.RELAY.desktop.alpha29-20261229T044000.bak`. The owner’s profile and running session were left alone.
+
+### Next session
+
+Read the [roadmap](ROADMAP.md#remaining-phase-10-checks) and [working agreement](../AGENTS.md). The owner removed physical dual-monitor testing and native OpenCode cloud login verification from release scope. Keep native account execution disabled and the unrelated storage prototype paused. Alpha.30 is a prerelease. Wait for the next instruction before starting another milestone. The priority is AI orchestration and the personal assistant, particularly going from an ordinary chat request to a reviewed mission with a private follow-up thread.
 
 ## 29 December 2026 · Offline OpenCode renewal evidence
 

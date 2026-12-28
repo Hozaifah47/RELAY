@@ -18,6 +18,11 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 
 ## Phase 10
 
+**Complete for the Linux alpha scope.** [Alpha.30 results](STATUS.md#29-december-2026--parallel-missions-and-local-reassignment) include live planning and the installed launcher.
+
+- [x] Run ready assignments on two approved local workers, refill an idle slot without waiting for unrelated tasks and respect the one-worker option.
+- [x] Verify a single local reassignment after unavailability, retaining failed calls and the original approval boundaries. Verify the assistant’s mission follow-up and restart behavior.
+
 - [x] [Compare OpenCode offline status after restart](STATUS.md#29-december-2026--offline-opencode-renewal-evidence). Confirm a rejected renewal can lose its warning on both a database copy and the original profile. Reject every standalone status report before opening a native task.
 
 - [x] [Verify mission edit repair](STATUS.md#28-december-2026--mission-edit-repair) with installed Codex and OpenCode using scripted replies. Check approval, Apply, Undo and restart.
@@ -27,7 +32,7 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 - [x] [Verify and install alpha.27](STATUS.md#28-december-2026--packaged-yggdrasil-reader-verification). The packaged reader check uses a production Local task. Both builds matched and the installed launcher passed before the trusted shortcut was updated.
 
 - [x] Ship [alpha.26 mission chats](STATUS.md#28-december-2026--mission-chats) with separate workspace history, follow-ups, explicit strict Antigravity text selection and reviewed single-agent and team runs. Verify the packaged desktop and update the launcher.
-- [x] Repeat the mission with local inference on the 6.9 GiB host, unloading models between turns. Verify reviewed edits in the mission conversation. Live external planning remains offline pending separate approval.
+- [x] Repeat the mission with local inference on the 6.9 GiB host, unloading models between turns. Verify reviewed edits in the mission conversation. Each live plan needs separate approval.
 
 - [x] Verify [alpha.24](STATUS.md#28-december-2026--reviewed-handoffs) and install it on the desktop. Check a real local Qwen handoff with both installed CLIs.
 - [x] Let the owner prepare an editable task from a personal message without sharing the whole conversation. Preserve the draft while checking models and clear it on workspace changes.
@@ -40,7 +45,7 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 - [x] [Verify alpha.23 on clean main](STATUS.md#clean-verification-of-279f860) at `279f860`. Reproduce the Linux AppImage and run the packaged launcher with real local Qwen through installed Codex and OpenCode, a simulated Antigravity planner, private checks, Apply and Undo.
 - [x] [Verify two local models](STATUS.md#28-december-2026--two-local-models-in-one-packaged-team) on the packaged desktop. Qwen planned and coded through Codex. Dolphin Phi reviewed through OpenCode. Check the private result, reviewed Apply, Undo and restart without replay.
 - [x] Connect [managed teams](RELAY-CORE.md#coordinate-a-team) to Core, Team and the installed CLI adapters. Support scoped automatic planning, assignments, review, repairs and one optional external planning turn.
-- [ ] Verify an attended three-provider run with a live, explicitly approved external planner and local coding and review. Keep multi-file changes and any expansion of automatic writes separately scoped.
+- [x] Verify an [attended three-provider run](STATUS.md#live-mission) with a live, explicitly approved external planner and local coding and review. Keep multi-file changes and any expansion of automatic writes separately scoped.
 
 - [x] [Verify alpha.22 on clean main](STATUS.md#clean-verification-of-386d8b8) at `386d8b8`. Reproduce the Linux AppImage and check completed and stopped tasks through the packaged desktop with a simulated Codex account.
 - [x] Add [Always connected](STATUS.md#26-december-2026--always-connected) for personal Antigravity chat. Verify three durations, revocation, recovery, no automatic sends and startup with the dedicated Hydrogen High profile. Reproduce and install alpha.21 from clean main at `9fc3bb6`.
@@ -101,10 +106,10 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 
 ### Remaining Phase 10 checks
 
-Prioritize parallel mission execution, automatic model selection within the approved team and the personal assistant. Verify delivery through the installed launcher with disposable inputs. Record external planner results separately from simulated requests.
+All agreed checks passed on the tested revision. Continue prioritizing the AI manager and personal assistant in subsequent work. Keep live account tests separate from offline scenarios.
 
 The owner removed physical dual-monitor testing and native OpenCode cloud login verification from this release. Keep the [display procedure](EMBER-REVIEW.md#physical-monitors) optional and native account tasks disabled. Local CLI and configured API routes remain separate.
 
-Repeat clean acceptance and packaging if the integrated code changes. Complete the outstanding release checks before tagging a stable version.
+Repeat clean acceptance and packaging if the integrated code changes. Keep alpha builds marked as prereleases.
 
-Use high GPT-6.3 Astra effort for isolation and native checks. Lower effort to low for routine review. See [earlier phase checklists](https://github.com/Hozaifah47/RELAY/blob/a06f0379d886a1969269f922e5aca30f48102d47/docs/ROADMAP.md) and [handoff instructions](../AGENTS.md#handoff-after-every-phase).
+Use high GPT-6.3 Astra effort for orchestration and permission changes and medium for assistant interface work. Lower effort to low for routine review. See [earlier phase checklists](https://github.com/Hozaifah47/RELAY/blob/a06f0379d886a1969269f922e5aca30f48102d47/docs/ROADMAP.md) and [handoff instructions](../AGENTS.md#handoff-after-every-phase).
