@@ -13,7 +13,7 @@
 3. **Delegate.** Choose **Prepare agent task** for a reviewed text request, or **Create mission** to prepare a digest from approved notes. Review the diff before writing. Follow work in **Agents** while you chat. Minimize to let [Ember](docs/EMBER-REVIEW.md) signal when you’re needed.
 4. **Come back tomorrow.** Search the conversation, check **Team → Recent tasks**, reopen a mission or review a reminder in **Tools → Routines**. Schedules run while RELAY is open with their workspace selected.
 
-**Alpha.23** · [Coordinate a team](docs/RELAY-CORE.md#coordinate-a-team). Choose **Autopilot**, check local models in **F2**, then type `/team` followed by a goal. For an edit, preview a source file in Team and open **Coordinate a team**. Approve one run to plan, assign work, combine drafts and review changes. Choose a checked Antigravity, Codex account or CLI API model for one optional external plan. Keep profiles with team receipts on alpha.23 or later.
+**Alpha.24** · [Coordinate a team](docs/RELAY-CORE.md#coordinate-a-team). Choose **Autopilot**, check local models in **F2**, then type `/team` followed by a goal. For an edit, preview a source file in Team and open **Coordinate a team**. Approve one run to plan, assign work, combine drafts and review changes. Choose a checked Antigravity, Codex account or CLI API model for one optional external plan. Keep profiles with team receipts on alpha.23 or later.
 
 Installed Codex and OpenCode can run [local tasks](docs/RELAY-CORE.md#local-cli-tasks). Team also offers [optional API tasks](docs/RELAY-CORE.md#api-tasks-through-an-installed-cli) with a separately configured service key. Each turn starts in isolation. In a selected project, [review a source edit](docs/RELAY-CORE.md#review-a-source-edit) or [delegate a Markdown file](docs/RELAY-CORE.md#delegate-a-markdown-file). Source edits require a syntax check and a separate decision before applying, even in Autopilot.
 
@@ -103,6 +103,8 @@ To check an edit with a real local model, run `npm run test:opencode-ollama` sep
 
 For a [two-model team](docs/RELAY-CORE.md#repeat-the-two-model-edit), check Codex and OpenCode in F2. Choose **Codex · qwen2.5-coder:3b** as the preferred coder. Preview a source edit in Autopilot and select **OpenCode / dolphin-phi:latest** as reviewer. These two local Ollama models completed an edit, review, Apply and Undo in the packaged desktop. You can select other compatible models from your server. Verify each new pair with a disposable file.
 
+To check [automatic repairs](docs/RELAY-CORE.md#verify-a-reviewer-requested-repair), set `RELAY_TEST_REPAIR=1` with the two-model check. The reviewer must request a change and accept a corrected draft. RELAY stops after two revisions. The test independently checks the two exported functions before approving the edit.
+
 ## Permissions and test isolation
 
 **Settings → Execution mode** starts in Supervised. Observe blocks effects. Block a tool or revoke a grant in Settings. Provider changes do not grant permissions. Digest writes and model requests require fresh review.
@@ -119,7 +121,7 @@ The first build downloads packaging tools. Relay checks the AppImage launcher, d
 npm run dist:linux
 root="$PWD"
 work=$(mktemp -d)
-(cd "$work" && "$root/release/Relay-0.1.0-alpha.23.AppImage" --appimage-extract)
+(cd "$work" && "$root/release/Relay-0.1.0-alpha.24.AppImage" --appimage-extract)
 RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts ember-display.spec.ts objectgraph.spec.ts
 ```
@@ -127,7 +129,7 @@ RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
 To test the mounted image on a compatible Linux desktop, run the following command as a regular user. The test checks the running executable's read-only FUSE mount, renderer sandbox flags, SQLite, FTS5, network activity and shutdown. It rejects the extracted app and the unsandboxed test option.
 
 ```sh
-RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.23.AppImage" \
+RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.24.AppImage" \
   RELAY_TEST_STANDALONE=1 RELAY_TEST_MOUNTED=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts companion.spec.ts
 ```

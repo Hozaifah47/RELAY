@@ -68,6 +68,14 @@ With a reviewer specified, the test skips the Antigravity fixture. It requires d
 
 The model server can keep both models loaded even when workers run one at a time. On a small machine, run the check separately from builds and watch memory and swap. The reviewer must support streaming and structured responses. A successful check covers this task and model pair only.
 
+### Verify a reviewer-requested repair
+
+During a team run, **Review changes requested** means the current draft is withheld. The coder receives the draft and up to three defects. Only an empty defect list passes review. RELAY checks the revision locally before sending it back for review. After two unsuccessful repairs, RELAY stops. If the feedback contradicts itself, inspect the result and consider a different reviewer in a new preview. Model agreement alone cannot establish correctness.
+
+To exercise this path, set `RELAY_TEST_REPAIR=1` alongside `RELAY_TEST_OLLAMA=1` and `RELAY_TEST_REVIEWER` in the [two-model check](#repeat-the-two-model-edit). The test uses a disposable JavaScript file and a two-pass brief. The first draft should fix only `increment`. The finished module must also export `decrement`. The test supplies neither the verdict nor the revised code.
+
+The test requires feedback about `decrement`, checks that the rejected draft cannot be applied, and verifies the order of review and repair calls. Before approving the edit, the test runs both functions in QuickJS on negative, zero and positive inputs. These six extra checks are part of the test harness. The desktop still supports [one private function check](#check-a-javascript-function) per edit. An immediate approval or a reviewer that never accepts the revision fails the repair test.
+
 ### Review a source edit
 
 Use this for a small change in one file, such as fixing an off-by-one error in a TypeScript function. Save your editor buffer first. The snapshot includes uncommitted changes on disk. Keep a backup of important work and avoid files that rely on extended attributes or custom access controls. See [file replacement and recovery](ARCHITECTURE.md#reviewed-source-edits).

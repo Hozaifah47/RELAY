@@ -62,8 +62,10 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
             ? input.contributions[2].result
             : stage === "review"
               ? JSON.stringify({
-                  approved: answer === "Revised outline",
-                  feedback: "Mention the keyboard controls",
+                  defects:
+                    answer === "Revised outline"
+                      ? []
+                      : ["Mention the keyboard controls"],
                 })
               : stage === "repair" &&
                   input.feedback === "Mention the keyboard controls"

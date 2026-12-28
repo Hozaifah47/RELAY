@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.24 · 2026-12-28
+
+- Require the reviewer to list unresolved defects. Only an empty list passes review. This prevents a separate approval flag from overriding a reported problem. The reviewer sees the current source proposal without earlier worker drafts.
+- Exercise reviewer-requested changes in a real two-model desktop run. Check that a rejected draft stays out of the project and that revocation or a concurrent file change stops automatic repair.
 - Verify two distinct local models through installed Codex and OpenCode in the packaged desktop. Check the approved model choices, edit, undo and saved call history after restart.
 
 ## 0.1.0-alpha.23 · 2026-12-27

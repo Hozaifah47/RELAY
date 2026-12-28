@@ -98,8 +98,8 @@ const normal = (input: Input) => {
   if (input.stage === "work") return "Result for " + input.assignment;
   if (input.stage === "review")
     return JSON.stringify({
-      approved: input.answer === "fixed",
-      feedback: "Resolve rounding",
+      defects:
+        input.answer === "fixed" ? [] : ["Resolve rounding", "Check precision"],
     });
   return input.stage === "repair" ? "fixed" : "first draft";
 };
@@ -283,7 +283,7 @@ it.each([1, 2])(
     expect(sent[3].prerequisites).toEqual([
       { id: "Design", result: "Result for Choose an algorithm" },
     ]);
-    expect(sent[6].feedback).toBe("Resolve rounding");
+    expect(sent[6].feedback).toBe("Resolve rounding\nCheck precision");
     expect(JSON.stringify(agents.state.history)).not.toMatch(
       /rounding|calculation|algorithm|first draft/,
     );
@@ -322,10 +322,31 @@ it.each([
   expect(task.status).toBe("failed");
   expect(sent).toHaveLength(1);
 });
+it.each([
+  '{"approved":true,"feedback":"Missing export for decrement"}',
+  '{"defects":[],"feedback":"Missing export for decrement"}',
+  '{"approved":true,"defects":["Missing export for decrement"]}',
+  "{}",
+  '{"defects":[" "]}',
+  '{"defects":["a","b","c","d"]}',
+  '{"defects":null}',
+  "Looks good",
+])("withholds the answer after an invalid review %s", async (reply) => {
+  respond = (input) => (input.stage === "review" ? reply : normal(input));
+  const task = await agents.preview(draft, signal);
+  await run(task);
+  expect(task).toMatchObject({
+    status: "failed",
+    output: "",
+    coordination: { verdict: "pending", repairs: 0 },
+  });
+  expect(sent.filter((c) => c.stage === "review")).toHaveLength(1);
+  expect(sent.at(-1)?.stage).toBe("review");
+});
 it("caps repairs, withholds an unaccepted answer and never retries a failed transport", async () => {
   respond = (i) =>
     i.stage === "review"
-      ? JSON.stringify({ approved: false, feedback: "Needs work" })
+      ? JSON.stringify({ defects: ["Needs work"] })
       : normal(i);
   const task = await agents.preview(draft, signal);
   await run(task);
@@ -417,6 +438,95 @@ it("blocks release on loss of the running record", async () => {
   expect(task.failure).toBe("interrupted");
   expect(sent).toHaveLength(0);
 });
+it.each(["exhausted", "revoked", "file changed", "second repair accepted"])(
+  "protects a checked edit after reviewer rejection (%s)",
+  async (scenario) => {
+    const root = join(home, "project");
+    const file = join(root, "counter.js");
+    mkdirSync(root);
+    const original = "export const increment = x => x - 1;";
+    const userEdit = "export const increment = x => 1 + x;";
+    const first = "export const increment = x => x + 1;";
+    const corrected = first + "\nexport const decrement = x => x - 1;";
+    writeFileSync(file, original);
+    const project = (await core.handle({ op: "pick", args: {} }, root))
+      .project!;
+    const task = await agents.preview(
+      {
+        ...draft,
+        project,
+        file: "edit",
+        check: { name: "increment", cases: [{ args: [7741], expected: 7742 }] },
+      },
+      signal,
+      undefined,
+      { project, file, expires: Date.now() + 60000 },
+    );
+    let reviews = 0;
+    respond = (input) => {
+      if (input.stage === "combine") return JSON.stringify({ content: first });
+      if (input.stage === "repair")
+        return JSON.stringify({ content: reviews === 2 ? corrected : first });
+      if (input.stage !== "review") return normal(input);
+      reviews++;
+      if (scenario === "file changed") writeFileSync(file, userEdit);
+      if (scenario === "revoked")
+        core.authority.block(project, "team", peer.provider);
+      const approved =
+        scenario === "second repair accepted" && input.answer === corrected;
+      return JSON.stringify({
+        defects: approved ? [] : ["Check decrement version " + reviews],
+      });
+    };
+    await run(task);
+    const interrupted = scenario === "file changed" || scenario === "revoked";
+    expect(readFileSync(file, "utf8")).toBe(
+      scenario === "file changed" ? userEdit : original,
+    );
+    expect(
+      sent.filter((c) => c.stage === "review").map((c) => c.answer),
+    ).toEqual(interrupted ? [first] : [first, first, corrected]);
+    expect(
+      sent
+        .filter((c) => c.stage === "repair")
+        .map((c) => [c.provider, c.feedback]),
+    ).toEqual(
+      interrupted
+        ? []
+        : [
+            [lead.provider, "Check decrement version 1"],
+            [lead.provider, "Check decrement version 2"],
+          ],
+    );
+    for (const call of sent.filter((c) => c.stage === "review")) {
+      expect(call).not.toHaveProperty("contributions");
+      expect(call).not.toHaveProperty("source");
+      expect(call).toMatchObject({ originalBeforeEdit: { text: original } });
+    }
+    expect(JSON.stringify(sent)).not.toMatch(/7741|7742/);
+    expect(JSON.stringify(agents.state.history)).not.toMatch(
+      /increment|decrement|7741\)|Both exports/,
+    );
+    if (scenario === "second repair accepted") {
+      expect(task).toMatchObject({
+        status: "completed",
+        output: corrected,
+        coordination: { repairs: 2, verdict: "accepted" },
+        edit: { state: "checked", results: ["passed"] },
+      });
+      return;
+    }
+    expect(task).toMatchObject({ status: "failed", output: "" });
+    expect(task.edit?.digest).toBeUndefined();
+    expect(task.edit?.diff).toBeUndefined();
+    await expect(agents.publish(task.id, task.digest, signal)).rejects.toThrow(
+      "No pending draft",
+    );
+    expect(readFileSync(file, "utf8")).toBe(
+      scenario === "file changed" ? userEdit : original,
+    );
+  },
+);
 it.each(["raw", "fenced", "prose", "multiple"] as const)(
   "checks a %s edit before review and separate apply and undo",
   async (kind) => {
@@ -441,7 +551,7 @@ it.each(["raw", "fenced", "prose", "multiple"] as const)(
         : i.stage === "repair"
           ? JSON.stringify({ content })
           : i.stage === "review"
-            ? JSON.stringify({ approved: true, feedback: "Correct" })
+            ? JSON.stringify({ defects: [] })
             : normal(i);
     const task = await agents.preview(
       {

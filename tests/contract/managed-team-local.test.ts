@@ -43,10 +43,12 @@ it.skipIf(process.env.RELAY_TEST_OLLAMA !== "1")(
           expect(body.model).toBe(id);
           const input = JSON.parse(body.messages[0].content);
           expect(input.tools).toEqual([]);
-          if (input.source) {
-            expect(input.source.text).toBe(
-              "export const increment = x => x - 1;",
-            );
+          if (input.source || input.originalBeforeEdit) {
+            const source =
+              input.stage === "review"
+                ? input.originalBeforeEdit
+                : input.source;
+            expect(source.text).toBe("export const increment = x => x - 1;");
             expect(JSON.stringify(input)).not.toMatch(/7741|7742/);
           }
           expect(input.context).toBeUndefined();

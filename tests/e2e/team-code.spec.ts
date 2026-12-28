@@ -9,14 +9,38 @@ import {
   rm,
 } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { checkBehavior } from "../../src/core/source-check";
 import { launchDesktop } from "./harness";
 import { installClis } from "./installed-clis";
 
 const model = "qwen2.5-coder:3b";
 const reviewer = process.env.RELAY_TEST_REVIEWER;
-const title = reviewer
-  ? "uses distinct local Codex and OpenCode models for a checked edit and restores the receipt"
-  : "checks a team edit with a strict planner fixture, installed CLIs and local Qwen";
+const repair = process.env.RELAY_TEST_REPAIR === "1";
+const goal = repair
+  ? "Build a counter module in two passes. Plan one task. In the first combined draft fix increment only. For final acceptance the file must provide BOTH named exports: increment(x) returns x + 1 and decrement(x) returns x - 1. Review the draft against the final API, checking for missing exports. In repair, implement the complete API."
+  : "Fix increment so it adds one to its argument. Keep the existing export.";
+const title = repair
+  ? "repairs an incomplete counter after a real local reviewer requests changes"
+  : reviewer
+    ? "uses distinct local Codex and OpenCode models for a checked edit and restores the receipt"
+    : "checks a team edit with a strict planner fixture, installed CLIs and local Qwen";
+
+async function counterResults(source: string) {
+  const results = [];
+  for (const [name, delta] of [
+    ["increment", 1],
+    ["decrement", -1],
+  ] as const) {
+    const cases = [-5, 0, 19].map((x) => ({
+      args: [x],
+      expected: x + delta,
+    }));
+    results.push(
+      await checkBehavior(source, { name, cases }, AbortSignal.timeout(5000)),
+    );
+  }
+  return results;
+}
 
 test(title, async () => {
   test.skip(
@@ -24,6 +48,11 @@ test(title, async () => {
     "Requires installed CLIs, cc and a local Qwen model",
   );
   test.setTimeout(680000);
+  if (repair)
+    expect(
+      reviewer,
+      "Set RELAY_TEST_REVIEWER to a second local model",
+    ).toBeTruthy();
   if (reviewer) expect(reviewer).not.toBe(model);
   const available = (await fetch("http://127.0.0.1:11434/api/tags", {
     redirect: "error",
@@ -98,7 +127,7 @@ test(title, async () => {
         .filter({ hasText: "Local · unchecked" })
         .click();
       await app.evaluate(
-        ({ dialog }, { file, reviewer, model }) => {
+        ({ dialog }, { file, reviewer, model, goal }) => {
           dialog.showOpenDialog = async () => ({
             canceled: false,
             filePaths: [file],
@@ -125,11 +154,12 @@ test(title, async () => {
                     detail.includes(
                       "Reviewer · OpenCode / " + (reviewer || model) + "\n",
                     ) &&
+                    detail.includes(goal) &&
                     detail.includes("increment(7741)"))));
             return { response: allowed ? 1 : 0, checkboxChecked: false };
           };
         },
-        { file, reviewer, model },
+        { file, reviewer, model, goal },
       );
       if (!reviewer) await button("Check models and quota").click();
       await button("Check Codex models").click();
@@ -137,11 +167,7 @@ test(title, async () => {
       await main
         .getByLabel("Preferred model")
         .selectOption({ label: "Codex · " + model });
-      await main
-        .getByRole("textbox", { name: "Task", exact: true })
-        .fill(
-          "Fix increment so it adds one to its argument. Keep the existing export.",
-        );
+      await main.getByRole("textbox", { name: "Task", exact: true }).fill(goal);
       await main.getByLabel("Task output").selectOption("edit");
       await button("Add function check").click();
       await main.getByLabel("Export name").fill("increment");
@@ -157,12 +183,41 @@ test(title, async () => {
         .getByLabel("Reviewer")
         .selectOption({ label: "OpenCode / " + (reviewer || model) });
       await button(reviewer ? "Run local team" : "Review team run").click();
+      const currentTask = () =>
+        page.evaluate(async () =>
+          (await window.relay.agentStatus({})).delegation?.tasks.at(-1),
+        );
+      if (repair) {
+        await expect
+          .poll(
+            async () => {
+              const task = await currentTask();
+              return (
+                task?.coordination?.verdict === "changes requested" ||
+                (!!task && !["running", "preview"].includes(task.status))
+              );
+            },
+            { timeout: 610000, intervals: [250] },
+          )
+          .toBe(true);
+        const task = await currentTask();
+        const team = task?.coordination;
+        console.log("First review", team?.verdict, team?.feedback);
+        if (team?.verdict === "accepted" && task?.output)
+          console.log(
+            "Immediate approval checks",
+            await counterResults(task.output),
+          );
+        expect(team?.verdict).toBe("changes requested");
+        expect(team?.feedback).toMatch(/decrement/i);
+        expect(task?.output).toBe("");
+        expect(await readFile(file, "utf8")).toBe(original);
+        expect(await button("Review edit").isVisible()).toBe(false);
+      }
       await expect(
         main.getByText(/edit ready|· failed|Permission denied/).first(),
       ).toBeVisible({ timeout: 610000 });
-      const t = await page.evaluate(async () =>
-        (await window.relay.agentStatus({})).delegation?.tasks.at(-1),
-      );
+      const t = await currentTask();
       console.log(
         "Team edit",
         t?.status,
@@ -175,6 +230,11 @@ test(title, async () => {
         ]),
         t?.coordination?.feedback,
       );
+      expect(await readFile(file, "utf8")).toBe(original);
+      if (t?.status === "failed") {
+        expect(t.output).toBe("");
+        expect(await button("Review edit").isVisible()).toBe(false);
+      }
       expect(t?.edit?.results).toEqual(["passed"]);
       expect(t?.coordination?.verdict).toBe("accepted");
       const calls = t!.coordination!.calls;
@@ -189,6 +249,21 @@ test(title, async () => {
       expect(calls.some((c) => c.stage === "work")).toBe(true);
       expect(calls.some((c) => c.stage === "combine")).toBe(true);
       expect(calls.at(-1)).toMatchObject({ stage: "review", model: peer });
+      if (repair) {
+        const revisions = calls.filter((c) => c.stage === "repair");
+        expect([1, 2]).toContain(revisions.length);
+        expect(t!.coordination!.repairs).toBe(revisions.length);
+        const stages = calls.map((c) => c.stage);
+        expect(stages.slice(stages.indexOf("combine"))).toEqual([
+          "combine",
+          "review",
+          ...revisions.flatMap(() => ["repair", "review"]),
+        ]);
+        expect(await counterResults(t!.output)).toEqual([
+          ["passed", "passed", "passed"],
+          ["passed", "passed", "passed"],
+        ]);
+      }
       for (const call of calls.slice(1)) {
         expect(call.status).toBe("completed");
         if (call.stage === "work")
@@ -198,7 +273,7 @@ test(title, async () => {
       expect(await readFile(file, "utf8")).toBe(original);
       await button("Review edit").click();
       await expect(button("Review undo")).toBeVisible();
-      expect(await readFile(file, "utf8")).toContain("+");
+      expect(await readFile(file, "utf8")).toBe(t!.output);
       await button("Review undo").click();
       await expect(
         main.getByText(/Original restored and verified/),
@@ -214,7 +289,7 @@ test(title, async () => {
         coordination: { calls, verdict: "accepted" },
       });
       expect(JSON.stringify(receipt)).not.toMatch(
-        /"args"|"expected"|increment\(7741\)|export const|Fix increment/,
+        /"args"|"expected"|increment\(7741\)|export const|Fix increment|decrement|counter module/i,
       );
     } finally {
       await app.close();
