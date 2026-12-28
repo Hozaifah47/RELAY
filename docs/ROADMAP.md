@@ -19,7 +19,7 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 ## Phase 10
 
 - [x] [Verify alpha.23 on clean main](STATUS.md#clean-verification-of-279f860) at `279f860`. Reproduce the Linux AppImage and run the packaged launcher with real local Qwen through installed Codex and OpenCode, a simulated Antigravity planner, private checks, Apply and Undo.
-- [ ] Verify distinct local coder and reviewer model IDs together on a useful coding task with the packaged desktop.
+- [x] [Verify two local models](STATUS.md#28-december-2026--two-local-models-in-one-packaged-team) on the packaged desktop. Qwen planned and coded through Codex. Dolphin Phi reviewed through OpenCode. Check the private result, reviewed Apply, Undo and restart without replay.
 - [x] Connect [managed teams](RELAY-CORE.md#coordinate-a-team) to Core, Team and the installed CLI adapters. Support scoped automatic planning, assignments, review, repairs and one optional external planning turn.
 - [ ] Verify an attended three-provider run with a live, explicitly approved external planner and local coding and review. Keep multi-file changes and any expansion of automatic writes separately scoped.
 

@@ -1,5 +1,27 @@
 # RELAY · alpha.23
 
+## 28 December 2026 · Two local models in one packaged team
+
+**Phase 10 remains open.** The unchanged alpha.23 desktop from `279f860` completed a coding task with two installed CLIs and two real local models. The [repeatable check](../tests/e2e/team-code.spec.ts) and [operator instructions](RELAY-CORE.md#repeat-the-two-model-edit) were verified at commit `09795b21d05e994986578f5ddc0ea61c82d56b42`. No new production build or sign-in was needed. The retained AppImage matched its recorded checksum. The desktop shortcut still points to alpha.21. Start the verified version with `./release/desktop-alpha.23/relay-ember` from this checkout.
+
+### What the team did
+
+The desktop check selected **Codex · qwen2.5-coder:3b** and **OpenCode / dolphin-phi:latest**. Both models were present in the local Ollama catalog with different IDs and digests. With the single-worker limit enabled, Qwen planned the fix, each model handled two assignments, Qwen combined the results and Dolphin Phi approved the draft. The private check confirmed that `increment(7741)` returned `7742`. The original file stayed unchanged until the test approved Apply. Undo restored the original. Reopening the disposable profile showed the same seven calls and no replay. The run took 2.7 minutes. No simulated planner, remote inference or CLI account was used in this case.
+
+### Verification of the two-model check
+
+- `RELAY_BINARY="$PWD/release/desktop-alpha.23/relay-ember" RELAY_TEST_OLLAMA=1 RELAY_TEST_REVIEWER=dolphin-phi:latest bash scripts/test-ember-x11.sh team-code.spec.ts --reporter=list` passed. The test used the real desktop controls, a disposable source file and automated approval dialogs. Scoped anti-slop review passed for the keyboard worker limit, exact model names in the dialog and saved call records. The private display compositor logged transient window warnings.
+- A clean staged export used Node 24.24.0, npm 10.9.9 and `npm ci --offline --no-audit --no-fund`. `npm test -- --maxWorkers=1` passed 414 tests. `npm run bench:team` measured 220 and 197 ms. `npm run bench:og` found 3/3 targets among 1,204 nodes with 10/11 cache hits and a 6.86 ms warm median.
+- `RELAY_TEST_X11=1 npm run verify:foundation` passed the runtime, TypeScript, lint, formatting, builds, 24 focused tests and 28 desktop cases on a private display. Fourteen cases were conditional skips. The original packaged `team-code.spec.ts` run with `RELAY_TEST_OLLAMA=1` and no reviewer override passed separately in 36.7 seconds with a simulated Antigravity planner and real local Qwen through both installed CLIs.
+
+### Remaining work after the two-model check
+
+This verifies one model pair and a small JavaScript change. Swap use briefly reached 3.9 GiB on the 6.9 GiB host. Run local inference separately from builds. The disposable checkout and profiles were removed. The project disk had 84 GiB free, `.cache/` used 606 MiB and `release/` used 4.8 GiB. Keep the paused storage prototype separate. Follow the [storage limits](../AGENTS.md#storage-on-every-run).
+
+The owner kept external planning offline. Preserve Always connected for personal chat. Live external planning needs separate approval. Native OpenCode Console tasks remain disabled pending [provider renewal evidence](ARCHITECTURE.md#reviewed-opencode-account-turns). The physical Ember check still requires two extended monitors on Xorg. The next local coding check is to verify repair of a rejected edit across different models with the source protected until review.
+
+Resume with “Read AGENTS.md and the latest checkpoint. Continue Phase 10 from the two-model check. Verify local repair and review. Keep external planning offline.” Use high GPT-6.3 Astra effort for isolation and low for routine review.
+
 ## 28 December 2026 · Managed coding teams
 
 **Phase 10 remains open.** Tested main commit `279f860daa0a2b8b19788b8ac19707a3798c63ab` connects [Core and Team](RELAY-CORE.md#coordinate-a-team) to the [coordinator](ARCHITECTURE.md#managed-team-runs). Start the verified desktop from the repository with `./release/desktop-alpha.23/relay-ember`. The existing desktop shortcut still selects alpha.21.
