@@ -1,4 +1,22 @@
-# RELAY · alpha.24
+# RELAY · alpha.26
+
+## 28 December 2026 · Mission chats
+
+**Phase 10 remains open.** The trusted desktop shortcut now opens `release/desktop-alpha.26/relay-ember`. Quit an older running copy fully before opening it. The previous alpha.24 launcher and shortcut backup are preserved. No running app, sign-in or personal profile was changed.
+
+Start in Core with `/mission` and a goal. In the [mission conversation](screenshots/mission-chat.png), review each request and choose one worker or a local team. [Setup, retention and follow-ups](RELAY-CORE.md#mission-chats) explain which text is saved and sent. Check the workspace connection and explicitly select Antigravity for a text-only reply. Always connected remains personal. A lead can split a bounded task into up to four assignments. RELAY manages the workers and reviews within one approved run. Applying edits needs separate review.
+
+The release includes private task drafts at `439cb05`, mission conversations at `fc6fe2b` and the strict profile checks at **`90428cd5a22268a943845dccd9a0edb2400c4bb5`**. The latter was tested from a clean main index export using Node 24.24.0 and `npm ci --offline`. All 102 remote branch tips at integration were contained in main. The paused local storage prototype remains separate. The GitHub connector returned 404, so integration used a verified Git fast-forward.
+
+### Alpha.26 verification
+
+- `npm test -- --maxWorkers=1` passed 437 tests. `npm run bench:team` measured 242 and 190 ms with fixtures. `npm run bench:og` retrieved 3/3 targets from 1,204 nodes with 300 of 54,696 tokens and a 9.66 ms warm median.
+- `npm run verify:foundation` passed runtime, type, lint, formatting, 24 focused tests, builds and 30 desktop cases with 15 conditional skips on private X11. The first clean run timed out after 3.5 seconds waiting for **Forget node**. The unchanged ObjectGraph test passed three times in isolation and again in the complete rerun. Cause unconfirmed. X11 emitted transient window warnings.
+- `npm run dist:linux:repro` built two identical AppImages with SHA-256 `69600445741fd7c25b1e7996df384111a91ab8e8c03b6366c98af633eb8ceb31`. Checked for test content. Standalone 125% launch, SQLite, FTS5, network sampling and exit passed on both the extracted AppRun and installed wrapper.
+- With `RELAY_BINARY` set to AppRun, `RELAY_TEST_STANDALONE=1 RELAY_TEST_CLI=1 RELAY_TEST_OPENCODE=1 RELAY_TEST_MISSION=1 bash scripts/test-ember-x11.sh clean.spec.ts core.spec.ts provider.spec.ts opencode.spec.ts handoff.spec.ts managed-team.spec.ts mission-chat.spec.ts --reporter=list` passed 13 cases. The installed launcher passed 12 excluding the dedicated OpenCode edit case. Reviewed the mission thread at 360 and 1,366 pixels. Denial sent nothing. A follow-up omitted unrelated personal text and reopening the conversation did not replay a request.
+- Installed Codex and OpenCode used simulated loopback replies for the mission, review, repair and handoff. A disposable Antigravity executable checked strict mode and the personal chat boundary. No live external accounts or real model inference ran for alpha.26. The machine exposed 3.2 GiB RAM and around 1.3 GiB available after tests. Avoid loading Qwen or Dolphin alongside builds. Earlier real local results are recorded below.
+
+Next, verify an end-to-end mission edit with real local inference on sufficient memory. Keep external planning offline. [Remaining release checks](ROADMAP.md#remaining-phase-10-checks) include live provider evidence and physical display testing. The Yggdrasil visual refinement and two-model repair still need work. No stable tag was created.
 
 ## 28 December 2026 · Reviewed handoffs
 
