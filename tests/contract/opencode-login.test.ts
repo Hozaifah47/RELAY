@@ -110,7 +110,9 @@ it("activates a private OpenCode device login and reopens it without network or 
   await checkBusy(active, "--status");
   const status = check("--status");
   expect(status.status, status.stderr).toBe(0);
-  expect(status.stdout).toContain("Account tasks remain disabled");
+  expect(status.stdout).toContain(
+    "Renewal is unverified. Account tasks remain disabled.",
+  );
   expect(status.stdout + status.stderr).not.toMatch(
     /Offline Test|TEST-ONLY|cred_|unrelated-host-key/,
   );

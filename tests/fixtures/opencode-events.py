@@ -5,13 +5,20 @@ from contextlib import contextmanager
 import http.client
 import http.server
 import json
+import os
+from pathlib import Path
 import runpy
 import secrets
+import shutil
+import subprocess
+import tempfile
 import threading
 import time
 
 
 def observe(mode):
+    offline = mode.startswith("offline-")
+    mode = mode.removeprefix("offline-")
     device = runpy.run_path("/device.py")
     subscribed = threading.Event()
     finished = threading.Event()
@@ -80,21 +87,55 @@ def observe(mode):
                 # Renaming the disposable connection is the positive control.
                 barrier = empty_session()
                 changes = until_session(events, ident, [initial["id"], barrier["id"]])
-                patch = http.client.HTTPConnection("127.0.0.1", 4199, timeout=8)
-                try:
-                    patch.request("PATCH", "/api/credential/" + ident,
-                                  json.dumps(dict(label="Test label")), headers)
-                    assert patch.getresponse().status == 204
-                finally:
-                    patch.close()
-                marker = empty_session()
-                control = until_session(events, ident, [marker["id"]])
-                for opened in (initial, barrier, marker):
+                markers = [initial, barrier]
+                if not offline:
+                    patch = http.client.HTTPConnection("127.0.0.1", 4199, timeout=8)
+                    try:
+                        patch.request("PATCH", "/api/credential/" + ident,
+                                      json.dumps(dict(label="Test label")), headers)
+                        assert patch.getresponse().status == 204
+                    finally:
+                        patch.close()
+                    marker = empty_session()
+                    control = until_session(events, ident, [marker["id"]])
+                    markers.append(marker)
+                for opened in markers:
                     assert not api("session/" + opened["id"] + "/message")
         console.shutdown()
         assert not unexpected and attempts
-        return dict(attempts=len(attempts), presented=presented, updates=changes,
-                    flagged="status" in connection, labelUpdates=control)
+    report = dict(attempts=len(attempts), presented=presented, updates=changes,
+                  flagged="status" in connection)
+    if offline:
+        # No issuer listener, no label mutation and no server left running.
+        report["offline"] = offline_status(ident)
+    else:
+        report["labelUpdates"] = control
+    return report
+
+
+def offline_status(ident):
+    database = Path("/tmp/.local/share/opencode/opencode.db")
+    with tempfile.TemporaryDirectory(dir="/tmp") as home:
+        copy = Path(home) / ".local/share/opencode/opencode.db"
+        copy.parent.mkdir(parents=True)
+        shutil.copyfile(database, copy)
+        copy.chmod(0o600)
+        copied = listed_warning(ident, home)
+    return dict(copy=copied, original=listed_warning(ident, "/tmp"))
+
+
+def listed_warning(ident, home):
+    result = subprocess.run(
+        ["/bin/opencode", "auth", "list", "--format", "json", "--standalone"],
+        input=b"", capture_output=True, timeout=10, check=True,
+        env={**os.environ, "HOME": home, "XDG_DATA_HOME": str(Path(home) / ".local/share")})
+    assert len(result.stdout) <= 65536
+    entry, = json.loads(result.stdout)
+    assert entry["id"] == "opencode"
+    saved, = entry["connections"]
+    assert saved["id"] == ident and saved["type"] == "credential"
+    assert saved["method"] == "oauth"
+    return "status" in saved
 
 
 @contextmanager

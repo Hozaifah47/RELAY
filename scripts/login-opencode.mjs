@@ -217,7 +217,7 @@ export const openCodeSetup = {
   instruction:
     "Complete OpenCode Console device login privately. Never share the code. No model task will run.",
   success:
-    "Dedicated OpenCode OAuth profile found offline. Account tasks remain disabled.",
+    "Dedicated OpenCode OAuth profile found offline. Renewal is unverified. Account tasks remain disabled.",
   find: () => {
     const cli = discover(undefined, undefined, "opencode");
     return cli?.version === "2.2.7" ? cli.path : undefined;

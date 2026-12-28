@@ -253,6 +253,8 @@ The [event contract](../tests/contract/opencode-events.test.ts) compares the ins
 
 Changing the disposable credential label emitted one update for that credential in every case. The event identified the integration and credential. It carried no proof of renewal. Neither a quiet stream nor a label update authorizes a model request. Keep the [independent renewal checks](#reviewed-opencode-account-turns) in place.
 
+**Offline restart on 2.2.7.** Four additional cases stop the server and simulated issuer before making any label change. The fixture runs `auth list --format json --standalone` on a private database copy and then the original disposable profile. Both list the same saved OAuth connection without a status field in all four cases. Even the warning seen during `invalid_grant` disappears. The fixture returns only observations such as whether the field was present. The [account adapter](../src/core/adapters/opencode-account.ts) rejects these reports before opening a task. The [setup helper](../scripts/login-opencode.mjs) reports renewal as unverified.
+
 ### Concurrent OpenCode renewal
 
 The [profile lock](../src/core/adapters/opencode-profile.ts) lets one cooperating RELAY process at a time verify or activate a given OpenCode directory. Setup passes a private directory descriptor to `/usr/bin/flock` and keeps it open through verification and any pending directory rename. A second process reports a busy profile before opening the database. The lock is advisory. Independent CLI launches that ignore it can still change the profile. Existing file and executable revision checks still apply. No network access was added to status or recovery.

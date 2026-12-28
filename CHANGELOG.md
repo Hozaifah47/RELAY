@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Clarify that the OpenCode setup helper finds a saved profile offline and cannot verify renewal. Test that an offline result cannot open a task even when a previous sign-in warning disappears.
+
 ## 0.1.0-alpha.29 · 2026-12-29
 
 - Give the local team reviewer a list of present exports and absent function names when the proposed module appears to omit part of the goal. Private cases stay local.

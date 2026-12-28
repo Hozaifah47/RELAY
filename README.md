@@ -31,7 +31,7 @@ For optional [OpenCode Console device sign-in](docs/RELAY-CORE.md#dedicated-open
 
 Run `node_modules/.bin/vitest run tests/contract/opencode-renewal.test.ts --reporter=verbose` for the [concurrent renewal checks](docs/ARCHITECTURE.md#concurrent-opencode-renewal). They use installed OpenCode 2.2.7, disposable profiles and separate private networks for renewal and task execution.
 
-Run `node_modules/.bin/vitest run tests/contract/opencode-events.test.ts --reporter=verbose` to compare [credential events](docs/ARCHITECTURE.md#opencode-credential-events) with the simulated Console. These checks open empty sessions with no prompt or model listener.
+Run `node_modules/.bin/vitest run tests/contract/opencode-events.test.ts --reporter=verbose` to compare [credential events](docs/ARCHITECTURE.md#opencode-credential-events) with the simulated Console. These checks open empty sessions with no prompt or model listener. They also compare offline status in the original disposable profile and a database copy after the issuer shuts down.
 
 Run `node_modules/.bin/vitest run tests/contract/opencode-route.test.ts --reporter=verbose` for [isolated delivery after renewal](docs/ARCHITECTURE.md#isolated-opencode-delivery). The same prerequisites apply. The test starts a temporary loopback model outside the CLI sandbox. It checks a synthetic login, a lost renewal response across restart, rejected credentials, redirects and credential echoes. No external requests are sent.
 

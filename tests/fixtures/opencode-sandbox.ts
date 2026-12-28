@@ -23,7 +23,8 @@ export type RenewalMode =
   | "renew-expired-task";
 export type RouteMode =
   "issue" | "refuse" | "drop" | "rotate-drop" | "route-task";
-type EventMode = `events-${"issue" | "refuse" | "drop" | "invalid"}`;
+type EventMode =
+  `events-${"" | "offline-"}${"issue" | "refuse" | "drop" | "invalid"}`;
 type Mode = SessionMode | RenewalMode | RouteMode | EventMode;
 
 function renewalMounts(mode: Mode, profile?: string) {
