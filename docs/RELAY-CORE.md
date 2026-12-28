@@ -55,6 +55,19 @@ RELAY_TEST_OLLAMA=1 node_modules/.bin/vitest run tests/contract/managed-team-loc
 RELAY_TEST_OLLAMA=1 node_modules/.bin/playwright test team-code.spec.ts
 ```
 
+### Repeat the two-model edit
+
+The [desktop check](../tests/e2e/team-code.spec.ts) can run with local models in every role. Install both CLIs and use the [local CLI prerequisites](#local-cli-tasks). The verified pair uses Ollama on `127.0.0.1:11434` with `qwen2.5-coder:3b` and `dolphin-phi:latest` already present. Use the repository's [private display setup](../README.md#verify). For a packaged run set `RELAY_BINARY` to the absolute path of your extracted executable or launcher. Omit it to check a built development checkout.
+
+```sh
+RELAY_TEST_OLLAMA=1 RELAY_TEST_REVIEWER=dolphin-phi:latest \
+  bash scripts/test-ember-x11.sh team-code.spec.ts --reporter=list
+```
+
+With a reviewer specified, the test skips the Antigravity fixture. It requires different local model IDs and digests, limits the team to one active worker, and checks the coder and reviewer in the approval dialog and call history. Qwen plans and integrates the fix through Codex. OpenCode runs the selected reviewer. Both can take assignments. The test checks the private function result, confirms the file stays unchanged until Apply, undoes the change and reopens the disposable profile. The receipt must survive without restarting any work.
+
+The model server can keep both models loaded even when workers run one at a time. On a small machine, run the check separately from builds and watch memory and swap. The reviewer must support streaming and structured responses. A successful check covers this task and model pair only.
+
 ### Review a source edit
 
 Use this for a small change in one file, such as fixing an off-by-one error in a TypeScript function. Save your editor buffer first. The snapshot includes uncommitted changes on disk. Keep a backup of important work and avoid files that rely on extended attributes or custom access controls. See [file replacement and recovery](ARCHITECTURE.md#reviewed-source-edits).

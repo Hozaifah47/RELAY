@@ -101,6 +101,8 @@ A loopback server returns the same JavaScript twice. The test compares both requ
 
 To check an edit with a real local model, run `npm run test:opencode-ollama` separately from builds. It requires installed OpenCode, Bubblewrap, system Python 3 and a local Ollama server with `qwen2.5-coder:3b` already installed. The [test and manual steps](docs/RELAY-CORE.md#repeat-the-local-model-check) use a disposable project. No Codex installation or account is needed. The [alpha.18 results](docs/STATUS.md#23-december-2026--alpha18-local-inference) include memory use, edit recovery and a separate two-turn conversation with local Qwen.
 
+For a [two-model team](docs/RELAY-CORE.md#repeat-the-two-model-edit), check Codex and OpenCode in F2. Choose **Codex · qwen2.5-coder:3b** as the preferred coder. Preview a source edit in Autopilot and select **OpenCode / dolphin-phi:latest** as reviewer. These two local Ollama models completed an edit, review, Apply and Undo in the packaged desktop. You can select other compatible models from your server. Verify each new pair with a disposable file.
+
 ## Permissions and test isolation
 
 **Settings → Execution mode** starts in Supervised. Observe blocks effects. Block a tool or revoke a grant in Settings. Provider changes do not grant permissions. Digest writes and model requests require fresh review.

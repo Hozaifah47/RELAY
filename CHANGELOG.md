@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Verify two distinct local models through installed Codex and OpenCode in the packaged desktop. Check the approved model choices, edit, undo and saved call history after restart.
+
 ## 0.1.0-alpha.23 · 2026-12-27
 
 - Start a team with `/team` or from a local task preview. Choose models for planning, coding and review. Allow one bounded run with dependencies, private function checks, two possible repairs and a separate decision to apply edits.
