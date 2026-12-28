@@ -109,6 +109,21 @@ To exercise this path, set `RELAY_TEST_REPAIR=1` alongside `RELAY_TEST_OLLAMA=1`
 
 The test requires feedback about `decrement`, checks that the rejected draft cannot be applied, and verifies the order of review and repair calls. Before approving the edit, the test runs both functions in QuickJS on negative, zero and positive inputs. These six extra checks are part of the test harness. The desktop still supports [one private function check](#check-a-javascript-function) per edit. An immediate approval or a reviewer that never accepts the revision fails the repair test.
 
+To start from mission chat, set `RELAY_TEST_MISSION=1`. Choose one of the following commands from a shell with no other RELAY test flags. For an installed desktop, set `RELAY_BINARY` to the absolute path of its launcher.
+
+```bash
+# Installed CLIs with scripted local replies. No model server needed.
+RELAY_TEST_MISSION=1 RELAY_TEST_CLI=1 \
+  bash scripts/test-ember-x11.sh team-code.spec.ts --reporter=list
+
+# Real local inference. Check RAM and swap before running this separately from builds.
+RELAY_TEST_MISSION=1 RELAY_TEST_OLLAMA=1 RELAY_TEST_REPAIR=1 \
+  RELAY_TEST_REVIEWER=dolphin-phi:latest \
+  bash scripts/test-ember-x11.sh team-code.spec.ts --reporter=list
+```
+
+Both modes check that the preview and completed edit belong to the same mission and that the mission turn omits the source answer. The [scripted reviewer](../tests/e2e/counter-reviewer.ts) rejects requests containing the private check values and pauses the repair response until the test confirms the draft is withheld. The Ollama run relies on the models to produce the rejection and repair.
+
 ### Review a source edit
 
 Use this for a small change in one file, such as fixing an off-by-one error in a TypeScript function. Save your editor buffer first. The snapshot includes uncommitted changes on disk. Keep a backup of important work and avoid files that rely on extended attributes or custom access controls. See [file replacement and recovery](ARCHITECTURE.md#reviewed-source-edits).

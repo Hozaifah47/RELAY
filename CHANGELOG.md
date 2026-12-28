@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Exercise a mission edit from preview through reviewer rejection, repair, Apply, Undo and restart. The desktop check supports scripted responses and an optional two-model Ollama run.
+
 ## 0.1.0-alpha.27 · 2026-12-28
 
 - Verify Yggdrasil reader switching in the packaged desktop with a Local task while keeping the exercise bridge exclusive to acceptance tests. Test the installed launcher with a fresh profile.

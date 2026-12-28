@@ -109,6 +109,8 @@ For a [two-model team](docs/RELAY-CORE.md#repeat-the-two-model-edit), check Code
 
 To check [automatic repairs](docs/RELAY-CORE.md#verify-a-reviewer-requested-repair), set `RELAY_TEST_REPAIR=1` with the two-model check. The reviewer must request a change and accept a corrected draft. RELAY stops after two revisions. The test independently checks the two exported functions before approving the edit.
 
+To check [mission edit repair](docs/RELAY-CORE.md#verify-a-reviewer-requested-repair) with installed CLIs and scripted local responses, run `RELAY_TEST_MISSION=1 RELAY_TEST_CLI=1 bash scripts/test-ember-x11.sh team-code.spec.ts`. This uses a disposable project. The linked guide also covers the two-model Ollama check.
+
 ## Permissions and test isolation
 
 **Settings → Execution mode** starts in Supervised. Observe blocks effects. Block a tool or revoke a grant in Settings. Provider changes do not grant permissions. Digest writes and model requests require fresh review.

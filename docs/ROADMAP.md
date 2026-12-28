@@ -18,6 +18,9 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 
 ## Phase 10
 
+- [x] [Verify mission edit repair](STATUS.md#28-december-2026--mission-edit-repair) with installed Codex and OpenCode using scripted replies. Check approval, Apply, Undo and restart.
+- [ ] Repeat [mission repair with real local models](RELAY-CORE.md#verify-a-reviewer-requested-repair) when memory permits. Require a reviewer rejection followed by a working revision and approval.
+
 - [x] [Verify and install alpha.27](STATUS.md#28-december-2026--packaged-yggdrasil-reader-verification). The packaged reader check uses a production Local task. Both builds matched and the installed launcher passed before the trusted shortcut was updated.
 
 - [x] Ship [alpha.26 mission chats](STATUS.md#28-december-2026--mission-chats) with separate workspace history, follow-ups, explicit strict Antigravity text selection and reviewed single-agent and team runs. Verify the packaged desktop and update the launcher.

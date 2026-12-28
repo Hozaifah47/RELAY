@@ -1,5 +1,24 @@
 # RELAY · alpha.27
 
+## 28 December 2026 · Mission edit repair
+
+**Phase 10 remains open.** Test commit `f77957b44ff1617c699fb2ea661560e9cd186656` adds a [mission entry path](../tests/e2e/team-code.spec.ts) for the [two-model repair check](RELAY-CORE.md#verify-a-reviewer-requested-repair) and a separate [scripted loopback reviewer](../tests/e2e/counter-reviewer.ts). Production code, the trusted alpha.27 launcher, user profiles and account settings are unchanged.
+
+### Installed desktop result
+
+On a private X11 display, `RELAY_BINARY="$PWD/release/desktop-alpha.27/relay-ember" RELAY_TEST_MISSION=1 RELAY_TEST_CLI=1 bash scripts/test-ember-x11.sh team-code.spec.ts --reporter=list` passed with installed Codex and OpenCode, automated approval dialogs and simulated model responses. No Antigravity process, provider account or real inference ran. The test used a new profile and a disposable counter module.
+
+- The test entered a mission through the keyboard, selected the coder and reviewer and checked the approved scope. Codex planned, worked and combined. OpenCode requested the missing decrement export. The test held the repair response until the file was verified unchanged and Apply was unavailable. Codex repaired and OpenCode approved.
+- Both exports passed negative, zero and positive cases. The mission retained the same mission ID from preview to completion and omitted the code from the chat answer. Apply wrote the checked draft. Undo restored the original. Restart preserved the six-call receipt without replay.
+
+### Verification and next step
+
+Node 24.24.0 and offline npm dependencies in a clean index export. `npm test -- --maxWorkers=1` passed 437 tests. `npm run bench:team` measured 255 and 209 ms. `npm run bench:og` found 3/3 targets among 1,204 nodes with 10/11 cache hits and a 7.27 ms warm median. `npm run verify:foundation` passed runtime, types, lint, formatting, builds, 24 focused checks and 30 desktop tests with 15 conditional skips. The exports were removed. At handoff the project disk had 83 GiB free, `.cache/` used 609 MiB and `release/` used 6.1 GiB.
+
+The host exposed 3.2 GiB RAM with 1.1 GiB available at preflight and about 2 GiB free swap. Neither selected model was loaded. The existing two-model check previously used up to 3.9 GiB swap on a 6.9 GiB host. Run the [real mission repair command](RELAY-CORE.md#verify-a-reviewer-requested-repair) separately from builds on a machine with enough memory. Keep the rejection and behavior assertions intact. An immediate approval does not exercise repair. Keep external planning offline and storage automation paused.
+
+Resume with “Read AGENTS.md and docs/STATUS.md. Continue Phase 10 from mission edit repair with external planning offline.” Use GPT-6.3 Astra High for orchestration and Low for routine review.
+
 ## 28 December 2026 · Packaged Yggdrasil reader verification
 
 **Phase 10 remains open.** Tested main commit `48f994ae07a4a813e08764b5140d8b4849c9e487` separates the acceptance fixture from the [production reader check](../tests/e2e/yggdrasil.spec.ts). The trusted desktop shortcut now runs `release/desktop-alpha.27/relay-ember`. Alpha.26 remains available. The previous shortcut was backed up as `.RELAY.desktop.alpha26-20261228T233656.bak` beside the original. No running session or personal profile was changed.
