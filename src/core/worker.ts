@@ -274,6 +274,13 @@ function start() {
             return;
           }
           const previous = policy.project;
+          if (cmd.op === "agentMission" || cmd.op === "agentForgetMission") {
+            if (cmd.args.project !== (core.active?.id ?? null))
+              throw Error("Workspace changed.");
+            if (cmd.op === "agentMission")
+              agents.missions.create(cmd.args.goal);
+            else agents.forgetMission(cmd.args.id);
+          }
           if (cmd.op === "chatReconnect") void agents.restoreChat();
           if (cmd.op === "chatStart" && r.grant === "once")
             agents.startChat(cmd.args);

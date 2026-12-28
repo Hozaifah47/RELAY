@@ -1558,3 +1558,49 @@ it("rechecks a remembered profile before dispatch", async () => {
   ).rejects.toThrow();
   expect(received).toEqual([]);
 });
+it("keeps mission turns local to their workspace, survives restart and forgets the conversation", async () => {
+  const { id } = agents.missions.create(draft.goal);
+  const other = agents.missions.create("Private neighboring mission");
+  expect(() => agents.missions.context(id, "other")).toThrow();
+  const request = { ...draft, missionId: id };
+  const task = await agents.preview(request, signal);
+  expect(received).toEqual([]);
+  await expect(agents.preview(request, signal)).rejects.toThrow("dismiss");
+  await agents.dispatch(task.id, task.digest, signal);
+  await vi.waitFor(() => expect(task.status).toBe("completed"));
+  agents.clear();
+  core.db.close();
+  core = new Relay(home, "migrations");
+  agents = new Delegation(core, [provider]);
+  expect(agents.state.missions[0].turns[0].answer).toBe("Done");
+  const next = await agents.preview(
+    { ...request, goal: "Try a shorter version" },
+    signal,
+  );
+  expect(JSON.parse(next.wire!).context).toEqual({
+    originalGoal: draft.goal,
+    previousRequest: draft.goal,
+    previousAnswer: "Done",
+  });
+  expect(next.wire).not.toContain(other.goal);
+  expect(received).toHaveLength(1);
+  agents.forgetMission(id);
+  expect(agents.state.missions.map((m) => m.id)).toEqual([other.id]);
+  await expect(agents.dispatch(next.id, next.digest, signal)).rejects.toThrow();
+  await expect(agents.preview(request, signal)).rejects.toThrow();
+  expect(
+    JSON.stringify(core.rows("SELECT * FROM model_receipts")),
+  ).not.toContain(draft.goal);
+});
+it("cancels a mission without releasing partial output or replaying it", async () => {
+  const { id } = agents.missions.create(draft.goal);
+  hold = true;
+  const task = await agents.preview({ ...draft, missionId: id }, signal);
+  await agents.dispatch(task.id, task.digest, signal);
+  expect(() => agents.forgetMission(id)).toThrow("Stop");
+  agents.cancel(task.id);
+  expect(agents.state.missions[0].turns[0]).toMatchObject({
+    status: "cancelled",
+  });
+  expect(agents.missions.context(id, "local")).toBeUndefined();
+});

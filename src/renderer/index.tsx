@@ -1,4 +1,5 @@
 import { exercises } from "../shared/build";
+import { MissionList, missionRequest } from "./MissionChat";
 import { Core } from "./Core";
 import { createRoot } from "react-dom/client";
 import {
@@ -636,6 +637,10 @@ function Diff({ data }: { data: Snapshot }) {
   );
 }
 export function App() {
+  const [missionId, selectMission] = useState<string>();
+  const [drafts, saveDrafts] = useState<Record<string, string>>({});
+  const missionButton = useRef<HTMLButtonElement>(null);
+  const [plain, setPlain] = useState(false);
   const [taskNote, setTaskNote] = useState<string>();
   const [data, set] = useState<Snapshot>(),
     [error, fail] = useState(""),
@@ -666,11 +671,35 @@ export function App() {
   const replying =
     page === "Core" &&
     data?.delegation?.tasks.some((t) => t.turn && t.status === "running");
-  const goal = personal ? personalDraft : workGoal;
-  const type = personal ? setPersonalDraft : setWorkGoal;
+  const missions = data?.delegation?.missions ?? [];
+  const chat =
+    page === "Missions" ? missions.find((m) => m.id === missionId) : undefined;
+  const currentText = (all: Record<string, string>) =>
+    chat ? (all[chat.id] ?? (chat.turns.length ? "" : chat.goal)) : "";
+  const goal = chat ? currentText(drafts) : personal ? personalDraft : workGoal;
+  const type: typeof setWorkGoal = chat
+    ? (value) =>
+        saveDrafts((old) => ({
+          ...old,
+          [chat.id]:
+            typeof value === "function" ? value(currentText(old)) : value,
+        }))
+    : personal
+      ? setPersonalDraft
+      : setWorkGoal;
+  const proposed = page === "Core" && !plain ? missionRequest(goal) : undefined;
+  const pendingMission =
+    chat &&
+    data?.delegation?.tasks.some(
+      (t) =>
+        t.missionId === chat.id &&
+        (t.status === "running" || t.status === "preview"),
+    );
   const patch = (change: Partial<Layout>) =>
     update((old) => ({ ...old, ...change }));
   const go = (view: View) => {
+    selectMission(undefined);
+    setPlain(false);
     patch({ view });
     reveal(false);
     open(false);
@@ -693,6 +722,8 @@ export function App() {
         focusAgent("");
         readTurn(undefined);
         usePrompt.getState().reset();
+        selectMission(undefined);
+        saveDrafts({});
         setTaskNote(undefined);
         setWorkGoal("");
         reveal(false);
@@ -884,7 +915,35 @@ export function App() {
   const options = commands.filter(
     (c) => !goal.startsWith("/") || c.startsWith(goal.trim().toLowerCase()),
   );
+  function openMission(id: string) {
+    go("Missions");
+    selectMission(id);
+    focus();
+  }
+  async function startMission(text: string, clear = false) {
+    if (!data || busy || !text.trim()) return;
+    const job = api.agentMission({ project: data.project, goal: text });
+    if (await run(job)) {
+      const created = (await job).delegation?.missions?.[0];
+      if (created) {
+        if (clear) type((current) => (current === goal ? "" : current));
+        openMission(created.id);
+      }
+    }
+  }
   async function submit(raw = goal, mission = false) {
+    if (chat && raw === goal && !raw.trimStart().startsWith("/")) {
+      if (busy || pendingMission) return;
+      const button = missionButton.current;
+      if (button && !button.disabled) button.click();
+      else
+        fail("Check a workspace model and review your mission options first.");
+      return;
+    }
+    if (page === "Core" && !mission && raw === goal && proposed) {
+      await startMission(proposed, true);
+      return;
+    }
     const mention = /^@([A-Z][a-zA-Z0-9-]{0,23})\s+([\s\S]+)/.exec(raw.trim());
     if (
       mention &&
@@ -986,6 +1045,7 @@ export function App() {
         ))
       ) {
         type((current) => (current === raw ? "" : current));
+        setPlain(false);
         focus();
       }
       return;
@@ -1127,7 +1187,7 @@ export function App() {
         ? ["waiting", "paused"].includes(h.state)
         : h.state === "verified"),
   );
-  const home = page === "Missions" || page === "New mission";
+  const home = (page === "Missions" && !chat) || page === "New mission";
   const nav = [
     ["Missions", History],
     ["Agents", Cable],
@@ -1251,7 +1311,7 @@ export function App() {
       </header>
       <div className={s.area} style={{ fontSize: (prefs.zoom / 100) * 14 }}>
         <main
-          key={thread ? m.id : page}
+          key={chat?.id ?? (thread ? m.id : page)}
           aria-busy={busy}
           inert={inspector}
           className={mapped ? s.mapped : undefined}
@@ -1292,6 +1352,8 @@ export function App() {
               data={data}
               run={run}
               navigate={navigate}
+              openMission={openMission}
+              startMission={(text) => void startMission(text)}
               hasDraft={taskNote !== undefined}
               draftTask={(text) => {
                 setTaskNote(text);
@@ -1306,9 +1368,47 @@ export function App() {
               }}
             />
           )}
+          {chat && (
+            <ProviderTasks
+              key={chat.id}
+              data={data}
+              run={run}
+              open
+              mission={{
+                chat,
+                text: goal,
+                button: missionButton,
+                previewed: () =>
+                  type((current) => (current === goal ? "" : current)),
+                back: () => navigate("Missions"),
+                gateway: () => navigate("Agents"),
+                forget: async () => {
+                  if (
+                    await run(
+                      api.agentForgetMission({
+                        project: data.project,
+                        id: chat.id,
+                      }),
+                      "Missions",
+                    )
+                  )
+                    saveDrafts((old) => {
+                      const next = { ...old };
+                      delete next[chat.id];
+                      return next;
+                    });
+                },
+              }}
+            />
+          )}
           {home && (
             <>
               <h1>Missions</h1>
+              <MissionList
+                chats={missions}
+                tasks={data.delegation?.tasks ?? []}
+                open={openMission}
+              />
               <div className={s.row + " " + s.filters}>
                 <h2 className={s.caption}>Recent missions</h2>
                 <span className={s.fill} />
@@ -1326,7 +1426,7 @@ export function App() {
                 <Feed items={history} row={row} />
               ) : data.history.length ? (
                 <p>No matching missions.</p>
-              ) : (
+              ) : missions.length && page === "Missions" ? null : (
                 <section className={s.start}>
                   <h2>
                     {project ? "Search your notes" : "Start with a folder"}
@@ -1383,12 +1483,14 @@ export function App() {
             <>
               <h1>Commands</h1>
               <p>
-                Use /core to chat with Relay. Press F5 to preview a local
-                digest. Attach a folder with /attach. Open Agents to prepare a
-                task. In Autopilot, type /team followed by a goal to review a
-                team run. Use /file for a document or screenshot, /read followed
-                by a page address, or /calculator for a reviewed launch. Use
-                /routines for reminders, schedules and the local inbox.
+                Use /core to chat with Relay. Type /mission and a goal in chat
+                to start a private mission conversation. Press F5 to preview a
+                local digest. Attach a folder with /attach. Open Agents to
+                prepare a task. In Autopilot, type /team followed by a goal to
+                review a team run. Use /file for a document or screenshot, /read
+                followed by a page address, or /calculator for a reviewed
+                launch. Use /routines for reminders, schedules and the local
+                inbox.
               </p>
               <p>
                 Ctrl K opens commands. Use ↑ ↓ and Enter to select. Escape
@@ -1901,15 +2003,17 @@ export function App() {
             </div>
           )}
           <label htmlFor="relay-prompt">
-            <strong>relay &gt;</strong>
+            <strong>{chat ? "task" : "relay"} &gt;</strong>
           </label>
           <input
             id="relay-prompt"
             ref={input}
             aria-label={
-              page === "Core"
-                ? "Message RELAY or enter a Mission goal"
-                : "Mission goal"
+              chat
+                ? "Mission message"
+                : page === "Core"
+                  ? "Message RELAY or enter a Mission goal"
+                  : "Mission goal"
             }
             role="combobox"
             aria-expanded={palette && options.length > 0}
@@ -1918,16 +2022,21 @@ export function App() {
               palette && options[cursor] ? "opt" + cursor : undefined
             }
             value={goal}
-            maxLength={page === "Core" ? 1600 : 3000}
+            maxLength={chat || page === "Core" ? 1600 : 3000}
             placeholder={
-              chatSession
-                ? "Message RELAY · Enter to send"
-                : page === "Core"
-                  ? "Message RELAY · /help"
-                  : "Goal or /help"
+              chat
+                ? pendingMission
+                  ? "Draft your next message"
+                  : "Message this mission · Enter to preview"
+                : chatSession
+                  ? "Message RELAY · Enter to send"
+                  : page === "Core"
+                    ? "Message RELAY · /help"
+                    : "Goal or /help"
             }
             onChange={(e) => {
               type(e.target.value);
+              if (!e.target.value.trim()) setPlain(false);
               highlight(0);
               open(e.target.value.startsWith("/"));
             }}
@@ -1954,7 +2063,20 @@ export function App() {
               }
             }}
           />
-          {page !== "Core" && (
+          {page === "Core" &&
+            !!goal.trim() &&
+            !goal.trimStart().startsWith("/") && (
+              <button
+                className={s.missionAction}
+                disabled={busy}
+                onClick={() =>
+                  proposed ? setPlain(true) : void startMission(goal, true)
+                }
+              >
+                {proposed ? "Chat instead" : "Start mission"}
+              </button>
+            )}
+          {!chat && page !== "Core" && (
             <button
               aria-label="Attach folder"
               title="Attach folder"
@@ -1965,28 +2087,42 @@ export function App() {
           )}
           <button
             aria-label={
-              chatSession
-                ? "Send message"
-                : page === "Core"
-                  ? "Prepare reply"
-                  : "Preview mission"
+              chat
+                ? "Preview mission request"
+                : proposed
+                  ? "Start mission"
+                  : chatSession
+                    ? "Send message"
+                    : page === "Core"
+                      ? "Prepare reply"
+                      : "Preview mission"
             }
             title={
-              chatSession
-                ? "Send message"
-                : page === "Core"
-                  ? "Prepare reply"
-                  : "Preview mission"
+              chat
+                ? "Preview mission request"
+                : proposed
+                  ? "Start mission"
+                  : chatSession
+                    ? "Send message"
+                    : page === "Core"
+                      ? "Prepare reply"
+                      : "Preview mission"
             }
             disabled={
               !goal.trim() ||
+              !!(chat && (pendingMission || busy)) ||
               (page === "Core" &&
+                !proposed &&
                 !goal.trimStart().startsWith("/") &&
                 (!!replying || busy || waitingForChat))
             }
             onClick={() => submit()}
           >
-            <ArrowUp />
+            {proposed ? (
+              <span className={s.missionAction}>Start mission</span>
+            ) : (
+              <ArrowUp />
+            )}
           </button>
         </div>
         <footer>

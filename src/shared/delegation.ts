@@ -123,6 +123,7 @@ const file = z.strictObject({
 export const taskDraft = z
   .strictObject({
     ...scope,
+    missionId: z.uuid().optional(),
     teamOnly: z.literal(true).optional(),
     check: sourceCheck.optional(),
     file: fileMode.or(z.enum(["edit", "inspect"])).optional(),
@@ -225,6 +226,7 @@ const coordination = teamRecord.extend({
 export type Coordination = z.infer<typeof coordination>;
 export type Assignment = z.infer<typeof preference>;
 export const task = z.strictObject({
+  missionId: z.uuid().optional(),
   id: z.uuid(),
   teamOnly: z.literal(true).optional(),
   coordination: coordination.optional(),
@@ -327,12 +329,38 @@ export const taskReceipt = z.strictObject({
   failure: failures.optional(),
   tokens: z.number().int().nonnegative().optional(),
 });
+export const missionChats = z
+  .array(
+    z.strictObject({
+      id: z.uuid(),
+      goal: prompt,
+      turns: z
+        .array(
+          z.strictObject({
+            id: z.uuid(),
+            goal: prompt,
+            status: z.enum(["running", "completed", "cancelled", "failed"]),
+            answer: z.string().max(4096).optional(),
+            clipped: z.boolean(),
+            provider: modelName,
+            model: modelName,
+            failure: failures.optional(),
+          }),
+        )
+        .max(24),
+    }),
+  )
+  .max(16);
+export type MissionChat = z.infer<typeof missionChats>[number];
 export const delegation = z.strictObject({
+  missions: missionChats.optional(),
   catalogs: z.array(catalog),
   tasks: z.array(task).max(8),
   history: z.array(taskReceipt).max(10),
 });
 export const delegationCommands = {
+  agentMission: z.strictObject({ ...scope, goal: prompt }),
+  agentForgetMission: z.strictObject({ ...scope, id: z.uuid() }),
   agentCatalog: z.strictObject({
     ...scope,
     provider: modelName,

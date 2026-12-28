@@ -1,3 +1,4 @@
+import { MissionTranscript } from "./MissionChat";
 import { useLayoutEffect, useRef, useState } from "react";
 import { checkLines } from "../shared/source-check";
 import { SourceChecks, parseCheck, type CheckForm } from "./SourceChecks";
@@ -15,6 +16,7 @@ import {
   catalogRestriction,
   type Catalog,
   type Coordination,
+  type MissionChat,
   type TaskDraft,
   type Task,
 } from "../shared/delegation";
@@ -339,9 +341,19 @@ export function ProviderTasks({
   data,
   run,
   draft,
+  mission,
   open = false,
 }: Controls & {
   open?: boolean;
+  mission?: {
+    chat: MissionChat;
+    text: string;
+    button: React.RefObject<HTMLButtonElement | null>;
+    previewed: () => void;
+    back: () => void;
+    forget: () => void;
+    gateway: () => void;
+  };
   draft?: {
     text: string;
     edit: (value: string) => void;
@@ -351,7 +363,7 @@ export function ProviderTasks({
 }) {
   const [checking, check] = useState<string>();
   const [inputGoal, write] = useState("");
-  const goal = draft?.text ?? inputGoal;
+  const goal = mission?.text ?? draft?.text ?? inputGoal;
   const editor = useRef<HTMLTextAreaElement>(null);
   const [role, chooseRole] = useState<TaskDraft["role"]>("auto");
   const [choice, choose] = useState("");
@@ -364,7 +376,9 @@ export function ProviderTasks({
   const [expanded, expand] = useState(
     () => open || !!state?.tasks.some((t) => !t.turn && t.status === "preview"),
   );
-  const latest = state?.tasks.findLast((t) => !t.turn);
+  const latest = state?.tasks.findLast(
+    (t) => !t.turn && (!mission || mission.chat.id === t.missionId),
+  );
   const review = useRef<HTMLElement>(null);
   const preview = latest?.status === "preview" ? latest.id : undefined;
   const fromChat = !!draft;
@@ -381,7 +395,9 @@ export function ProviderTasks({
   if (!state?.catalogs.length) return null;
   const api = window.relay;
   const { project } = data;
-  const models = state.catalogs.flatMap((c) => c.models);
+  const models = state.catalogs.flatMap((c) =>
+    mission && !canSend(c) ? [] : c.models,
+  );
   const graph = data.graphs?.find((g) => g.documentId === document);
   const selected = ids
     .trim()
@@ -401,7 +417,9 @@ export function ProviderTasks({
   const account = state.catalogs.some(
     (c) => c.cliAccount && c.provider === preferred?.provider,
   );
-  const tasks = state.tasks.filter((t) => !t.turn).reverse();
+  const tasks = state.tasks
+    .filter((t) => !t.turn && (!mission || mission.chat.id === t.missionId))
+    .reverse();
   const renderTask = (t: Task) => (
     <section
       key={t.id}
@@ -615,100 +633,9 @@ export function ProviderTasks({
       </div>
     </section>
   );
-  return (
-    <details
-      className={s.taskDesk}
-      open={expanded}
-      onToggle={(e) => expand(e.currentTarget.open)}
-    >
-      <summary>
-        {state.catalogs.map((c) => c.provider + " · " + status(c)).join(" / ")}
-        {active ? " · Working" : ""}
-      </summary>
-      {latest && renderTask(latest)}
-      {state.history.length > 0 && (
-        <details>
-          <summary>Recent tasks · {state.history.length}</summary>
-          {state.history.map((r) => (
-            <article className={s.receipt} key={r.id}>
-              <h3>
-                {r.provider} · {r.model} · {r.failure ?? r.outcome}
-              </h3>
-              <small>
-                {new Date(r.started).toLocaleString()} · {r.role} ·{" "}
-                {r.id.slice(0, 8)}
-                {r.tokens !== undefined && ` · ${r.tokens} tokens`}
-                {r.file &&
-                  ` · ${r.file.name} · ${r.file.state === "staged" ? "draft only" : r.file.state}`}
-                {r.edit && ` · Source edit · ${r.edit.state}`}
-                {r.edit?.batch && ` · Pair ${r.edit.batch.slice(0, 8)}`}
-                {r.edit?.results &&
-                  ` · Function checks ${r.edit.results.filter((r) => r === "passed").length}/${r.edit.results.length} passed`}
-              </small>
-              {r.delivery && <p>{deliveryNote(r.delivery)}</p>}
-              {r.coordination && (
-                <details>
-                  <summary>{teamSummary(r.coordination)}</summary>
-                  {r.coordination.calls.map((call, i) => (
-                    <p key={i}>
-                      {i + 1}. {call.stage} · {call.model.provider} /{" "}
-                      {call.model.id} ·{" "}
-                      {call.status === "running" ? "interrupted" : call.status}{" "}
-                      · {call.input} estimated input tokens
-                    </p>
-                  ))}
-                </details>
-              )}
-              {r.edit?.state === "uncertain" && (
-                <p>
-                  {r.edit.batch
-                    ? "Inspect both files. Look for .relay-edit-" +
-                      r.edit.batch +
-                      "-" +
-                      r.id.slice(0, 8) +
-                      "-* directories."
-                    : "Inspect the file and any .relay-edit- directory."}{" "}
-                  RELAY will not retry.
-                </p>
-              )}
-            </article>
-          ))}
-          <small>
-            This workspace keeps the last ten task records without prompts or
-            replies.
-          </small>
-        </details>
-      )}
-      {(draft || models.length > 0) && (
-        <div className={s.taskForm}>
-          <label>
-            {draft ? "Task from chat" : "Task"}
-            <textarea
-              ref={editor}
-              rows={3}
-              value={goal}
-              maxLength={1600}
-              onChange={(e) => (draft?.edit ?? write)(e.target.value)}
-            />
-          </label>
-          {draft && (
-            <div className={s.row}>
-              <small className={s.fill}>
-                Only your selected message was copied. Edit it before
-                previewing.
-              </small>
-              <button onClick={draft.discard}>Discard draft</button>
-            </div>
-          )}
-          {draft && (local || !models.length) && (
-            <p role="status">
-              {local
-                ? "Open the model gateway to enable workspace requests. Your draft stays here."
-                : "Check a model below to preview this task."}
-            </p>
-          )}
-        </div>
-      )}
+  const options = (
+    <>
+      {" "}
       {models.length > 0 && (
         <div className={s.taskForm}>
           <div className={s.taskChoices}>
@@ -773,7 +700,7 @@ export function ProviderTasks({
                   }}
                 >
                   <option value="">Reply only</option>
-                  {inspectable && (
+                  {!mission && inspectable && (
                     <option value="inspect">Inspect source · OpenCode</option>
                   )}
                   <option value="review">
@@ -808,7 +735,7 @@ export function ProviderTasks({
               with Codex.
             </p>
           )}
-          {output !== "inspect" && !!data.graphs?.length && (
+          {!mission && output !== "inspect" && !!data.graphs?.length && (
             <label>
               World Tree context
               <select
@@ -836,6 +763,7 @@ export function ProviderTasks({
             </label>
           )}
           <button
+            ref={mission?.button}
             className={s.primary}
             disabled={
               local ||
@@ -861,24 +789,28 @@ export function ProviderTasks({
                   : undefined;
               setOutput(undefined);
               setForm(undefined);
-              void (draft?.preview ?? run)(
-                api.agentPreview({
-                  project,
-                  file,
-                  check: file === "edit" ? checkPlan : undefined,
-                  goal,
-                  role,
-                  preferred: preferred && {
-                    id: preferred.id,
-                    provider: preferred.provider,
-                  },
-                  graph: graph && {
-                    documentId: graph.documentId,
-                    revision: graph.revision,
-                    ids: selected,
-                  },
-                }),
-              );
+              const job = api.agentPreview({
+                missionId: mission?.chat.id,
+                project,
+                file,
+                check: file === "edit" ? checkPlan : undefined,
+                goal,
+                role,
+                preferred: preferred && {
+                  id: preferred.id,
+                  provider: preferred.provider,
+                },
+                graph: graph && {
+                  documentId: graph.documentId,
+                  revision: graph.revision,
+                  ids: selected,
+                },
+              });
+              if (mission)
+                void run(job).then((ok) => {
+                  if (ok) mission.previewed();
+                });
+              else void (draft?.preview ?? run)(job);
             }}
           >
             {!account && (output === "edit" || output === "inspect")
@@ -887,6 +819,11 @@ export function ProviderTasks({
           </button>
         </div>
       )}
+    </>
+  );
+  const connections = (
+    <>
+      {" "}
       <h3>Connections</h3>
       <p>
         Each request needs approval and can use provider quota. Share files
@@ -1002,6 +939,150 @@ export function ProviderTasks({
           </section>
         ))}
       </div>
+    </>
+  );
+  if (mission) {
+    const pending = tasks.some(
+      (t) => t.status === "preview" || t.status === "running",
+    );
+    return (
+      <>
+        <MissionTranscript
+          chat={mission.chat}
+          tasks={tasks}
+          renderTask={renderTask}
+          back={mission.back}
+          forget={mission.forget}
+        />
+        {!pending && (
+          <>
+            {local ? (
+              <button className={s.primary} onClick={mission.gateway}>
+                Open model gateway
+              </button>
+            ) : !models.length ? (
+              <p>Check a model below to start working on this mission.</p>
+            ) : (
+              <>
+                <h2 className={s.caption}>
+                  {mission.chat.turns.length
+                    ? "Follow up"
+                    : "Choose how to work"}
+                </h2>
+                {mission.chat.turns.some((t) => t.answer) && (
+                  <small>
+                    The preview includes this mission’s goal and last saved text
+                    exchange.
+                  </small>
+                )}
+                {options}
+              </>
+            )}
+            <details open={!models.length && !local}>
+              <summary>Model connections</summary>
+              {connections}
+            </details>
+          </>
+        )}
+      </>
+    );
+  }
+  return (
+    <details
+      className={s.taskDesk}
+      open={expanded}
+      onToggle={(e) => expand(e.currentTarget.open)}
+    >
+      <summary>
+        {state.catalogs.map((c) => c.provider + " · " + status(c)).join(" / ")}
+        {active ? " · Working" : ""}
+      </summary>
+      {latest && renderTask(latest)}
+      {state.history.length > 0 && (
+        <details>
+          <summary>Recent tasks · {state.history.length}</summary>
+          {state.history.map((r) => (
+            <article className={s.receipt} key={r.id}>
+              <h3>
+                {r.provider} · {r.model} · {r.failure ?? r.outcome}
+              </h3>
+              <small>
+                {new Date(r.started).toLocaleString()} · {r.role} ·{" "}
+                {r.id.slice(0, 8)}
+                {r.tokens !== undefined && ` · ${r.tokens} tokens`}
+                {r.file &&
+                  ` · ${r.file.name} · ${r.file.state === "staged" ? "draft only" : r.file.state}`}
+                {r.edit && ` · Source edit · ${r.edit.state}`}
+                {r.edit?.batch && ` · Pair ${r.edit.batch.slice(0, 8)}`}
+                {r.edit?.results &&
+                  ` · Function checks ${r.edit.results.filter((r) => r === "passed").length}/${r.edit.results.length} passed`}
+              </small>
+              {r.delivery && <p>{deliveryNote(r.delivery)}</p>}
+              {r.coordination && (
+                <details>
+                  <summary>{teamSummary(r.coordination)}</summary>
+                  {r.coordination.calls.map((call, i) => (
+                    <p key={i}>
+                      {i + 1}. {call.stage} · {call.model.provider} /{" "}
+                      {call.model.id} ·{" "}
+                      {call.status === "running" ? "interrupted" : call.status}{" "}
+                      · {call.input} estimated input tokens
+                    </p>
+                  ))}
+                </details>
+              )}
+              {r.edit?.state === "uncertain" && (
+                <p>
+                  {r.edit.batch
+                    ? "Inspect both files. Look for .relay-edit-" +
+                      r.edit.batch +
+                      "-" +
+                      r.id.slice(0, 8) +
+                      "-* directories."
+                    : "Inspect the file and any .relay-edit- directory."}{" "}
+                  RELAY will not retry.
+                </p>
+              )}
+            </article>
+          ))}
+          <small>
+            This workspace keeps the last ten task records without prompts or
+            replies.
+          </small>
+        </details>
+      )}
+      {(draft || models.length > 0) && (
+        <div className={s.taskForm}>
+          <label>
+            {draft ? "Task from chat" : "Task"}
+            <textarea
+              ref={editor}
+              rows={3}
+              value={goal}
+              maxLength={1600}
+              onChange={(e) => (draft?.edit ?? write)(e.target.value)}
+            />
+          </label>
+          {draft && (
+            <div className={s.row}>
+              <small className={s.fill}>
+                Only your selected message was copied. Edit it before
+                previewing.
+              </small>
+              <button onClick={draft.discard}>Discard draft</button>
+            </div>
+          )}
+          {draft && (local || !models.length) && (
+            <p role="status">
+              {local
+                ? "Open the model gateway to enable workspace requests. Your draft stays here."
+                : "Check a model below to preview this task."}
+            </p>
+          )}
+        </div>
+      )}
+      {options}
+      {connections}
       {tasks.length > 1 && <h3>Earlier tasks</h3>}
       {tasks.slice(1).map(renderTask)}
     </details>

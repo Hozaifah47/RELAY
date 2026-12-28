@@ -1,3 +1,4 @@
+import { MissionChats } from "./mission-chats";
 import { ConversationService } from "./conversation";
 import { chatModel, type ChatStart } from "../shared/conversation";
 import { checkBehavior } from "./source-check";
@@ -64,6 +65,7 @@ type Job = {
 function sharesContext({ draft, task }: Job) {
   return !!(
     draft.graph ||
+    draft.missionId ||
     task.turn ||
     task.edit ||
     task.inspection ||
@@ -81,12 +83,14 @@ export class Delegation {
   private plannerProfile?: string;
   private jobs = new Map<string, Job>();
   readonly chat: ConversationService;
+  readonly missions: MissionChats;
   constructor(
     private core: Relay,
     providers: AgentProvider[],
     private timeout = 90000,
   ) {
     this.chat = new ConversationService(core);
+    this.missions = new MissionChats(core);
     for (const p of providers) {
       const c = catalog.parse(p.initial);
       if (this.providers.has(c.provider))
@@ -97,8 +101,16 @@ export class Delegation {
         this.plannerProfile = p.profileIdentity?.();
     }
   }
+  forgetMission(id: string) {
+    const jobs = [...this.jobs.values()].filter((j) => j.task.missionId === id);
+    if (jobs.some((j) => j.agent))
+      throw Error("Stop the mission before forgetting it.");
+    this.missions.forget(id);
+    for (const j of jobs) this.jobs.delete(j.task.id);
+  }
   get state() {
     return {
+      missions: this.missions.list(),
       catalogs: [...this.catalogs.values()],
       tasks: [...this.jobs.values()].map((j) => j.task),
       history: this.core
@@ -155,6 +167,7 @@ export class Delegation {
         throw new ModelError("interrupted");
     } else if (t.status === "running") {
       this.core.transaction(() => {
+        if (t.missionId) this.missions.record(t, job.draft.goal);
         this.core.run(
           "INSERT INTO model_receipts VALUES(?,?,?,?)",
           t.id,
@@ -172,13 +185,16 @@ export class Delegation {
         );
       });
     } else {
-      this.core.run(
-        "UPDATE model_receipts SET payload=?,stamp=? WHERE turn=? AND project=?",
-        JSON.stringify(receipt),
-        receipt.finished ?? receipt.started,
-        t.id,
-        t.project,
-      );
+      this.core.transaction(() => {
+        if (t.missionId) this.missions.record(t, job.draft.goal);
+        this.core.run(
+          "UPDATE model_receipts SET payload=?,stamp=? WHERE turn=? AND project=?",
+          JSON.stringify(receipt),
+          receipt.finished ?? receipt.started,
+          t.id,
+          t.project,
+        );
+      });
     }
   }
   private markSubmission(job: Job) {
@@ -401,6 +417,12 @@ export class Delegation {
     const graph = draft.graph;
     let context: unknown,
       nodes: string[] = [];
+    if (draft.missionId) {
+      context = this.missions.context(
+        draft.missionId,
+        draft.project ?? "local",
+      );
+    }
     if (graph) {
       const p = this.core.active;
       if (!p || p.id !== draft.project)
@@ -485,6 +507,18 @@ export class Delegation {
     review?: ToolReview,
   ) {
     const draft = taskDraft.parse(input);
+    if (draft.missionId) {
+      if (turn || draft.handoffFrom || draft.graph || draft.file === "inspect")
+        throw Error("Use a separate task for this context.");
+      if (
+        [...this.jobs.values()].some(
+          ({ task }) =>
+            task.missionId === draft.missionId &&
+            (task.status === "preview" || task.status === "running"),
+        )
+      )
+        throw Error("Finish or dismiss the current mission request first.");
+    }
     if ((draft.handoffFrom || draft.file === "inspect") && turn)
       throw Error("Inspect and hand off from Team only.");
     if (
@@ -559,7 +593,11 @@ export class Delegation {
           this.guard(
             m.provider,
             "send",
-            !!draft.graph || !!turn || !!source || !!draft.handoffFrom,
+            !!draft.graph ||
+              !!draft.missionId ||
+              !!turn ||
+              !!source ||
+              !!draft.handoffFrom,
             !!turn,
           );
           if (source) this.guardEdit(draft, m.provider);
@@ -621,6 +659,7 @@ export class Delegation {
     }
     const task: Task = {
       turn,
+      missionId: draft.missionId,
       teamOnly: draft.teamOnly,
       id: randomUUID(),
       project: turn ? this.chat.project : this.core.authority.project,

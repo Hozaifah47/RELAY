@@ -1,3 +1,4 @@
+import { stateOf } from "./MissionChat";
 import { CliPanel } from "./CliPanel";
 import { canSend, catalogRestriction, manualCli } from "../shared/delegation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -13,12 +14,16 @@ export function Core({
   navigate,
   compose,
   draftTask,
+  startMission,
+  openMission,
   hasDraft,
 }: Controls & {
   navigate: (v: View) => void;
   compose: (text: string, mission: boolean) => void;
   draftTask: (text: string) => void;
   hasDraft: boolean;
+  openMission: (id: string) => void;
+  startMission: (text: string) => void;
 }) {
   const chat = data.conversation,
     api = window.relay,
@@ -359,6 +364,16 @@ export function Core({
           </button>
         </div>
       )}
+      {data.delegation?.missions?.slice(0, 2).map((chat) => (
+        <button
+          key={chat.id}
+          className={s.missionLink}
+          onClick={() => openMission(chat.id)}
+        >
+          <small>Mission · {stateOf(chat, tasks)}</small>
+          <span>{chat.goal}</span>
+        </button>
+      ))}
       {hasDraft && (
         <button className={s.line} onClick={() => navigate("Team")}>
           Resume task draft
@@ -382,7 +397,7 @@ export function Core({
         </button>
       )}
       {tasks
-        .filter((t) => !t.turn)
+        .filter((t) => !t.turn && !t.missionId)
         .map((t) => (
           <button
             className={s.line}
@@ -733,9 +748,12 @@ export function Core({
                         Draft agent task
                       </button>
                     )}
+                    <button onClick={() => startMission(t.question)}>
+                      Start mission chat
+                    </button>
                     <button onClick={() => compose(t.question, true)}>
                       {t.intent === "execution"
-                        ? "Delegate as mission"
+                        ? "Prepare digest"
                         : "Create mission"}
                     </button>
                   </div>

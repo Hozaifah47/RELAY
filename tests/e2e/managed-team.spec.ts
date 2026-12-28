@@ -137,8 +137,18 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
       await expect(
         page.getByLabel("Message RELAY or enter a Mission goal"),
       ).toBeVisible();
-      await composer.fill("/team Prepare a site outline");
-      await composer.press("Enter");
+      if (process.env.RELAY_TEST_MISSION === "1") {
+        await composer.fill("Start a mission to Prepare a site outline");
+        await composer.press("Enter");
+        await main
+          .getByLabel("Preferred model")
+          .selectOption(JSON.stringify(["Codex", "worker-a"]));
+        await click("Preview agent task");
+        await main.getByText("Coordinate a team", { exact: true }).click();
+      } else {
+        await composer.fill("/team Prepare a site outline");
+        await composer.press("Enter");
+      }
       await main
         .getByLabel("Reviewer")
         .selectOption({ label: "OpenCode / worker-b" });
@@ -178,6 +188,21 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
         await page.screenshot({
           path: info.outputPath("team-" + width + ".png"),
         });
+      }
+      if (process.env.RELAY_TEST_MISSION === "1") {
+        await click("Relay home");
+        await main
+          .getByRole("button", { name: /Mission .*Prepare a site outline/ })
+          .click();
+        await expect(
+          main.getByText("Revised outline", { exact: true }),
+        ).toBeVisible();
+        await page.keyboard.press("F2");
+        await main
+          .locator("summary")
+          .filter({ hasText: "Local · unchecked" })
+          .first()
+          .click();
       }
       await main.getByText("Recent tasks · 1", { exact: true }).press("Enter");
       await main

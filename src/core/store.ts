@@ -371,6 +371,10 @@ export class Store {
           project,
         );
         this.run("DELETE FROM settings WHERE key=?", "layout:" + project);
+        this.run(
+          "DELETE FROM settings WHERE key=?",
+          "mission-chats:" + project,
+        );
         this.run("UPDATE projects SET active=0 WHERE id=?", project);
         this.run("DELETE FROM sources WHERE project=?", project);
       }
