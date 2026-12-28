@@ -4,6 +4,8 @@ Start with [the latest checkpoint](docs/STATUS.md) and [the ten-phase roadmap](d
 
 ## Working agreement
 
+- Prioritize the AI manager and personal assistant. Let RELAY run independent assignments concurrently and choose between the approved local models. Preserve the one-worker setting and explicit permissions. Physical dual-monitor testing and native OpenCode cloud login verification are outside the current release scope. Keep the unsupported cloud route disabled. Local CLI review remains in scope.
+
 - Announce each step before taking it. Work autonomously within one authorized phase. A request to preserve or review progress does not start another phase. When the user says “continue” at a phase boundary, work on the first incomplete phase only.
 - Before implementing, read [the master specification](Relay-Codex-Prompt.md) in full and inspect [the kit](Relay-Codex-Kit/relay-briefs/). The [ObjectGraph brief](Relay-Codex-Kit/relay-briefs/Relay-ObjectGraph.md) extends memory requirements. The [UI brief](Relay-Codex-Kit/relay-briefs/Relay-UI.md) and [reference image](Relay-Codex-Kit/relay-briefs/Relay-Yggdrasil.png) supersede the earlier visual direction. Only show Yggdrasil highlights for real retrieval and confirmed context delivery.
 - Prioritize launching and managing new installed Codex and OpenCode sessions from RELAY. Keep existing terminal sessions separate. Prioritize orchestrating useful agent work in isolated workspaces with Observe, Supervised and explicitly scoped Autopilot permissions. Follow the [agent file boundary](docs/ARCHITECTURE.md#agent-file-permissions) when adding tools. See the [session and gateway boundaries](docs/ARCHITECTURE.md#installed-cli-sessions).

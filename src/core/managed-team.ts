@@ -14,7 +14,7 @@ import { ModelError } from "./adapters/model";
 import type { AgentAdapter, AgentEvent, TeamOutput } from "./adapters/agent";
 import { tokenizer } from "./memory/packet";
 import { schedule } from "./orchestration";
-import { route } from "./routing";
+import { canHandle, route } from "./routing";
 
 const plan = z.strictObject({
   tasks: z
@@ -46,6 +46,8 @@ function sourceContent(answer: string) {
     throw new ModelError("invalid response");
   return block[1];
 }
+class UnavailableWorker extends ModelError {}
+
 type Stage = Coordination["calls"][number]["stage"];
 const instructions: Record<Stage, string> = {
   plan: planInstruction,
@@ -193,6 +195,7 @@ export function managedTeam(options: Options): AgentAdapter {
         };
         state.calls.push(record);
         let agent: AgentAdapter | undefined;
+        let received = false;
         try {
           checkpoint();
           agent = await options.prepare(model, wire, tokens, signal);
@@ -224,6 +227,7 @@ export function managedTeam(options: Options): AgentAdapter {
             if (event.kind === "approval") throw new ModelError("policy");
             if (event.kind === "usage") total = event.tokens;
             if (event.kind === "message") {
+              received = true;
               answer = (event.replace ? "" : answer) + event.text;
               if (answer.length > 8192 || containsSecret(answer))
                 throw new ModelError("sensitive content");
@@ -246,6 +250,15 @@ export function managedTeam(options: Options): AgentAdapter {
           throw new ModelError("interrupted");
         } catch (error) {
           if (!signal.aborted) record.status = "failed";
+          if (
+            stage === "work" &&
+            agent &&
+            !received &&
+            !signal.aborted &&
+            error instanceof ModelError &&
+            error.kind === "unavailable"
+          )
+            throw new UnavailableWorker("unavailable");
           throw error;
         } finally {
           record.finished ??= Date.now();
@@ -265,12 +278,13 @@ export function managedTeam(options: Options): AgentAdapter {
           status: "queued",
         }));
         order(steps);
+        const briefTokens = count(prompt);
         const assigned = tasks.map(
           ({ text, role }, i) =>
             route(
               i % 2 ? [partner, lead] : [lead, partner],
               { goal: text, project: null, role },
-              count(prompt),
+              briefTokens,
             ).model,
         );
         state.steps = tasks.map(({ id, needs, text }, i) => ({
@@ -289,6 +303,10 @@ export function managedTeam(options: Options): AgentAdapter {
           const step = state.steps.find((s) => s.id === id)!;
           return { id, result: step.result };
         };
+        let reassigned = false;
+        const busy = new Map<Step, Candidate>();
+        const occupied = (model: Candidate) =>
+          [...busy.values()].includes(model);
         await schedule(
           {
             steps,
@@ -300,11 +318,45 @@ export function managedTeam(options: Options): AgentAdapter {
           sync,
           async (step) => {
             const i = steps.indexOf(step);
-            state.steps[i].result = await call("work", assigned[i], {
+            const preferred = assigned[i];
+            const alternate = preferred === lead ? partner : lead;
+            const worker =
+              occupied(preferred) &&
+              !occupied(alternate) &&
+              canHandle(alternate, briefTokens)
+                ? alternate
+                : preferred;
+            const input = {
               assignment: tasks[i].text,
               prerequisites: step.needs.map(contribution),
-            });
+            };
+            const attempt = (model: Candidate) => {
+              state.steps[i].model = identity(model);
+              busy.set(step, model);
+              return call("work", model, input);
+            };
+            try {
+              state.steps[i].result = await attempt(worker);
+            } catch (error) {
+              const other = worker === lead ? partner : lead;
+              if (
+                !(error instanceof UnavailableWorker) ||
+                reassigned ||
+                worker.id === other.id ||
+                occupied(other) ||
+                !canHandle(other, briefTokens)
+              )
+                throw error;
+              signal.throwIfAborted();
+              options.check();
+              reassigned = true;
+              state.steps[i].result = await attempt(other);
+            } finally {
+              busy.delete(step);
+            }
           },
+          limit,
+          "continuous",
         );
         let answer = await call("combine", lead, {
           contributions: tasks.map((t) => contribution(t.id)),

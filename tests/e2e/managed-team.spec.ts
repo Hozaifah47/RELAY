@@ -16,6 +16,13 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
   await mkdir(cache, { recursive: true });
   const home = await mkdtemp(join(cache, "relay-managed-"));
   const requests: string[] = [];
+  let releaseLayout!: () => void, releaseContent!: () => void;
+  const layoutStarted = new Promise<void>((resolve) => {
+    releaseContent = resolve;
+  });
+  const labelsStarted = new Promise<void>((resolve) => {
+    releaseLayout = resolve;
+  });
   const server = createServer(async (req, res) => {
     if (req.headers.authorization) return res.writeHead(403).end();
     if (req.url === "/v1/models" && req.method === "GET")
@@ -30,6 +37,13 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
     const input = JSON.parse(messages[0].content);
     const { stage, assignment, answer } = input;
     requests.push(stage + " " + model);
+    // Keep the first worker busy. Content must unblock Labels without waiting for Layout.
+    if (assignment === "Propose the layout") {
+      releaseContent();
+      await labelsStarted;
+    }
+    if (assignment === "Draft the content") await layoutStarted;
+    if (assignment === "Review labels") releaseLayout();
     const content =
       stage === "plan"
         ? JSON.stringify({
@@ -152,6 +166,7 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
       await main
         .getByLabel("Reviewer")
         .selectOption({ label: "OpenCode / worker-b" });
+      await expect(main.getByText(/two assignments in parallel/)).toBeVisible();
       await click("Run local team");
       await expect(page.getByText(/Permission denied/).first()).toBeVisible();
       expect(requests).toHaveLength(0);
@@ -164,13 +179,13 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
         "work worker-b",
       ]);
       expect(requests.slice(3)).toEqual([
-        "work worker-a",
+        "work worker-b",
         "combine worker-a",
         "review worker-b",
         "repair worker-a",
         "review worker-b",
       ]);
-      await main.getByText(/Labels · Codex/).press("Enter");
+      await main.getByText(/Labels · OpenCode/).press("Enter");
       await expect(
         main.getByText("Draft the content done with labels", { exact: true }),
       ).toBeVisible();
@@ -181,7 +196,7 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
           width,
         );
         await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
-        await main.getByText(/Labels · Codex/).scrollIntoViewIfNeeded();
+        await main.getByText(/Labels · OpenCode/).scrollIntoViewIfNeeded();
         expect(
           await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
         ).toBe(true);
@@ -215,6 +230,8 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
       await app.close();
     }
   } finally {
+    releaseContent();
+    releaseLayout();
     server.close();
     server.closeAllConnections();
     await rm(home, { recursive: true, force: true });

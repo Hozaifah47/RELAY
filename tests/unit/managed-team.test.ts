@@ -394,6 +394,123 @@ it.each([
   ).rejects.toThrow();
   expect(sent).toHaveLength(0);
 });
+it("gives the next ready assignment to the free model while the lead is busy", async () => {
+  const tasks = [
+    { ...jobs[0], text: "Slow design" },
+    { ...jobs[1], text: "Check examples", role: "reasoning" },
+    { ...jobs[2], needs: ["Edge"] },
+  ];
+  respond = (input) => {
+    if (input.stage === "plan") return JSON.stringify({ tasks });
+    if (input.assignment === "Slow design") return "hold";
+    return normal(input);
+  };
+  const task = await agents.preview(draft, signal);
+  await agents.dispatch(task.id, task.digest, signal, undefined, peer);
+  try {
+    await vi.waitFor(() => expect(sent).toHaveLength(4));
+    expect(sent.slice(1).map((call) => call.provider)).toEqual([
+      "Codex",
+      "OpenCode",
+      "OpenCode",
+    ]);
+    expect(sent[3].prerequisites).toEqual([
+      { id: "Edge", result: "Result for Check examples" },
+    ]);
+    expect(task.coordination?.steps.map((s) => s.model)).toEqual([
+      lead,
+      peer,
+      peer,
+    ]);
+    expect(task.coordination?.steps[0].status).toBe("running");
+    expect(peak).toBe(2);
+  } finally {
+    agents.cancel(task.id);
+  }
+  await vi.waitFor(() => expect(active).toBe(0));
+  expect(sent.some((call) => call.stage === "combine")).toBe(false);
+});
+
+it("keeps the role match when the operator limits teams to one worker", async () => {
+  core.run("INSERT INTO settings VALUES('singleWorker','1')");
+  respond = (input) =>
+    input.stage === "plan"
+      ? JSON.stringify({
+          tasks: jobs.map((job) => ({ ...job, role: "reasoning" })),
+        })
+      : normal(input);
+  const task = await agents.preview(draft, signal);
+  await run(task);
+  expect(peak).toBe(1);
+  expect(task.coordination?.steps.map((s) => s.model)).toEqual([
+    lead,
+    lead,
+    lead,
+  ]);
+  expect(task.coordination?.calls.at(-1)?.model).toEqual(peer);
+});
+
+it.each([
+  "unavailable",
+  "interrupted",
+  "policy",
+  "quota",
+  "credentials",
+] as const)(
+  "only moves an unavailable assignment to the other approved model (%s)",
+  async (kind) => {
+    core.run("INSERT INTO settings VALUES('singleWorker','1')");
+    respond = (input) => {
+      if (input.stage === "plan") return JSON.stringify({ tasks: [jobs[1]] });
+      if (input.stage === "work" && sent.length === 2)
+        throw new ModelError(kind);
+      return normal(input);
+    };
+    const task = await agents.preview(draft, signal);
+    await run(task);
+    const moved = kind === "unavailable";
+    expect(sent.filter((c) => c.stage === "plan")).toHaveLength(1);
+    expect(
+      sent.filter((c) => c.stage === "work").map((c) => c.provider),
+    ).toEqual(moved ? ["OpenCode", "Codex"] : ["OpenCode"]);
+    expect(task.status).toBe(moved ? "completed" : "failed");
+    expect(task.coordination?.calls[1].status).toBe("failed");
+    if (moved) {
+      expect(task.coordination?.steps[0].model).toEqual(lead);
+      expect(task.coordination?.calls.at(-1)?.model).toEqual(peer);
+    }
+  },
+);
+
+it("stops after one reassignment and reports the last failed model", async () => {
+  respond = (input) => {
+    if (input.stage === "plan") return JSON.stringify({ tasks: [jobs[1]] });
+    if (input.stage === "work") throw new ModelError("unavailable");
+    return normal(input);
+  };
+  const task = await agents.preview(draft, signal);
+  await run(task);
+  expect(sent.map((c) => c.stage)).toEqual(["plan", "work", "work"]);
+  expect(task.log).toContain("Stopped during work on Codex / writer.");
+  expect(task.output).toBe("");
+});
+
+it("does not launch a queued assignment after another worker fails", async () => {
+  respond = (input) => {
+    if (input.stage === "plan")
+      return JSON.stringify({
+        tasks: jobs.map((job) => ({ ...job, needs: [] })),
+      });
+    if (input.assignment === jobs[0].text) throw new ModelError("policy");
+    return normal(input);
+  };
+  const task = await agents.preview(draft, signal);
+  await run(task);
+  expect(task.status).toBe("failed");
+  expect(sent.some((call) => call.assignment === jobs[2].text)).toBe(false);
+  expect(active).toBe(0);
+});
+
 it("cancels both active workers and recovers the interrupted receipt without replay", async () => {
   respond = (i) => (i.stage === "work" ? "hold" : normal(i));
   const task = await agents.preview(draft, signal);

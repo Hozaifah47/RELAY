@@ -36,7 +36,7 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 - [x] Verify [reviewed OpenCode to Codex handoffs](RELAY-CORE.md#hand-off-an-inspection-to-codex) with installed CLIs. Check the approval boundary, exact relative path, terminal activity and confirmed delivery under F3 Memory.
 - [x] Put current reviews first in Team. Check Core shortcuts, keyboard focus, responsive handoff controls, Run history and the delivery view at 360 and 1,366 pixels.
 - [x] Require an empty defect list from reviewers. Test rejection, malformed reviews, two automatic repairs, changed files and revoked access.
-- [ ] Repeat the [two-model repair experiment](RELAY-CORE.md#verify-a-reviewer-requested-repair) on a host with enough memory for both local models. The earlier host restarted during the run. Keep changes withheld until the reviewer accepts and the operator approves Apply.
+- [x] Repeat the [two-model repair experiment](RELAY-CORE.md#verify-a-reviewer-requested-repair) on a host with enough memory for both local models. The [alpha.29 run](STATUS.md#29-december-2026--export-review-in-mission-chat) used sequential model loading and an injected omission. Keep changes withheld until the reviewer accepts and the operator approves Apply.
 - [x] [Verify alpha.23 on clean main](STATUS.md#clean-verification-of-279f860) at `279f860`. Reproduce the Linux AppImage and run the packaged launcher with real local Qwen through installed Codex and OpenCode, a simulated Antigravity planner, private checks, Apply and Undo.
 - [x] [Verify two local models](STATUS.md#28-december-2026--two-local-models-in-one-packaged-team) on the packaged desktop. Qwen planned and coded through Codex. Dolphin Phi reviewed through OpenCode. Check the private result, reviewed Apply, Undo and restart without replay.
 - [x] Connect [managed teams](RELAY-CORE.md#coordinate-a-team) to Core, Team and the installed CLI adapters. Support scoped automatic planning, assignments, review, repairs and one optional external planning turn.
@@ -101,10 +101,9 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 
 ### Remaining Phase 10 checks
 
-| Check | When it can run | Evidence needed |
-| --- | --- | --- |
-| Physical Ember placement | Two extended physical displays on a composited Xorg desktop | Run [the attended check](EMBER-REVIEW.md#physical-monitors). Record desktop, GPU, placement, unplug, live scaling and restore. |
-| Native OpenCode account support | [Team](ARCHITECTURE.md#reviewed-opencode-account-turns), [restart](ARCHITECTURE.md#opencode-credential-recovery), [concurrency](ARCHITECTURE.md#concurrent-opencode-renewal), [delivery](ARCHITECTURE.md#isolated-opencode-delivery) and [replacement](ARCHITECTURE.md#fresh-opencode-sign-in) checks use simulated services. | [Credential events](ARCHITECTURE.md#opencode-credential-events) cannot prove renewal. Verify provider-supported renewal evidence, credential isolation and recovery without replaying the prompt. Keep native account tasks disabled. New live sign-ins and submissions require separate approval. |
+Prioritize parallel mission execution, automatic model selection within the approved team and the personal assistant. Verify delivery through the installed launcher with disposable inputs. Record external planner results separately from simulated requests.
+
+The owner removed physical dual-monitor testing and native OpenCode cloud login verification from this release. Keep the [display procedure](EMBER-REVIEW.md#physical-monitors) optional and native account tasks disabled. Local CLI and configured API routes remain separate.
 
 Repeat clean acceptance and packaging if the integrated code changes. Complete the outstanding release checks before tagging a stable version.
 

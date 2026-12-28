@@ -124,8 +124,11 @@ function LocalTeam({
         </>
       )}
       <p>
-        Coder · {task.model.provider} / {task.model.id}. Both local models can
-        take assignments. The coder combines and revises the draft.
+        Coder · {task.model.provider} / {task.model.id}. The coder combines and
+        revises the draft.{" "}
+        {data.resources?.singleWorker
+          ? "RELAY picks a model for each assignment and runs one at a time."
+          : "RELAY can run two assignments in parallel. The next ready task goes to an available model."}
       </p>
       <label className={s.editPartner}>
         Reviewer
@@ -144,8 +147,9 @@ function LocalTeam({
         <p>The same model works in separate sessions.</p>
       )}
       <p>
-        Up to {teamLimits.calls} calls and {teamLimits.repairs} repairs. Stop
-        task ends the run. Saving changes needs a separate review.
+        If a worker is unavailable, RELAY can switch one assignment to the other
+        local model. Up to {teamLimits.calls} calls and {teamLimits.repairs}{" "}
+        repairs. Stop task ends the run. Saving changes needs a separate review.
       </p>
       <button
         disabled={disabled || !selected || (!!head && !planner)}

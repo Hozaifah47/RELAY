@@ -95,7 +95,7 @@ For the companion desktop checks, build with `npm run build` and run `bash scrip
 
 For a [two-monitor Xorg test](docs/EMBER-REVIEW.md#private-xorg-on-the-laptop), run `npm run test:ember:xorg` after building. It uses the same window manager, compositor and client tools, plus Bubblewrap, Xorg with its dummy driver and xsettingsd. All display changes stay on a temporary server.
 
-For the [attended physical monitor check](docs/EMBER-REVIEW.md#physical-monitors), use `npm run test:ember:physical` in a composited Xorg login with two extended displays at 100%. The test moves a disposable RELAY window. You unplug the secondary display and change the scale when prompted. It leaves desktop settings under your control.
+For the optional [attended physical monitor check](docs/EMBER-REVIEW.md#physical-monitors), use `npm run test:ember:physical` in a composited Xorg login with two extended displays at 100%. The test moves a disposable RELAY window. You unplug the secondary display and change the scale when prompted. It leaves desktop settings under your control.
 
 Use `RELAY_TEST_SUSTAINED=1` for 30 seconds per motion setting and two Chromium private-footprint samples per setting. The normal build exercises a real local digest review. After `npm run verify:foundation`, `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` exercises simulated agent transitions in the separate acceptance build. See [Ember measurement details](docs/EMBER-REVIEW.md#sandboxed-measurements).
 
@@ -129,7 +129,7 @@ The first build downloads packaging tools. Relay checks the AppImage launcher, d
 npm run dist:linux
 root="$PWD"
 work=$(mktemp -d)
-(cd "$work" && "$root/release/Relay-0.1.0-alpha.29.AppImage" --appimage-extract)
+(cd "$work" && "$root/release/Relay-0.1.0-alpha.30.AppImage" --appimage-extract)
 RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts ember-display.spec.ts objectgraph.spec.ts
 ```
@@ -137,7 +137,7 @@ RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
 To test the mounted image on a compatible Linux desktop, run the following command as a regular user. The test checks the running executable's read-only FUSE mount, renderer sandbox flags, SQLite, FTS5, network activity and shutdown. It rejects the extracted app and the unsandboxed test option.
 
 ```sh
-RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.29.AppImage" \
+RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.30.AppImage" \
   RELAY_TEST_STANDALONE=1 RELAY_TEST_MOUNTED=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts companion.spec.ts
 ```

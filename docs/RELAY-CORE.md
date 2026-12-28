@@ -76,8 +76,8 @@ To repeat the [desktop check](../tests/e2e/handoff.spec.ts) with disposable file
 2. Type `/team Compare two designs for a retry queue and recommend one` in Core. For a particular coder, choose **Team → Preferred model** and preview a local task instead. For code, [choose a source file](#review-a-source-edit) and optionally [add private JavaScript checks](#check-a-javascript-function) before previewing.
 3. Open **Coordinate a team**. The preview model combines and revises the work. Choose **Reviewer** from the checked models on the same local server. Different CLI names can run the same underlying model. Choose distinct model IDs for a second model. Both can receive assignments. A local lead also plans the work.
 4. For an optional external lead, check [Antigravity](ANTIGRAVITY.md), the [dedicated Codex account](#dedicated-codex-account) or a [CLI API](#api-tasks-through-an-installed-cli) first. Pick the exact model under **Team lead**. Check the displayed planning prompt. The goal itself goes to that service, so leave private material out of it. RELAY excludes the selected source, memory, chat, private tests and worker replies. Check billing and overages before approving. A personal chat connection never approves team work.
-5. Choose **Run local team** or **Review team run** and review the native dialog. A single approval covers at most four assignments, eleven model calls, two revisions and ten minutes. RELAY runs up to two ready assignments at once. Use **Limit teams to one active worker** on a small machine. Intermediate text is shared within this team. A local server can store or forward requests.
-6. Follow the assignments, dependencies and review in Team. **Stop task** interrupts active sessions. Check **Recent tasks** for the call history. Failure ends the run without changing providers. A reviewer can miss errors. Inspect the proposed diff before **Review edit** and use **Review undo** to restore the original. Creating a team Markdown file also requires review.
+5. Choose **Run local team** or **Review team run** and review the native dialog. A single approval covers at most four assignments, eleven model calls, two revisions and ten minutes. RELAY runs up to two ready assignments at once. When a worker finishes, it can take the next ready assignment without waiting for its teammate. Use **Limit teams to one active worker** on a small machine. Intermediate text is shared within this team. A local server can store or forward requests.
+6. Follow the assignments, dependencies and review in Team. **Stop task** interrupts active sessions. Check **Recent tasks** for the call history. If a local worker is unavailable before replying, RELAY can move one assignment to the other approved local model if it is idle and has a different model ID. Both attempts count. The original server may already have received the assignment. The planner, coder for integration and final reviewer stay fixed. A reviewer can miss errors. Inspect the proposed diff before **Review edit** and use **Review undo** to restore the original. Creating a team Markdown file also requires review.
 
 The OpenCode choices come from the configured model server. Native OpenCode Console execution remains disabled. Verify a new model with a disposable task first. Some servers list models that cannot produce the required structured responses. An invalid plan or review stops the run.
 
@@ -122,16 +122,18 @@ RELAY_TEST_MISSION=1 RELAY_TEST_OLLAMA=1 RELAY_TEST_REPAIR=1 \
   bash scripts/test-ember-x11.sh team-code.spec.ts --reporter=list
 ```
 
+To rehearse an external plan without an account, add `RELAY_TEST_PLANNER_FIXTURE=1` to the scripted command. The stub accepts the exact planning request once. The second assignment gets an HTTP 503, moves to the other approved local model and still requires peer review. The receipt retains both attempts after restart.
+
 Both modes check that the preview and completed edit belong to the same mission and that the mission turn omits the source answer. The [scripted reviewer](../tests/e2e/counter-reviewer.ts) rejects requests containing the private check values and pauses the repair response until the test confirms the draft is withheld. The Ollama run relies on the models to produce the rejection and repair.
 
 For goals that mention exports and name functions as `function name(...)`, RELAY compares those names with the replacement module’s public exports. If any are absent, the local reviewer sees the [parsed inventory](../src/core/export-review.ts) alongside the draft. The reviewer decides which names the goal actually requires. Ambiguous cases such as wildcard re-exports and large inventories skip this hint. A name alone cannot establish correct behavior. Keep private cases for every important function.
 
 When a correct first draft skips the repair path, run a separate controlled experiment. Replace `RELAY_TEST_REPAIR=1` in the Ollama command with `RELAY_TEST_COUNTER_FAULT=1`. The [test-only loopback server](../tests/e2e/counter-fault.ts) requests a complete module, removes the separate `decrement` export from the combined draft and forwards all reviews and repairs unchanged. The test fails if the export cannot be removed. Record this as an injected fault, separately from unassisted repair. Both fault modes use Ollama’s local chat API with a 2,048-token context, two CPU threads and immediate model unload after each turn. These settings apply only to the counter experiment.
 
-To verify that a second private check catches the same omission before model review, run the following from the project root with both models available. It uses the installed alpha.29 launcher and a disposable project.
+To verify that a second private check catches the same omission before model review, run the following from the project root with both models available. It uses the installed alpha.30 launcher and a disposable project.
 
 ```bash
-RELAY_BINARY="$PWD/release/desktop-alpha.29/relay-ember" \
+RELAY_BINARY="$PWD/release/desktop-alpha.30/relay-ember" \
   RELAY_TEST_MISSION=1 RELAY_TEST_OLLAMA=1 \
   RELAY_TEST_REVIEWER=dolphin-phi:latest RELAY_TEST_COUNTER_FAULT=private \
   bash scripts/test-ember-x11.sh team-code.spec.ts --reporter=list

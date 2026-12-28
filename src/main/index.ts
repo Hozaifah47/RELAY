@@ -498,7 +498,7 @@ async function openWindow() {
                   t.model.id,
                 "Reviewer · " + partner.provider + " / " + partner.id,
                 "Local endpoint · " + endpoint,
-                "Allow these models to plan, divide work, share the brief and generated text, combine drafts and review this task. Each call starts a fresh session. No CLI login, project mount or agent tools.",
+                "Allow these local models to share the brief and results, plan, combine and review. RELAY assigns ready tasks automatically. If a worker is unavailable before replying, RELAY can send one assignment to the other approved local model. Each call starts a fresh session. No CLI login, project mount or agent tools.",
                 `Up to ${teamLimits.calls} calls and ${teamLimits.repairs} repairs in ${teamLimits.seconds / 60} minutes. Only use a trusted, unbilled local service. It may retain or forward data and receive configured credentials. Stop cannot recall text.`,
                 t.wire,
               ].join("\n\n");

@@ -14,6 +14,7 @@ import { launchDesktop } from "./harness";
 import { installClis } from "./installed-clis";
 import { counterReviewer } from "./counter-reviewer";
 
+import { planInstruction } from "../../src/shared/delegation";
 import { counterFault, faultGoal } from "./counter-fault";
 
 const privateRepair = process.env.RELAY_TEST_COUNTER_FAULT === "private";
@@ -30,12 +31,19 @@ const model = simulated ? "fixture-coder" : "qwen2.5-coder:3b";
 const reviewer = simulated
   ? "fixture-reviewer"
   : process.env.RELAY_TEST_REVIEWER;
+const external = !reviewer || process.env.RELAY_TEST_PLANNER_FIXTURE === "1";
 const repair = seeded || simulated || process.env.RELAY_TEST_REPAIR === "1";
 const goal = seeded
   ? faultGoal
   : repair
     ? "Two-pass counter exercise. Final API for review and repair: export increment(x) returning x + 1 and decrement(x) returning x - 1. Reviewer: report any missing export by name. Repair: implement both exports. Plan one task. First pass (work and combine) must only change the minus sign in the existing function to plus. Do not add any exports until repair."
     : "Fix increment so it adds one to its argument. Keep the existing export.";
+const plan = JSON.stringify({
+  stage: "plan",
+  goal,
+  tools: [],
+  instructions: planInstruction + " Do not invoke tools.",
+});
 const title = privateRepair
   ? "private export checks trigger real local repair before model review"
   : seeded
@@ -65,7 +73,7 @@ async function counterResults(source: string) {
   return results;
 }
 
-test(title, async () => {
+test((external ? "Strict planner fixture · " : "") + title, async () => {
   test.skip(
     !simulated && process.env.RELAY_TEST_OLLAMA !== "1",
     "Requires installed CLIs, cc and a local Qwen model",
@@ -108,11 +116,11 @@ test(title, async () => {
   let fixture: Awaited<ReturnType<typeof counterReviewer>> | undefined;
   try {
     if (seeded) fault = await counterFault(model, reviewer!);
-    if (simulated) fixture = await counterReviewer(model, reviewer!);
+    if (simulated) fixture = await counterReviewer(model, reviewer!, external);
     await mkdir(root);
     await writeFile(file, original);
     await installClis(home, true);
-    if (!reviewer) {
+    if (external) {
       await mkdir(join(home, ".local/bin"), { recursive: true });
       await mkdir(join(home, ".local/share/relay-agy"), {
         recursive: true,
@@ -121,6 +129,11 @@ test(title, async () => {
       execFileSync("cc", [
         "-DSTRICT_CHAT",
         "-DTEAM_PLAN",
+        "-DEXPECTED_PLAN=" +
+          JSON.stringify(
+            JSON.stringify({ event: "user", message: { content: plan } }) +
+              "\n",
+          ),
         "tests/fixtures/agy.c",
         "-o",
         join(home, ".local/bin/agy"),
@@ -157,7 +170,10 @@ test(title, async () => {
         .filter({ hasText: "Local · unchecked" })
         .click();
       await app.evaluate(
-        ({ dialog }, { file, reviewer, model, goal, privateRepair }) => {
+        (
+          { dialog },
+          { file, reviewer, model, goal, privateRepair, external, plan },
+        ) => {
           dialog.showOpenDialog = async () => ({
             canceled: false,
             filePaths: [file],
@@ -168,17 +184,22 @@ test(title, async () => {
             ) as Electron.MessageBoxOptions;
             const allowed =
               detail.startsWith("Read the local model catalog") ||
-              (!reviewer && detail.startsWith("Check Antigravity CLI")) ||
+              (external && detail.startsWith("Check Antigravity CLI")) ||
               (detail.includes(file) &&
                 (message === "Apply this source edit?" ||
                   message === "Restore the original file?" ||
-                  ((reviewer
+                  ((!external
                     ? message === "Run this local team once?" &&
                       detail.includes("Lead · Codex / " + model + "\n")
                     : message ===
                         "Send one external plan request and run the local team?" &&
                       detail.includes(
                         "External planner · Antigravity / gemini-helium-high",
+                      ) &&
+                      detail.includes(
+                        "Only this request goes to the planner\n\n" +
+                          plan +
+                          "\n\nLocal work and review",
                       ) &&
                       detail.includes("Coder · Codex / " + model + "\n")) &&
                     detail.includes(
@@ -191,9 +212,9 @@ test(title, async () => {
             return { response: allowed ? 1 : 0, checkboxChecked: false };
           };
         },
-        { file, reviewer, model, goal, privateRepair },
+        { file, reviewer, model, goal, privateRepair, external, plan },
       );
-      if (!reviewer) await button("Check models and quota").click();
+      if (external) await button("Check models and quota").click();
       await button("Check Codex models").click();
       await button("Check OpenCode models").click();
       if (mission) {
@@ -234,14 +255,14 @@ test(title, async () => {
       );
       if (mission) expect(preview?.missionId).toBeTruthy();
       await main.getByText("Coordinate a team", { exact: true }).press("Enter");
-      if (!reviewer)
+      if (external)
         await main.getByLabel("Team lead").selectOption({
           label: "External · Antigravity / gemini-helium-high",
         });
       await main
         .getByLabel("Reviewer")
         .selectOption({ label: "OpenCode / " + (reviewer || model) });
-      await button(reviewer ? "Run local team" : "Review team run").click();
+      await button(external ? "Review team run" : "Run local team").click();
       const currentTask = () =>
         page.evaluate(async () =>
           (await window.relay.agentStatus({})).delegation?.tasks.at(-1),
@@ -330,10 +351,12 @@ test(title, async () => {
       const peer = { provider: "OpenCode", id: reviewer || model };
       expect(calls[0]).toMatchObject({
         stage: "plan",
-        model: reviewer
+        status: "completed",
+        model: !external
           ? coder
           : { provider: "Antigravity", id: "gemini-helium-high" },
       });
+      expect(calls.filter((c) => c.stage === "plan")).toHaveLength(1);
       expect(calls.some((c) => c.stage === "work")).toBe(true);
       expect(calls.some((c) => c.stage === "combine")).toBe(true);
       expect(calls.at(-1)).toMatchObject({ stage: "review", model: peer });
@@ -352,7 +375,16 @@ test(title, async () => {
           ["passed", "passed", "passed"],
         ]);
       }
+      if (simulated && external) {
+        expect(calls.filter((c) => c.stage === "work")).toMatchObject([
+          { model: coder, status: "completed" },
+          { model: peer, status: "failed" },
+          { model: coder, status: "completed" },
+        ]);
+        expect(t!.coordination!.steps[1].model).toEqual(coder);
+      }
       for (const call of calls.slice(1)) {
+        if (simulated && external && call === calls[2]) continue;
         expect(call.status).toBe("completed");
         if (call.stage === "work")
           expect([coder, peer]).toContainEqual(call.model);
@@ -382,19 +414,17 @@ test(title, async () => {
     } finally {
       await app.close();
     }
-    if (reviewer) {
-      const reopened = await launch();
-      try {
-        const state = await reopened.page.evaluate(
-          async () => (await window.relay.agentStatus({})).delegation,
-        );
-        expect(state?.tasks).toEqual([]);
-        expect(state?.history).toEqual([receipt]);
-        expect(await readFile(file, "utf8")).toBe(original);
-        expect(reopened.errors).toEqual([]);
-      } finally {
-        await reopened.app.close();
-      }
+    const reopened = await launch();
+    try {
+      const state = await reopened.page.evaluate(
+        async () => (await window.relay.agentStatus({})).delegation,
+      );
+      expect(state?.tasks).toEqual([]);
+      expect(state?.history).toEqual([receipt]);
+      expect(await readFile(file, "utf8")).toBe(original);
+      expect(reopened.errors).toEqual([]);
+    } finally {
+      await reopened.app.close();
     }
   } finally {
     fault?.close();

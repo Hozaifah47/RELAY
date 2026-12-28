@@ -1,7 +1,11 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
 
-export async function counterReviewer(coder: string, reviewer: string) {
+export async function counterReviewer(
+  coder: string,
+  reviewer: string,
+  failAssignment = false,
+) {
   const draft = "export const increment = x => x + 1;";
   const fixed = draft + "\nexport const decrement = x => x - 1;";
   const defect = "Missing decrement export";
@@ -30,6 +34,8 @@ export async function counterReviewer(coder: string, reviewer: string) {
             { id: "Counter", needs: [], role: "light", text: "Fix increment" },
           ],
         });
+      if (stage === "work" && failAssignment && model === reviewer)
+        return res.writeHead(503).end();
       if (stage === "work") content = draft;
       if (stage === "combine") content = JSON.stringify({ content: draft });
       if (

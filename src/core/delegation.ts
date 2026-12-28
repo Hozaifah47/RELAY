@@ -1468,7 +1468,9 @@ export class Delegation {
     t.status =
       failure === "cancelled" ? "cancelled" : failure ? "failed" : "completed";
     if (failure) t.output = "";
-    const failedCall = t.coordination?.calls.find((c) => c.status === "failed");
+    const failedCall = t.coordination?.calls.findLast(
+      (c) => c.status === "failed",
+    );
     if (failure && t.coordination) {
       if (failedCall)
         t.log.push(

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.30 · 2026-12-29
+
+- Start the next ready assignment when a local worker finishes. The team can use the other approved model while its preferred model is busy. A single-worker team stays sequential.
+- Allow one reassignment when a local worker is unavailable before replying. Keep both attempts in the receipt and keep planning, integration and final review on their selected models.
+
 - Clarify that the OpenCode setup helper finds a saved profile offline and cannot verify renewal. Test that an offline result cannot open a task even when a previous sign-in warning disappears.
 
 ## 0.1.0-alpha.29 · 2026-12-29

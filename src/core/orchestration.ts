@@ -152,78 +152,94 @@ export async function schedule(
   save: () => void,
   execute: (s: Step, lease: string) => Promise<void>,
   maximum: Team["limit"] = 2,
+  dispatch: "batch" | "continuous" = "batch",
 ) {
   const deadline = Date.now() + t.limits.seconds * 1000 - t.usage.elapsed;
-  while (t.steps.some((s) => s.status !== "succeeded")) {
-    signal.throwIfAborted();
-    if (Date.now() >= deadline) throw new Blocked("Time limit reached.");
-    for (const s of t.steps)
-      if (
-        s.status === "queued" &&
-        s.needs.every((id) =>
-          t.steps.some((a) => a.id === id && a.status === "succeeded"),
-        )
-      )
-        s.status = "ready";
-    const batch = t.steps
-      .filter((s) => s.status === "ready")
-      .slice(0, Math.min(t.limit, maximum));
-    if (!batch.length) throw new Blocked("Blocked dependency.");
-    save();
-    t.usage.peak = Math.max(t.usage.peak, batch.length);
-    const results = await Promise.allSettled(
-      batch.map(async (s) => {
-        for (let retries = 0; ; retries++) {
-          signal.throwIfAborted();
-          if (Date.now() >= deadline) throw new Blocked("Time limit reached.");
-          const lease = (s.lease = randomUUID());
-          s.attempts = (s.attempts ?? 0) + 1;
-          s.status = "running";
-          s.started = Date.now();
-          delete s.finished;
-          save();
-          try {
-            await execute(s, lease);
-            if (s.lease !== lease) throw new Blocked("Lease expired.");
-            if (Date.now() >= deadline)
-              throw new Blocked("Time limit reached.");
-            s.status = "succeeded";
-            return;
-          } catch (e) {
-            if (signal.aborted) {
-              s.status = "paused";
-              throw e;
-            }
-            const repair =
-              e instanceof Repairable && t.usage.repairs < t.limits.repairs;
-            if (repair) {
-              t.usage.repairs++;
-              retries = -1;
-            }
-            const retry =
-              repair || (e instanceof Transient && retries < t.limits.retries);
-            s.status = retry
-              ? "ready"
-              : e instanceof Blocked
-                ? "blocked"
-                : "failed";
-            (s.failures ??= []).push(
-              e instanceof Blocked || e instanceof Repairable
-                ? e.message
-                : e instanceof Transient
-                  ? "Transport interrupted"
-                  : "Verification or workspace conflict",
-            );
-            if (!retry) throw e;
-          } finally {
-            delete s.lease;
-            s.finished = Date.now();
-            save();
-          }
+  const capacity = Math.min(t.limit, maximum);
+  async function run(s: Step) {
+    for (let retries = 0; ; retries++) {
+      signal.throwIfAborted();
+      if (Date.now() >= deadline) throw new Blocked("Time limit reached.");
+      const lease = (s.lease = randomUUID());
+      s.attempts = (s.attempts ?? 0) + 1;
+      s.status = "running";
+      s.started = Date.now();
+      delete s.finished;
+      save();
+      try {
+        await execute(s, lease);
+        if (s.lease !== lease) throw new Blocked("Lease expired.");
+        if (Date.now() >= deadline) throw new Blocked("Time limit reached.");
+        s.status = "succeeded";
+        return;
+      } catch (e) {
+        if (signal.aborted) {
+          s.status = "paused";
+          throw e;
         }
-      }),
-    );
-    const error = results.find((r) => r.status === "rejected");
-    if (error) throw error.reason;
+        const repair =
+          e instanceof Repairable && t.usage.repairs < t.limits.repairs;
+        if (repair) {
+          t.usage.repairs++;
+          retries = -1;
+        }
+        const retry =
+          repair || (e instanceof Transient && retries < t.limits.retries);
+        s.status = retry
+          ? "ready"
+          : e instanceof Blocked
+            ? "blocked"
+            : "failed";
+        (s.failures ??= []).push(
+          e instanceof Blocked || e instanceof Repairable
+            ? e.message
+            : e instanceof Transient
+              ? "Transport interrupted"
+              : "Verification or workspace conflict",
+        );
+        if (!retry) throw e;
+      } finally {
+        delete s.lease;
+        s.finished = Date.now();
+        save();
+      }
+    }
+  }
+  const running = new Set<Promise<void>>();
+  let failure: { reason: unknown } | undefined;
+  try {
+    while (running.size || t.steps.some((s) => s.status !== "succeeded")) {
+      if (failure) throw failure.reason;
+      signal.throwIfAborted();
+      if (Date.now() >= deadline) throw new Blocked("Time limit reached.");
+      for (const s of t.steps)
+        if (
+          s.status === "queued" &&
+          s.needs.every((id) =>
+            t.steps.some((a) => a.id === id && a.status === "succeeded"),
+          )
+        )
+          s.status = "ready";
+      const ready = t.steps
+        .filter((s) => s.status === "ready")
+        .slice(0, capacity - running.size);
+      if (!running.size && !ready.length)
+        throw new Blocked("Blocked dependency.");
+      if (ready.length) save();
+      for (const step of ready) {
+        const job = run(step)
+          .catch((reason: unknown) => {
+            failure ??= { reason };
+          })
+          .finally(() => running.delete(job));
+        running.add(job);
+      }
+      t.usage.peak = Math.max(t.usage.peak, running.size);
+      if (dispatch === "continuous") await Promise.race(running);
+      else await Promise.all(running);
+    }
+    if (failure) throw failure.reason;
+  } finally {
+    await Promise.all(running);
   }
 }
