@@ -73,36 +73,43 @@ export async function counterFault(coder: string, reviewer: string) {
       )
         return res.writeHead(403).end();
       const combine = stage === "combine";
-      const upstream = await fetch(
-        "http://127.0.0.1:11434/v1/chat/completions",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          redirect: "error",
-          signal: stop.signal,
-          body: combine ? JSON.stringify({ ...request, stream: false }) : raw,
-        },
-      );
-      if (!upstream.ok || !upstream.body)
-        throw Error("Local model unavailable");
-      res.setHeader("Content-Type", "text/event-stream");
-      if (!combine) {
-        const reader = upstream.body.getReader();
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          res.write(value);
-        }
-        res.end();
-        return;
+      // The mission uses one worker. Release its model before loading the next.
+      const upstream = await fetch("http://127.0.0.1:11434/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        redirect: "error",
+        signal: stop.signal,
+        body: JSON.stringify({
+          model: request.model,
+          messages: request.messages,
+          stream: false,
+          keep_alive: 0,
+          format: request.response_format?.json_schema?.schema,
+          options: {
+            temperature: request.temperature,
+            num_predict: request.max_tokens,
+            num_ctx: 2048,
+            num_thread: 2,
+          },
+        }),
+      });
+      if (!upstream.ok) throw Error("Local model unavailable");
+      const reply = await upstream.json();
+      if (
+        !reply.done ||
+        reply.done_reason !== "stop" ||
+        typeof reply.message?.content !== "string"
+      )
+        throw Error("Incomplete model reply");
+      let content = reply.message.content;
+      if (combine) {
+        if (injected) throw Error("Repeated combination");
+        const draft = JSON.parse(content);
+        content = JSON.stringify({ content: omitDecrement(draft.content) });
+        injected = true;
+        console.log("Removed decrement from the first combined draft");
       }
-      const { choices } = await upstream.json();
-      if (injected || choices[0].finish_reason !== "stop")
-        throw Error("Incomplete or repeated combination");
-      const draft = JSON.parse(choices[0].message.content);
-      const content = JSON.stringify({ content: omitDecrement(draft.content) });
-      injected = true;
-      console.log("Removed decrement from the first combined draft");
+      res.setHeader("Content-Type", "text/event-stream");
       res.end(
         "data: " +
           JSON.stringify({

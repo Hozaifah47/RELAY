@@ -1,3 +1,4 @@
+import { reviewExports } from "./export-review";
 import { MissionChats } from "./mission-chats";
 import { ConversationService } from "./conversation";
 import { chatModel, type ChatStart } from "../shared/conversation";
@@ -1226,14 +1227,19 @@ export class Delegation {
       },
       verify: async (text, signal) => {
         check();
-        if (!job.edit) return;
+        if (!job.edit) return {};
+        let file;
         try {
-          await checkSyntax(job.edit.original.path, text);
+          file = await checkSyntax(job.edit.original.path, text);
         } catch {
-          return "Return valid source for the requested file type without Markdown fences.";
+          return {
+            issue:
+              "Return valid source for the requested file type without Markdown fences.",
+          };
         }
         check();
-        if (!draft.check) return;
+        const exportsInAnswer = reviewExports(draft.goal, file);
+        if (!draft.check) return { exportsInAnswer };
         policy.reviewed(
           {
             project: t.project,
@@ -1257,8 +1263,12 @@ export class Delegation {
         check();
         if (results.some((result) => result !== "passed")) {
           t.log.push("Local function check failed.");
-          return "A private function check failed. Recheck the requested behavior and exports.";
+          return {
+            issue:
+              "A private function check failed. Recheck the requested behavior and exports.",
+          };
         }
+        return { exportsInAnswer };
       },
     });
   }

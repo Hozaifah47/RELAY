@@ -175,7 +175,7 @@ export async function checkSyntax(path: string, text: string) {
     return;
   }
   const { parse } = await import("@babel/parser");
-  parse(text, {
+  return parse(text, {
     sourceType:
       ext === ".mjs" ? "module" : ext === ".cjs" ? "commonjs" : "unambiguous",
     plugins: [

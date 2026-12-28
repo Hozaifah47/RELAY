@@ -124,12 +124,14 @@ RELAY_TEST_MISSION=1 RELAY_TEST_OLLAMA=1 RELAY_TEST_REPAIR=1 \
 
 Both modes check that the preview and completed edit belong to the same mission and that the mission turn omits the source answer. The [scripted reviewer](../tests/e2e/counter-reviewer.ts) rejects requests containing the private check values and pauses the repair response until the test confirms the draft is withheld. The Ollama run relies on the models to produce the rejection and repair.
 
-When a correct first draft skips the repair path, run a separate controlled experiment. Replace `RELAY_TEST_REPAIR=1` in the Ollama command with `RELAY_TEST_COUNTER_FAULT=1`. The [test-only loopback server](../tests/e2e/counter-fault.ts) requests a complete module, removes the separate `decrement` export from the combined draft and forwards all reviews and repairs unchanged. The test fails if the export cannot be removed. Record this as an injected fault, separately from unassisted repair.
+For goals that mention exports and name functions as `function name(...)`, RELAY compares those names with the replacement module’s public exports. If any are absent, the local reviewer sees the [parsed inventory](../src/core/export-review.ts) alongside the draft. The reviewer decides which names the goal actually requires. Ambiguous cases such as wildcard re-exports and large inventories skip this hint. A name alone cannot establish correct behavior. Keep private cases for every important function.
 
-To verify that a second private check catches the same omission before model review, run the following from the project root with both models available. It uses the installed alpha.28 launcher and a disposable project.
+When a correct first draft skips the repair path, run a separate controlled experiment. Replace `RELAY_TEST_REPAIR=1` in the Ollama command with `RELAY_TEST_COUNTER_FAULT=1`. The [test-only loopback server](../tests/e2e/counter-fault.ts) requests a complete module, removes the separate `decrement` export from the combined draft and forwards all reviews and repairs unchanged. The test fails if the export cannot be removed. Record this as an injected fault, separately from unassisted repair. Both fault modes use Ollama’s local chat API with a 2,048-token context, two CPU threads and immediate model unload after each turn. These settings apply only to the counter experiment.
+
+To verify that a second private check catches the same omission before model review, run the following from the project root with both models available. It uses the installed alpha.29 launcher and a disposable project.
 
 ```bash
-RELAY_BINARY="$PWD/release/desktop-alpha.28/relay-ember" \
+RELAY_BINARY="$PWD/release/desktop-alpha.29/relay-ember" \
   RELAY_TEST_MISSION=1 RELAY_TEST_OLLAMA=1 \
   RELAY_TEST_REVIEWER=dolphin-phi:latest RELAY_TEST_COUNTER_FAULT=private \
   bash scripts/test-ember-x11.sh team-code.spec.ts --reporter=list

@@ -273,7 +273,15 @@ test(title, async () => {
           expect(task?.log).toContain("Local function check failed.");
           expect(team?.feedback).toMatch(/private function check failed/i);
           expect(team?.calls.some((c) => c.stage === "review")).toBe(false);
-        } else expect(team?.feedback).toMatch(/decrement/i);
+        } else {
+          expect(team?.feedback).toMatch(/decrement/i);
+          if (seeded) {
+            expect(team?.feedback).toMatch(/missing export[: ]+decrement\b/i);
+            expect(team?.feedback).not.toMatch(
+              /missing (?:export[: ]+(?:for )?)?(?:function )?[`"']?increment\b/i,
+            );
+          }
+        }
         expect(task?.output).toBe("");
         expect(await readFile(file, "utf8")).toBe(original);
         expect(await button("Review edit").isVisible()).toBe(false);

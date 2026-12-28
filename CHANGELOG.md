@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.29 · 2026-12-29
+
+- Give the local team reviewer a list of present exports and absent function names when the proposed module appears to omit part of the goal. Private cases stay local.
+- Unload each local model between turns in the controlled counter test to reduce memory pressure.
+
 ## 0.1.0-alpha.28 · 2026-12-29
 
 - Check up to six cases across multiple exports in one JavaScript edit. Keep cases local, show each export in approvals and withhold edits that fail any case.

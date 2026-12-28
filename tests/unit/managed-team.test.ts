@@ -34,6 +34,7 @@ const jobs = [
 ];
 type Input = {
   stage: string;
+  exportsInAnswer?: { present: string[]; absent: string[] };
   assignment?: string;
   prerequisites?: unknown[];
   answer?: string;
@@ -533,6 +534,54 @@ it.each(["exhausted", "revoked", "file changed", "second repair accepted"])(
     );
   },
 );
+it("gives only the peer the parsed inventory, then clears it when the missing export returns", async () => {
+  const root = join(home, "project"),
+    file = join(root, "clock.mjs");
+  mkdirSync(root);
+  const original = "export const advance=x=>x-1;";
+  const partial = "export const advance=x=>x+1;";
+  const fixed = partial + "\nexport const rewind=x=>x-1;";
+  writeFileSync(file, original);
+  const project = (await core.handle({ op: "pick", args: {} }, root)).project!;
+  respond = (i) =>
+    i.stage === "combine"
+      ? JSON.stringify({ content: partial })
+      : i.stage === "repair"
+        ? JSON.stringify({ content: fixed })
+        : i.stage === "review"
+          ? JSON.stringify({
+              defects: i.answer === partial ? ["Missing rewind"] : [],
+            })
+          : normal(i);
+  const task = await agents.preview(
+    {
+      ...draft,
+      project,
+      file: "edit",
+      goal: "Export function advance(x) and function rewind(x).",
+      check: { name: "advance", cases: [{ args: [7741], expected: 7742 }] },
+    },
+    signal,
+    undefined,
+    { project, file, expires: Date.now() + 60000 },
+  );
+  await run(task);
+  expect(task.coordination?.verdict).toBe("accepted");
+  expect(sent.filter((i) => i.exportsInAnswer)).toEqual([
+    expect.objectContaining({
+      provider: peer.provider,
+      stage: "review",
+      exportsInAnswer: { present: ["advance"], absent: ["rewind"] },
+      answer: partial,
+    }),
+  ]);
+  expect(sent.filter((i) => i.stage === "review").map((i) => i.answer)).toEqual(
+    [partial, fixed],
+  );
+  expect(JSON.stringify(sent)).not.toMatch(/7741|7742/);
+  expect(readFileSync(file, "utf8")).toBe(original);
+});
+
 it("repairs a missing second export before review without sharing private cases", async () => {
   const root = join(home, "project"),
     file = join(root, "counter.js");
