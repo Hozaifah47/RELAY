@@ -1,5 +1,15 @@
 # RELAY · alpha.29
 
+## 29 December 2026 · Offline OpenCode renewal evidence
+
+**Phase 10 remains open.** Tested main commit `37be6c150283d4a8e7f06f1f1505151010ed3b32`. The [setup helper](../scripts/login-opencode.mjs) now says renewal is unverified. The [installed CLI test](../tests/contract/opencode-events.test.ts) found that OpenCode 2.2.7 reported a warning on a simulated `invalid_grant` while running. After shutdown, standalone offline status listed the connection without a warning on both the original disposable profile and a database copy. Successful issuance, HTTP 403 and disconnect also produced no offline warning. RELAY rejected all four reports before opening a task.
+
+- `node_modules/.bin/vitest run tests/contract/opencode-{events,login}.test.ts --maxWorkers=1 --reporter=verbose` passed 10 cases with Bubblewrap and simulated services. No real account, external submission or local model inference ran in this checkpoint. Packaged CLI and Antigravity scenarios used fixtures.
+- Clean main with Node 24.24.0 and offline dependencies passed 442 tests via `npm test -- --maxWorkers=1`. `npm run bench:team` measured 268 and 230 ms. `npm run bench:og` found 3/3 targets in 1,204 nodes with 10/11 cache hits and an 8.05 ms warm median. `npm run verify:foundation` passed runtime, types, lint, formatting, builds, 24 focused checks and 30 desktop tests with 15 conditional skips.
+- `SOURCE_DATE_EPOCH=1798497370 npm run dist:linux:repro` with the verified Electron archive produced matching AppImages with SHA-256 `fad52c568a1643f6bd540f5b41637b8847fcff57b982924b73b4c90988dced93`. The extracted AppRun passed the standalone offline check and 17 packaged tests on private X11. The extracted files matched the installed alpha.29 directory after the same sandbox helper setup. The terminal helper runs outside the package. No launcher or profile change was needed.
+
+Next, see [remaining Phase 10 checks](ROADMAP.md#remaining-phase-10-checks). The [public API](https://opencode.ai/docs/build/api) and [provider guide](https://opencode.ai/docs/cli/providers/) reviewed again on 29 December gave no supported non-secret way to bind renewal to the credential a task presents. Keep native account tasks disabled until that proof is available. Avoid repeating a live login to resolve this limitation. The current host has one Wayland display. Run the [attended Ember check](EMBER-REVIEW.md#physical-monitors) when two physical displays and a composited Xorg session are available. Storage automation remains paused.
+
 ## 29 December 2026 · Export review in mission chat
 
 **Phase 10 remains open.** Tested main commit `6f1b1ee941ef30ec66a51c67886bf299499e7493`. The [reviewer](../src/core/managed-team.ts) gets a [parsed comparison](../src/core/export-review.ts) when a proposed module lacks a function name mentioned in an export goal. The model decides whether the name is required. Keep private checks for every important behavior. The comparison skips ambiguous and oversized inventories.

@@ -18,6 +18,8 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 
 ## Phase 10
 
+- [x] [Compare OpenCode offline status after restart](STATUS.md#29-december-2026--offline-opencode-renewal-evidence). Confirm a rejected renewal can lose its warning on both a database copy and the original profile. Reject every standalone status report before opening a native task.
+
 - [x] [Verify mission edit repair](STATUS.md#28-december-2026--mission-edit-repair) with installed Codex and OpenCode using scripted replies. Check approval, Apply, Undo and restart.
 - [x] [Ship alpha.28](STATUS.md#29-december-2026--private-export-checks). Verify private checks across exports and a real local repair of an injected omission through installed Codex and OpenCode, including Apply, Undo and restart.
 - [x] [Verify alpha.29 reviewer-requested repair](STATUS.md#29-december-2026--export-review-in-mission-chat). The local reviewer used a parsed export inventory to identify an injected omission with only the other function checked privately. Verify repair, peer approval, Apply, Undo and restart on the installed launcher.
