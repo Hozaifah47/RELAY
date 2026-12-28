@@ -309,7 +309,9 @@ export const request = z
   .superRefine((data, ctx) => {
     const sourcePick =
       data.op === "agentPreview" &&
-      commands.agentPreview.safeParse(data.args).data?.file === "edit";
+      ["edit", "inspect"].includes(
+        commands.agentPreview.safeParse(data.args).data?.file ?? "",
+      );
     if (
       (reviewedTools.has(data.op) || sourcePick) !== !!data.review ||
       (data.review &&

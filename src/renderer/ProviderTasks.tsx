@@ -7,6 +7,7 @@ import {
   codexInstructions,
   deliveryNote,
   localPartners,
+  localCli,
   planningModels,
   planningPrompt,
   teamLimits,
@@ -234,6 +235,69 @@ function EditAction({
   );
 }
 
+function Handoff({ task, data, run }: Controls & { task: Task }) {
+  const [summary, setSummary] = useState(task.output);
+  const [model, setModel] = useState("");
+  const project = data.project;
+  if (!project || task.project !== project || !task.inspection) return null;
+  const codex = data.delegation?.catalogs.find(
+    (c) => c.provider === "Codex" && localCli(c, "codex"),
+  );
+  return (
+    <details>
+      <summary>Hand off to Codex</summary>
+      <p>
+        Keep only the details Codex needs. The summary and{" "}
+        <code>{task.inspection}</code> will go to a new session. Remove any
+        private text or code before sending.
+      </p>
+      <label>
+        Handoff summary
+        <textarea
+          rows={4}
+          value={summary}
+          onChange={(e) => setSummary(e.target.value)}
+        />
+      </label>
+      <small>{summary.trim().length} / 1600 characters</small>
+      <label>
+        Codex model
+        <select value={model} onChange={(e) => setModel(e.target.value)}>
+          <option value="">
+            {codex ? "Choose a local model" : "Check Codex models first"}
+          </option>
+          {codex?.models.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.id}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        disabled={
+          data.gateway?.localOnly !== false ||
+          !codex?.models.some((m) => m.id === model) ||
+          !summary.trim() ||
+          summary.trim().length > 1600
+        }
+        onClick={() =>
+          run(
+            window.relay.agentPreview({
+              project,
+              role: "auto",
+              goal: summary,
+              handoffFrom: task.id,
+              preferred: { provider: "Codex", id: model },
+            }),
+          )
+        }
+      >
+        Preview handoff
+      </button>
+    </details>
+  );
+}
+
 export function ProviderTasks({
   data,
   run,
@@ -266,6 +330,12 @@ export function ProviderTasks({
   const preferred = models.find(
     (m) => JSON.stringify([m.provider, m.id]) === choice,
   );
+  const inspectable =
+    project &&
+    preferred?.provider === "OpenCode" &&
+    state.catalogs.some(
+      (c) => c.provider === preferred.provider && localCli(c, "opencode"),
+    );
   const account = state.catalogs.some(
     (c) => c.cliAccount && c.provider === preferred?.provider,
   );
@@ -462,7 +532,13 @@ export function ProviderTasks({
             </label>
             <label>
               Preferred model
-              <select value={choice} onChange={(e) => choose(e.target.value)}>
+              <select
+                value={choice}
+                onChange={(e) => {
+                  choose(e.target.value);
+                  if (output === "inspect") setOutput(undefined);
+                }}
+              >
                 <option value="">Let RELAY choose</option>
                 {models.map((m) => (
                   <option
@@ -490,18 +566,27 @@ export function ProviderTasks({
                 value={output ?? ""}
                 onChange={(e) => {
                   setForm(undefined);
+                  if (e.target.value === "inspect") {
+                    select("");
+                    edit("");
+                  }
                   setOutput(
-                    e.target.value === "review"
-                      ? "review"
-                      : e.target.value === "automatic"
-                        ? "automatic"
-                        : e.target.value === "edit"
-                          ? "edit"
-                          : undefined,
+                    e.target.value === "inspect"
+                      ? "inspect"
+                      : e.target.value === "review"
+                        ? "review"
+                        : e.target.value === "automatic"
+                          ? "automatic"
+                          : e.target.value === "edit"
+                            ? "edit"
+                            : undefined,
                   );
                 }}
               >
                 <option value="">Reply only</option>
+                {inspectable && (
+                  <option value="inspect">Inspect source · OpenCode</option>
+                )}
                 <option value="review">Markdown · review before saving</option>
                 <option value="edit">Source edit · review changes</option>
                 {data.permissions?.mode === "Autopilot" && (
@@ -521,7 +606,14 @@ export function ProviderTasks({
               <SourceChecks form={form} update={setForm} />
             </>
           )}
-          {!!data.graphs?.length && (
+          {output === "inspect" && (
+            <p>
+              Choose one JS, TS or JSON file up to 8 KiB for read-only
+              inspection. You can review the findings before sharing a summary
+              with Codex.
+            </p>
+          )}
+          {output !== "inspect" && !!data.graphs?.length && (
             <label>
               World Tree context
               <select
@@ -551,6 +643,8 @@ export function ProviderTasks({
           <button
             disabled={
               local ||
+              (output === "inspect" &&
+                (!inspectable || data.permissions?.mode === "Observe")) ||
               (!account &&
                 output === "edit" &&
                 (!project ||
@@ -591,7 +685,7 @@ export function ProviderTasks({
               );
             }}
           >
-            {!account && output === "edit"
+            {!account && (output === "edit" || output === "inspect")
               ? "Choose source and preview"
               : "Preview agent task"}
           </button>
@@ -663,6 +757,15 @@ export function ProviderTasks({
                   {codexBase} {codexInstructions}
                 </p>
               )}
+            {t.inspection && <p>Read-only inspection · {t.inspection}</p>}
+            {t.handoff && (
+              <p>
+                OpenCode → Codex ·{" "}
+                {t.status === "completed"
+                  ? "Open F3 Memory → Agent handoffs to see exactly what was sent."
+                  : "Summary and relative path only"}
+              </p>
+            )}
             {t.wire && <pre>{t.wire}</pre>}
             <LocalTeam
               task={t}
@@ -720,6 +823,9 @@ export function ProviderTasks({
             )}
             {t.output && (!t.edit || t.status === "running") && (
               <pre>{t.output}</pre>
+            )}
+            {t.inspection && t.status === "completed" && (
+              <Handoff task={t} data={data} run={run} />
             )}
             <div className={s.row}>
               {project && t.edit && (

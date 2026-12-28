@@ -267,6 +267,11 @@ function Memory({
   const doc = data.graphs?.find(
     (d) => d.documentId === graph?.documentId && d.revision === graph?.revision,
   );
+  const deliveries =
+    data.delegation?.tasks.filter(
+      (t) =>
+        t.project === data.project && t.handoff && t.status === "completed",
+    ) ?? [];
   if (doc && graph)
     return (
       <GraphMemory
@@ -291,6 +296,26 @@ function Memory({
           ? "Yggdrasil"
           : "Memory"}
       </h1>
+      {deliveries.length > 0 && (
+        <section aria-label="Agent handoffs">
+          <h2>Agent handoffs</h2>
+          <p>
+            Each entry shows the exact request that received a reply. Dismissing
+            the Codex task clears its entry.
+          </p>
+          {deliveries.map((t) => (
+            <details key={t.id}>
+              <summary>
+                OpenCode → Codex · {t.model.id} · {t.id.slice(0, 8)}
+              </summary>
+              <small>
+                Inspection {t.handoff!.from.slice(0, 8)} · Reply received
+              </small>
+              <pre>{t.handoff!.packet}</pre>
+            </details>
+          ))}
+        </section>
+      )}
       {data.graphApprovalNeeded && (
         <p>
           This folder has note access only. Choose it again with the folder
@@ -1479,7 +1504,7 @@ export function App() {
           )}
           {page === "Memory" && !mapped && recipient && (
             <div className={s.row}>
-              <p>{recipient} · No confirmed context delivery.</p>
+              <p>{recipient} · No confirmed context delivery from Yggdrasil.</p>
               <button onClick={() => go(previous.current)}>
                 Return to {previous.current}
               </button>

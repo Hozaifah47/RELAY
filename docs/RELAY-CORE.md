@@ -37,6 +37,19 @@ Choose **Team** from Core to preview a text task. The workspace connection is se
 
 **Recent tasks** appears after a task ends. It shows up to ten records for the current workspace across restarts. Match the short ID to the task, then check the model, start time, role, result and reported tokens. Prompts and answers stay out of this log. Keep a copy of any task output you need before closing. An interrupted record means RELAY could not confirm the outcome. Check what happened before sending again. Revoking a folder removes its records.
 
+### Hand off an inspection to Codex
+
+Use this when OpenCode should see a source file and Codex should receive only the findings you choose to share. Start with a disposable folder containing `src/counter.js` and a second unrelated file. A useful example for the counter is `export const increment = x => x - 1;`.
+
+1. Choose the folder. In Supervised or Autopilot mode, follow [Local CLI tasks](#local-cli-tasks) to check both installed CLIs. Choose **OpenCode** and a local model under **Preferred model**. Ask it to explain the error in `increment`.
+2. Under **Task output** choose **Inspect source · OpenCode**. Choose the file, check the full request and select **Review send**. Only that file is attached. Neither agent can browse the folder or apply edits in this workflow.
+3. Open **Hand off to Codex** under the completed inspection. Edit **Handoff summary** to remove code, sensitive text and any instructions you do not want to pass on. Include what you want Codex to do next. Choose a local **Codex model**. **Preview handoff** creates a separate request. Check the exact summary and project-relative path in the preview and confirm **Review send**. A path names the file without granting access.
+4. Follow **Inspect** and **Handoff** in the terminal. After a successful Codex reply, press **F3** and open the matching **Agent handoffs** entry to see the delivered JSON. The active task holds the packet. Dismissing it, switching workspaces, eviction from the eight-task list or restarting clears that view. Recent tasks keeps metadata only.
+
+A changed file, revoked access or dismissal of the original inspection before submission invalidates the handoff. Start again from inspection. A failed or interrupted send may have reached the endpoint. Check before sending again. A server may log both requests even though the CLI sessions are separate.
+
+To repeat the [desktop check](../tests/e2e/handoff.spec.ts) with disposable files and simulated model replies, run `RELAY_TEST_CLI=1 bash scripts/test-ember-x11.sh handoff.spec.ts --reporter=list` after building. Both CLIs must be installed. Adding `RELAY_TEST_OLLAMA=1` uses local Qwen 2.5 Coder 3B for both requests. The test forwards only the recorded messages to the local Ollama chat endpoint, requests a short response and releases the model after each call. Check available memory before enabling inference.
+
 ### Coordinate a team
 
 1. Choose **Settings → Execution mode → Autopilot**. Follow [Local CLI tasks](#local-cli-tasks) to enable the workspace gateway and check Codex and OpenCode. Use a trusted loopback endpoint that supports streaming and JSON schema output. Refresh the catalog if a preview expires.

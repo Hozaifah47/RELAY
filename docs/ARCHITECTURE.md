@@ -106,6 +106,14 @@ The worker checks the reviewed text against the CLI request. It builds the serve
 
 The [worker](../src/core/worker.ts) adds Codex-API and OpenCode-API only with explicit launch configuration, a compatible HTTPS service and a key. [Delegation](../src/core/delegation.ts) requires the selected provider and model, applies the service and runtime restrictions, and rejects personal use. The [compatible adapter](../src/core/adapters/compatible.ts) keeps the key private, rejects redirects, filters model identifiers containing the key and checks streamed text across fragment boundaries for an exact key echo. A malicious service could encode or retain data. Only use a trusted service.
 
+### Reviewed handoff
+
+OpenCode uses the existing ACP client. Codex uses the isolated App Server. The [ACP registry](https://github.com/agentclientprotocol/registry/blob/main/.protocol-matrix/latest.md) checks initialization. This does not establish that the client can enforce project isolation, approved text or disabled tools. The [Codex ACP adapter](https://github.com/agentclientprotocol/codex-acp) wraps App Server. Any future transport change needs equivalent checks before it handles approved text. Antigravity retains its independent strict policy.
+
+[Delegation](../src/core/delegation.ts) binds an inspection to a native source selection, an approved project and a checked OpenCode loopback model. It uses the same source validation and permission checks as edits, without staging a change. A handoff references a completed inspection by ID. RELAY derives the path from the snapshot and builds a new request containing exactly `summary` and `paths`. The operator can edit the summary, including removing any quoted source. The worker rejects caller-supplied paths, project changes, source drift, additional context, automatic fallback, team coordination and account destinations. Each request needs its own native approval.
+
+The Agent handoffs section in F3 Memory shows the approved packet only for a completed Codex task in the active project. It does not claim a graph retrieval or mark Yggdrasil nodes. A completed reply confirms the CLI turn, not that a model understood or retained the summary. The two tasks leave metadata receipts without text or source paths. The [desktop check](../tests/e2e/handoff.spec.ts) compares the second model request with the preview and the displayed handoff.
+
 ### Reviewed OpenCode sessions
 
 For local and API tasks the [ACP client](../src/core/adapters/acp.ts) requires exactly one `relay` mode and one `relay/reviewed` model selection. A separate current mode, if present, must agree. These are internal bridge settings. The worker sends the reviewed model ID to the chosen endpoint. Each bridge accepts one turn.

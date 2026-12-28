@@ -1,4 +1,5 @@
 import { exercises } from "../shared/build";
+import type { Task } from "../shared/delegation";
 import type { Layout, Snapshot } from "../shared/protocol";
 import { webPage } from "../shared/tools";
 export type View = Layout["view"];
@@ -83,6 +84,11 @@ export function parse(raw: string): Intent {
   }
   return { kind: "plan", text };
 }
+function taskLabel(t: Task) {
+  return (
+    (t.inspection ? "Inspect · " : t.handoff ? "Handoff · " : "") + t.model.id
+  );
+}
 export function processes(data: Snapshot) {
   const a = data.agent,
     t = data.team;
@@ -106,7 +112,7 @@ export function processes(data: Snapshot) {
       return [
         {
           name: t.coordination ? "Team" : t.model.provider,
-          task: t.model.id,
+          task: taskLabel(t),
           state: t.status,
           tokens: t.tokens,
           started: t.created,
@@ -186,7 +192,7 @@ export function events(data: Snapshot) {
       {
         who: t.coordination ? "Team" : t.model.provider,
         time: t.finished ?? t.created,
-        text: t.model.id + " · " + (t.failure ?? t.status),
+        text: taskLabel(t) + " · " + (t.failure ?? t.status),
       },
       ...(t.coordination?.calls ?? []).map((c) => ({
         who: c.model.provider,

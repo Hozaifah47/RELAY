@@ -125,7 +125,8 @@ export const taskDraft = z
     ...scope,
     teamOnly: z.literal(true).optional(),
     check: sourceCheck.optional(),
-    file: fileMode.or(z.literal("edit")).optional(),
+    file: fileMode.or(z.enum(["edit", "inspect"])).optional(),
+    handoffFrom: z.uuid().optional(),
     goal: prompt,
     role: roles,
     preferred: preference.optional(),
@@ -133,7 +134,18 @@ export const taskDraft = z
       .pick({ documentId: true, revision: true, ids: true })
       .optional(),
   })
-  .refine((d) => !d.check || d.file === "edit");
+  .refine((d) => !d.check || d.file === "edit")
+  .refine((d) => {
+    if (!d.handoffFrom && d.file !== "inspect") return true;
+    return (
+      !!d.project &&
+      !d.graph &&
+      !d.teamOnly &&
+      (d.handoffFrom
+        ? !d.file && d.preferred?.provider === "Codex"
+        : d.preferred?.provider === "OpenCode")
+    );
+  });
 export type TaskDraft = z.infer<typeof taskDraft>;
 export const suggestion = z.strictObject({
   node: z.string().max(191),
@@ -227,6 +239,10 @@ export const task = z.strictObject({
   status: z.enum(["preview", "running", "completed", "cancelled", "failed"]),
   digest: z.string(),
   wire: z.string().optional(),
+  inspection: z.string().min(1).max(4096).optional(),
+  handoff: z
+    .strictObject({ from: z.uuid(), packet: z.string().max(32000) })
+    .optional(),
   output: z.string().max(32768),
   tokens: z.number().optional(),
   estimate: z.number(),
@@ -237,13 +253,25 @@ export const task = z.strictObject({
   saved: z.boolean().optional(),
 });
 export type Task = z.infer<typeof task>;
+const loopback = /^https?:\/\/(127\.0\.0\.1|\[::1\])(:\d+)?\/v1$/;
+export function localCli(c: Catalog | undefined, name: "opencode" | "codex") {
+  return (
+    c?.cli === name &&
+    !manualCli(c) &&
+    canSend(c) &&
+    !!c.endpoint &&
+    loopback.test(c.endpoint)
+  );
+}
 export function localPartners(t: Task, catalogs: Catalog[]) {
   const lead = catalogs.find((c) => c.provider === t.model.provider);
   if (
     t.turn ||
+    t.handoff ||
+    t.inspection ||
     t.file?.mode === "automatic" ||
     !lead?.endpoint ||
-    !/^https?:\/\/(127\.0\.0\.1|\[::1\])(:\d+)?\/v1$/.test(lead.endpoint)
+    !loopback.test(lead.endpoint)
   )
     return [];
   const choices = catalogs

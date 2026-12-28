@@ -583,3 +583,117 @@ it.each(["raw", "fenced", "prose", "multiple"] as const)(
     expect(readFileSync(file, "utf8")).toBe(original);
   },
 );
+
+it.each([
+  "sent",
+  "changed",
+  "dismissed",
+  "revoked",
+  "wrong model",
+  "remote",
+  "forged",
+  "failed",
+])(
+  "limits the inspection handoff to the approved summary and path (%s)",
+  async (scenario) => {
+    catalogs[0].cli = "codex";
+    catalogs[1].cli = "opencode";
+    if (scenario === "remote")
+      catalogs[0].endpoint = "https://example.invalid/v1";
+    agents = new Delegation(core, catalogs.map(adapter));
+    const root = join(home, "demo");
+    mkdirSync(join(root, "src"), { recursive: true });
+    const file = join(root, "src", "counter.js");
+    const source = "export const increment = x => x - 1; // SOURCE_ONLY";
+    writeFileSync(file, source);
+    const project = (await core.handle({ op: "pick", args: {} }, root))
+      .project!;
+    const inspect = {
+      ...draft,
+      project,
+      file: "inspect" as const,
+      preferred: peer,
+    };
+    const review = { project, file, expires: Date.now() + 60000 };
+    await expect(agents.preview(inspect, signal)).rejects.toThrow();
+    const first = await agents.preview(inspect, signal, undefined, review);
+    expect(first.inspection).toBe("src/counter.js");
+    expect(first.edit).toBeUndefined();
+    expect(JSON.parse(first.wire!).source.text).toBe(source);
+    respond = () => "Increment subtracts. RESPONSE_ONLY";
+    const summary = "Increment should add one.";
+    const handoff = { ...draft, project, goal: summary, handoffFrom: first.id };
+    await expect(agents.preview(handoff, signal)).rejects.toThrow();
+    await expect(
+      agents.dispatch(first.id, first.digest, signal, undefined, lead),
+    ).rejects.toThrow();
+    const send = async (task: Task) => {
+      await agents.dispatch(task.id, task.digest, signal);
+      await vi.waitFor(() => expect(task.status).not.toBe("running"));
+      delegation.parse(agents.state);
+      await expect(
+        agents.publish(task.id, task.digest, signal),
+      ).rejects.toThrow("No pending draft");
+    };
+    await send(first);
+    expect(first.status).toBe("completed");
+    if (
+      scenario === "wrong model" ||
+      scenario === "remote" ||
+      scenario === "forged"
+    ) {
+      if (scenario === "wrong model")
+        handoff.preferred = { ...lead, id: "absent" };
+      if (scenario === "forged") handoff.handoffFrom = randomUUID();
+      await expect(agents.preview(handoff, signal)).rejects.toThrow();
+      expect(sent).toHaveLength(1);
+      return;
+    }
+    for (const extra of [
+      { file: "review" },
+      { teamOnly: true },
+      { preferred: peer },
+      { paths: ["../other.js"] },
+    ])
+      await expect(
+        agents.preview({ ...handoff, ...extra } as typeof handoff, signal),
+      ).rejects.toThrow();
+    const next = await agents.preview(handoff, signal);
+    const expected = JSON.stringify({ summary, paths: ["src/counter.js"] });
+    expect(next.wire).toBe(expected);
+    expect(next.handoff).toEqual({ from: first.id, packet: expected });
+    await expect(
+      agents.dispatch(next.id, next.digest, signal, undefined, peer),
+    ).rejects.toThrow();
+    await expect(
+      agents.dispatch(next.id, first.digest, signal),
+    ).rejects.toThrow();
+    if (scenario === "changed") writeFileSync(file, source + " // changed");
+    if (scenario === "dismissed") agents.cancel(first.id);
+    if (scenario === "revoked")
+      core.authority.block(project, "context", "Codex");
+    if (scenario === "sent" || scenario === "failed") {
+      respond = () => {
+        if (scenario === "failed") throw new ModelError("unavailable");
+        return "Add one.";
+      };
+      await send(next);
+      expect(next.status).toBe(scenario === "failed" ? "failed" : "completed");
+      expect(sent[1]).toEqual({ provider: "Codex", ...JSON.parse(expected) });
+      expect(agents.state.tasks).toHaveLength(2);
+      expect(next.retryGoal).toBeUndefined();
+      await expect(
+        agents.dispatch(next.id, next.digest, signal),
+      ).rejects.toThrow();
+    } else {
+      await expect(send(next)).rejects.toThrow();
+      expect(sent).toHaveLength(1);
+    }
+    expect(readFileSync(file, "utf8")).toBe(
+      scenario === "changed" ? source + " // changed" : source,
+    );
+    expect(JSON.stringify(agents.state.history)).not.toMatch(
+      /SOURCE_ONLY|RESPONSE_ONLY|Increment|counter\.js/,
+    );
+  },
+);

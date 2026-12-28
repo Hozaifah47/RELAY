@@ -240,7 +240,8 @@ async function openWindow() {
       checkCaller();
       const cmd = validate(op, args);
       const pickingSource =
-        cmd.op === "agentPreview" && cmd.args.file === "edit";
+        cmd.op === "agentPreview" &&
+        (cmd.args.file === "edit" || cmd.args.file === "inspect");
       if (cmd.op === "runtimeBatch") return supervisor.batch();
       if (
         op.startsWith("policy") ||
@@ -562,6 +563,20 @@ ${t.wire}`
                           : "RELAY will withhold the prompt until the CLI reports zero tools. ") +
                         "The CLI has network access. The provider can retain the request and consume quota. Cost is unknown and Relay cannot enforce a billing cap. Only proceed with a quota-only account. Stop cannot recall submitted text.\n\n" +
                         t.wire;
+            if (t.inspection) {
+              if (!state.root || t.project !== state.project)
+                throw Error("Check the selected project.");
+              detail =
+                "Share the full contents of " +
+                JSON.stringify(join(state.root, t.inspection)) +
+                " with OpenCode for inspection only? Nothing goes to Codex until you approve a separate handoff.\n\n" +
+                detail;
+            }
+            if (t.handoff) {
+              detail =
+                "Send this summary and relative path to Codex? Check the summary for sensitive details. No source file or chat is attached.\n\n" +
+                detail;
+            }
             if (t.edit) {
               if (!state.root || t.project !== state.project || t.turn)
                 throw Error("Check the selected project.");
