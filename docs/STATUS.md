@@ -1,4 +1,23 @@
-# RELAY · alpha.26
+# RELAY · alpha.27 source · alpha.26 desktop
+
+## 28 December 2026 · Yggdrasil handoff
+
+**Phase 10 remains open. Development paused for handoff.** Resume from main. The tested application commit is `96c1eb61be3a0c45114cac432f40f6707a614d1f`. The owner’s trusted desktop shortcut still opens the verified **alpha.26** [mission chat build](#28-december-2026--mission-chats). Alpha.27 has not been installed. No profile, sign-in, Always connected preference or running app was changed during this handoff.
+
+### Resume here
+
+1. Separate the exercise-only part of [the Yggdrasil reader test](../tests/e2e/yggdrasil.spec.ts#L113) from the production scenario. I ran the whole file against the packaged app. After the normal map and List checks it called `window.relay.agentStart` to create a fixture task. [Production excludes that bridge](../src/shared/protocol.ts#L268). Keep it excluded. Preserve the acceptance check for switching readers and the production check for an empty profile. Use a supported production task for packaged reader switching.
+2. Verify the correction on a feature branch, integrate it and repeat checks from clean main. Rebuild the package. The disposable export was removed after verifying all 308 source files and checking inactivity. Use the [packaging instructions](../README.md) and record the new digest. Test the installed launcher before backing up and updating the shortcut under [the standing instructions](../AGENTS.md).
+3. Continue prioritizing the assistant and managed teams. Verify a mission edit and reviewer-requested repair with sufficient memory. Keep external planning offline pending explicit approval. A single Wayland monitor and 3.2 GiB of visible RAM limited this session. [Remaining Phase 10 checks](ROADMAP.md#remaining-phase-10-checks) include physical Xorg displays and supported OpenCode renewal evidence.
+
+### Alpha.27 verification
+
+- Refined the canopy and inspector at [1,366 × 768](screenshots/yggdrasil-1366.png) and [1,024 × 700](screenshots/yggdrasil-1024.png). Foliage uses separate deterministic variation so it cannot move the curve used to show confirmed delivery. The graph checks now cover visible playback rows and the token meter. Recipient, revision and acknowledgment requirements remain unchanged.
+- After Git fast-forward integration, all 104 remote heads checked were contained in main. Only the paused local storage branch remained separate. No stable tag was created.
+- Clean main used Node 24.24.0, `npm ci --offline`, `npm test -- --maxWorkers=1` (437 passed) and `npm run verify:foundation` (runtime, type, lint, format, build, 24 focused checks and 30 desktop cases passed, 15 conditional skips). Private X11 emitted transient window warnings. The earlier alpha.26 ObjectGraph timeout did not recur.
+- `npm run bench:team` measured 346 and 284 ms with fixtures. `npm run bench:og` retrieved 3/3 targets from 1,204 nodes with 297 of 54,693 tokens and an 11.21 ms warm median. On clean main the 1,000-node map opened in 253 ms and search plus focus took 116 ms.
+- `npm run dist:linux:repro` produced matching AppImages with SHA-256 `30ecd7a1421064a4b55c07e0ed7c5a55966fb606c116542f9f945b003775f0fa`. Standalone 125% launch, SQLite, FTS5, network sampling and clean exit passed.
+- With `RELAY_BINARY` set to the extracted AppRun, `RELAY_TEST_STANDALONE=1 RELAY_TEST_CLI=1 RELAY_TEST_OPENCODE=1 RELAY_TEST_MISSION=1 bash scripts/test-ember-x11.sh clean.spec.ts objectgraph.spec.ts yggdrasil.spec.ts core.spec.ts provider.spec.ts opencode.spec.ts handoff.spec.ts managed-team.spec.ts mission-chat.spec.ts --reporter=list` yielded **15 passed, 1 failed**. The failure is described above. Mission follow-ups, reviewed handoff, repair, ObjectGraph controls and the 1,000-node case passed. Installed Codex and OpenCode used simulated local replies. Antigravity used a test executable. No live accounts or real inference ran for alpha.27.
 
 ## 28 December 2026 · Mission chats
 

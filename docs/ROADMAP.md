@@ -18,12 +18,14 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 
 ## Phase 10
 
+- [ ] Resume the [alpha.27 handoff](STATUS.md#28-december-2026--yggdrasil-handoff). Separate the exercise-only reader switch from the packaged test, keep production bridges restricted, repeat clean verification and test the launcher before updating the desktop. Alpha.26 remains installed.
+
 - [x] Ship [alpha.26 mission chats](STATUS.md#28-december-2026--mission-chats) with separate workspace history, follow-ups, explicit strict Antigravity text selection and reviewed single-agent and team runs. Verify the packaged desktop and update the launcher.
 - [ ] Repeat a mission on a host with enough free RAM for local inference. Verify approved source edits and review in the mission conversation. Keep live external planning offline until separately approved.
 
 - [x] Verify [alpha.24](STATUS.md#28-december-2026--reviewed-handoffs) and install it on the desktop. Check a real local Qwen handoff with both installed CLIs.
 - [x] Let the owner prepare an editable task from a personal message without sharing the whole conversation. Preserve the draft while checking models and clear it on workspace changes.
-- [ ] Refine Yggdrasil canopy density and inspector spacing against the reference while keeping only confirmed branches highlighted.
+- [x] Refine Yggdrasil canopy density and inspector spacing against the reference while keeping only confirmed branches highlighted.
 
 - [x] Verify [reviewed OpenCode to Codex handoffs](RELAY-CORE.md#hand-off-an-inspection-to-codex) with installed CLIs. Check the approval boundary, exact relative path, terminal activity and confirmed delivery under F3 Memory.
 - [x] Put current reviews first in Team. Check Core shortcuts, keyboard focus, responsive handoff controls, Run history and the delivery view at 360 and 1,366 pixels.
