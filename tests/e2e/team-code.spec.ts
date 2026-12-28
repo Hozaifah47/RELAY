@@ -12,18 +12,30 @@ import { join, resolve } from "node:path";
 import { checkBehavior } from "../../src/core/source-check";
 import { launchDesktop } from "./harness";
 import { installClis } from "./installed-clis";
+import { counterReviewer } from "./counter-reviewer";
 
-const model = "qwen2.5-coder:3b";
-const reviewer = process.env.RELAY_TEST_REVIEWER;
-const repair = process.env.RELAY_TEST_REPAIR === "1";
+const mission = process.env.RELAY_TEST_MISSION === "1";
+const simulated =
+  mission &&
+  process.env.RELAY_TEST_CLI === "1" &&
+  process.env.RELAY_TEST_REPAIR !== "1" &&
+  !process.env.RELAY_TEST_REVIEWER &&
+  process.env.RELAY_TEST_OLLAMA !== "1";
+const model = simulated ? "fixture-coder" : "qwen2.5-coder:3b";
+const reviewer = simulated
+  ? "fixture-reviewer"
+  : process.env.RELAY_TEST_REVIEWER;
+const repair = simulated || process.env.RELAY_TEST_REPAIR === "1";
 const goal = repair
   ? "Build a counter module in two passes. Plan one task. In the first combined draft fix increment only. For final acceptance the file must provide BOTH named exports: increment(x) returns x + 1 and decrement(x) returns x - 1. Review the draft against the final API, checking for missing exports. In repair, implement the complete API."
   : "Fix increment so it adds one to its argument. Keep the existing export.";
-const title = repair
-  ? "repairs an incomplete counter after a real local reviewer requests changes"
-  : reviewer
-    ? "uses distinct local Codex and OpenCode models for a checked edit and restores the receipt"
-    : "checks a team edit with a strict planner fixture, installed CLIs and local Qwen";
+const title = simulated
+  ? "repairs a mission edit with installed CLIs and simulated local responses"
+  : repair
+    ? "repairs an incomplete counter after a real local reviewer requests changes"
+    : reviewer
+      ? "uses distinct local Codex and OpenCode models for a checked edit and restores the receipt"
+      : "checks a team edit with a strict planner fixture, installed CLIs and local Qwen";
 
 async function counterResults(source: string) {
   const results = [];
@@ -44,42 +56,46 @@ async function counterResults(source: string) {
 
 test(title, async () => {
   test.skip(
-    process.env.RELAY_TEST_OLLAMA !== "1",
+    !simulated && process.env.RELAY_TEST_OLLAMA !== "1",
     "Requires installed CLIs, cc and a local Qwen model",
   );
-  test.setTimeout(680000);
+  test.setTimeout(simulated ? 120000 : 680000);
   if (repair)
     expect(
       reviewer,
       "Set RELAY_TEST_REVIEWER to a second local model",
     ).toBeTruthy();
   if (reviewer) expect(reviewer).not.toBe(model);
-  const available = (await fetch("http://127.0.0.1:11434/api/tags", {
-    redirect: "error",
-  }).then((r) => r.json())) as {
-    models: {
-      name: string;
-      remote_host?: string;
-      remote_model?: string;
-      digest: string;
-    }[];
-  };
-  const local = (id: string) => {
-    const entry = available.models.find(
-      (m) => m.name === id && !m.remote_host && !m.remote_model,
-    );
-    expect(entry?.digest, "Missing local Ollama model " + id).toBeTruthy();
-    return entry!.digest;
-  };
-  const coderDigest = local(model);
-  if (reviewer) expect(local(reviewer)).not.toBe(coderDigest);
+  if (!simulated) {
+    const available = (await fetch("http://127.0.0.1:11434/api/tags", {
+      redirect: "error",
+    }).then((r) => r.json())) as {
+      models: {
+        name: string;
+        remote_host?: string;
+        remote_model?: string;
+        digest: string;
+      }[];
+    };
+    const local = (id: string) => {
+      const entry = available.models.find(
+        (m) => m.name === id && !m.remote_host && !m.remote_model,
+      );
+      expect(entry?.digest, "Missing local Ollama model " + id).toBeTruthy();
+      return entry!.digest;
+    };
+    const coderDigest = local(model);
+    if (reviewer) expect(local(reviewer)).not.toBe(coderDigest);
+  }
   const cache = resolve(".cache");
   await mkdir(cache, { recursive: true });
   const home = await mkdtemp(join(cache, "relay-team-code-"));
   const root = join(home, "project"),
     file = join(root, "counter.js");
   const original = "export const increment = x => x - 1;";
+  let fixture: Awaited<ReturnType<typeof counterReviewer>> | undefined;
   try {
+    if (simulated) fixture = await counterReviewer(model, reviewer!);
     await mkdir(root);
     await writeFile(file, original);
     await installClis(home, true);
@@ -98,7 +114,8 @@ test(title, async () => {
       ]);
       await chmod(join(home, ".local/bin/agy"), 0o700);
     }
-    const launch = () => launchDesktop(home, root, false, 11434);
+    const launch = () =>
+      launchDesktop(home, root, false, fixture?.port ?? 11434);
     let receipt;
     const { app, page, errors } = await launch();
     try {
@@ -164,16 +181,37 @@ test(title, async () => {
       if (!reviewer) await button("Check models and quota").click();
       await button("Check Codex models").click();
       await button("Check OpenCode models").click();
+      if (mission) {
+        const composer = page.locator("#relay-prompt");
+        await composer.fill("/core");
+        await composer.press("Enter");
+        await expect(
+          page.getByLabel("Message RELAY or enter a Mission goal"),
+        ).toBeVisible();
+        await composer.fill("/mission " + goal);
+        await composer.press("Enter");
+        await expect(composer).toHaveValue(goal);
+      }
       await main
         .getByLabel("Preferred model")
         .selectOption({ label: "Codex · " + model });
-      await main.getByRole("textbox", { name: "Task", exact: true }).fill(goal);
+      if (!mission)
+        await main
+          .getByRole("textbox", { name: "Task", exact: true })
+          .fill(goal);
       await main.getByLabel("Task output").selectOption("edit");
       await button("Add function check").click();
       await main.getByLabel("Export name").fill("increment");
       await main.getByLabel("Arguments 1").fill("[7741]");
       await main.getByLabel("Expected result 1").fill("7742");
       await button("Choose source and preview").click();
+      await expect(
+        main.getByText("Coordinate a team", { exact: true }),
+      ).toBeVisible();
+      const preview = await page.evaluate(async () =>
+        (await window.relay.agentStatus({})).delegation?.tasks.at(-1),
+      );
+      if (mission) expect(preview?.missionId).toBeTruthy();
       await main.getByText("Coordinate a team", { exact: true }).press("Enter");
       if (!reviewer)
         await main.getByLabel("Team lead").selectOption({
@@ -213,6 +251,7 @@ test(title, async () => {
         expect(task?.output).toBe("");
         expect(await readFile(file, "utf8")).toBe(original);
         expect(await button("Review edit").isVisible()).toBe(false);
+        fixture?.release();
       }
       await expect(
         main.getByText(/edit ready|· failed|Permission denied/).first(),
@@ -234,6 +273,19 @@ test(title, async () => {
       if (t?.status === "failed") {
         expect(t.output).toBe("");
         expect(await button("Review edit").isVisible()).toBe(false);
+      }
+      if (mission) {
+        expect(t?.missionId).toBe(preview?.missionId);
+        const chats = await page.evaluate(
+          async () => (await window.relay.agentStatus({})).delegation?.missions,
+        );
+        expect(chats).toMatchObject([
+          {
+            id: t!.missionId,
+            turns: [{ id: t!.id, goal, status: "completed" }],
+          },
+        ]);
+        expect(chats![0].turns[0].answer).toBeUndefined();
       }
       expect(t?.edit?.results).toEqual(["passed"]);
       expect(t?.coordination?.verdict).toBe("accepted");
@@ -309,6 +361,7 @@ test(title, async () => {
       }
     }
   } finally {
+    fixture?.close();
     await rm(home, { recursive: true, force: true });
   }
 });
