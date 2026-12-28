@@ -1,4 +1,23 @@
-# RELAY · alpha.28
+# RELAY · alpha.29
+
+## 29 December 2026 · Export review in mission chat
+
+**Phase 10 remains open.** Tested main commit `6f1b1ee941ef30ec66a51c67886bf299499e7493`. The [reviewer](../src/core/managed-team.ts) gets a [parsed comparison](../src/core/export-review.ts) when a proposed module lacks a function name mentioned in an export goal. The model decides whether the name is required. Keep private checks for every important behavior. The comparison skips ambiguous and oversized inventories.
+
+### Local model evidence
+
+- In development, one prompt made Dolphin Phi claim both exports were missing. Another produced contradictory feedback. The [mission test](../tests/e2e/team-code.spec.ts) now checks for an explicit missing-export report and guards against the observed false accusation. Moving the review instruction after the comparison gave the correct finding in a direct local probe and the complete development mission (3.4 minutes).
+- The installed alpha.29 mission completed nine local calls in 3.8 minutes. Installed Codex ran Qwen 2.5 Coder 3B and installed OpenCode ran Dolphin Phi through local Ollama. With only `increment` privately checked, Dolphin Phi reported “Missing export: decrement”. RELAY withheld the edit until Qwen repaired it and Dolphin Phi approved it. All six independent behavior checks passed. Automated approval applied the edit to a disposable file. Undo restored the original and restart preserved the record without replay.
+- This [controlled test](RELAY-CORE.md#verify-a-reviewer-requested-repair) used `RELAY_TEST_COUNTER_FAULT=1`. The [loopback harness](../tests/e2e/counter-fault.ts) removed one export from the first combined draft and unloaded each model after its turn. No verdict or repair was scripted. This shows a parser-assisted review of an injected fault. Unassisted detection of arbitrary defects remains unverified. Other desktop integration tests used fixtures. No external account requests or live Antigravity turns ran.
+
+### Clean main verification
+
+- Node 24.24.0 with offline dependencies. `npm test -- --maxWorkers=1` passed 442 tests. `npm run bench:team` measured 266 and 223 ms with fixtures. `npm run bench:og` recovered 3/3 targets across 1,204 nodes with 10/11 cache hits and a 7.88 ms warm median.
+- `npm run verify:foundation` passed runtime, type checks, lint, formatting, builds, 24 focused checks and 30 desktop tests with 15 conditional skips. A separate scripted CLI mission passed on the feature branch.
+- `SOURCE_DATE_EPOCH=1798496130 npm run dist:linux:repro` with the verified Electron archive produced two matching AppImages. SHA-256 `4fef1733a343aee65b87318228761b704d3c47c6314ed277abae8e7c9f0b93da`. The extracted AppRun and installed launcher passed `node scripts/check-offline.mjs` at 125% scale. The private X11 suite passed 17 packaged tests. The installed launcher passed three additional cases covering an empty profile, mission follow-ups and scripted repairs.
+- The trusted desktop shortcut launches `release/desktop-alpha.29/relay-ember`. Alpha.28 remains installed and its shortcut backup is `.RELAY.desktop.alpha28-20261229T035642.bak`. Existing sessions and personal profiles were left alone.
+
+Next, address [remaining Phase 10 checks](ROADMAP.md#remaining-phase-10-checks). Check for supported OpenCode renewal evidence before enabling native account tasks. Physical Ember testing requires an attended two-display Xorg session. Keep external submissions and new sign-ins subject to separate approval. Leave storage automation paused.
 
 ## 29 December 2026 · Private export checks
 

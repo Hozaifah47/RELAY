@@ -20,12 +20,12 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 
 - [x] [Verify mission edit repair](STATUS.md#28-december-2026--mission-edit-repair) with installed Codex and OpenCode using scripted replies. Check approval, Apply, Undo and restart.
 - [x] [Ship alpha.28](STATUS.md#29-december-2026--private-export-checks). Verify private checks across exports and a real local repair of an injected omission through installed Codex and OpenCode, including Apply, Undo and restart.
-- [ ] Improve [independent model review](RELAY-CORE.md#verify-a-reviewer-requested-repair). Dolphin Phi approved a draft missing an export when only the other export was checked. Require the reviewer itself to reject the omission, then verify repair and approval. Keep the separate private checks.
+- [x] [Verify alpha.29 reviewer-requested repair](STATUS.md#29-december-2026--export-review-in-mission-chat). The local reviewer used a parsed export inventory to identify an injected omission with only the other function checked privately. Verify repair, peer approval, Apply, Undo and restart on the installed launcher.
 
 - [x] [Verify and install alpha.27](STATUS.md#28-december-2026--packaged-yggdrasil-reader-verification). The packaged reader check uses a production Local task. Both builds matched and the installed launcher passed before the trusted shortcut was updated.
 
 - [x] Ship [alpha.26 mission chats](STATUS.md#28-december-2026--mission-chats) with separate workspace history, follow-ups, explicit strict Antigravity text selection and reviewed single-agent and team runs. Verify the packaged desktop and update the launcher.
-- [ ] Repeat a mission on a host with enough free RAM for local inference. Verify approved source edits and review in the mission conversation. Keep live external planning offline until separately approved.
+- [x] Repeat the mission with local inference on the 6.9 GiB host, unloading models between turns. Verify reviewed edits in the mission conversation. Live external planning remains offline pending separate approval.
 
 - [x] Verify [alpha.24](STATUS.md#28-december-2026--reviewed-handoffs) and install it on the desktop. Check a real local Qwen handoff with both installed CLIs.
 - [x] Let the owner prepare an editable task from a personal message without sharing the whole conversation. Preserve the draft while checking models and clear it on workspace changes.
