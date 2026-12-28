@@ -126,6 +126,17 @@ Both modes check that the preview and completed edit belong to the same mission 
 
 When a correct first draft skips the repair path, run a separate controlled experiment. Replace `RELAY_TEST_REPAIR=1` in the Ollama command with `RELAY_TEST_COUNTER_FAULT=1`. The [test-only loopback server](../tests/e2e/counter-fault.ts) requests a complete module, removes the separate `decrement` export from the combined draft and forwards all reviews and repairs unchanged. The test fails if the export cannot be removed. Record this as an injected fault, separately from unassisted repair.
 
+To verify that a second private check catches the same omission before model review, run the following from the project root with both models available. It uses the installed alpha.28 launcher and a disposable project.
+
+```bash
+RELAY_BINARY="$PWD/release/desktop-alpha.28/relay-ember" \
+  RELAY_TEST_MISSION=1 RELAY_TEST_OLLAMA=1 \
+  RELAY_TEST_REVIEWER=dolphin-phi:latest RELAY_TEST_COUNTER_FAULT=private \
+  bash scripts/test-ember-x11.sh team-code.spec.ts --reporter=list
+```
+
+This variant checks both functions privately. It requires the local rejection to happen before a reviewer call, followed by a real repair, peer approval, independent behavior checks, Apply, Undo and restart. In the [alpha.28 experiment](STATUS.md#29-december-2026--private-export-checks), Dolphin Phi missed the omitted export when only the first function was checked. Add a case for each required behavior.
+
 ### Review a source edit
 
 Use this for a small change in one file, such as fixing an off-by-one error in a TypeScript function. Save your editor buffer first. The snapshot includes uncommitted changes on disk. Keep a backup of important work and avoid files that rely on extended attributes or custom access controls. See [file replacement and recovery](ARCHITECTURE.md#reviewed-source-edits).

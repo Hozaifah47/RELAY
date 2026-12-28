@@ -19,7 +19,8 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 ## Phase 10
 
 - [x] [Verify mission edit repair](STATUS.md#28-december-2026--mission-edit-repair) with installed Codex and OpenCode using scripted replies. Check approval, Apply, Undo and restart.
-- [ ] Repeat [mission repair with real local models](RELAY-CORE.md#verify-a-reviewer-requested-repair) when memory permits. Require a reviewer rejection followed by a working revision and approval.
+- [x] [Ship alpha.28](STATUS.md#29-december-2026--private-export-checks). Verify private checks across exports and a real local repair of an injected omission through installed Codex and OpenCode, including Apply, Undo and restart.
+- [ ] Improve [independent model review](RELAY-CORE.md#verify-a-reviewer-requested-repair). Dolphin Phi approved a draft missing an export when only the other export was checked. Require the reviewer itself to reject the omission, then verify repair and approval. Keep the separate private checks.
 
 - [x] [Verify and install alpha.27](STATUS.md#28-december-2026--packaged-yggdrasil-reader-verification). The packaged reader check uses a production Local task. Both builds matched and the installed launcher passed before the trusted shortcut was updated.
 

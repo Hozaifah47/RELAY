@@ -17,7 +17,7 @@
 
 Use **Add case** to [check several JavaScript exports](docs/RELAY-CORE.md#check-a-javascript-function) in one edit. Every case must pass before Apply.
 
-The [Linux desktop verification record](docs/STATUS.md#28-december-2026--packaged-yggdrasil-reader-verification) includes the AppImage checksum and the Yggdrasil reader checks.
+The [Linux desktop verification record](docs/STATUS.md#29-december-2026--private-export-checks) includes the AppImage checksum and the two-model repair results.
 
 [Hand off an inspection to Codex](docs/RELAY-CORE.md#hand-off-an-inspection-to-codex) from **Delegate a task** in Core. Choose **OpenCode** and **Inspect source**, then review a summary and one relative path for a new Codex session. Press **F3** after Codex replies to inspect the delivered JSON in **Agent handoffs**.
 

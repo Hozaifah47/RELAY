@@ -1,4 +1,28 @@
-# RELAY · alpha.27
+# RELAY · alpha.28
+
+## 29 December 2026 · Private export checks
+
+**Phase 10 remains open.** Tested main commit `663d7bbddfdb4c7def8703d751e7f019a952d803`. Alpha.28 checks up to six cases across named exports in one JavaScript module. [Add case](RELAY-CORE.md#check-a-javascript-function) copies the last export name. Change it to test another function. Approvals display each resolved name and input. The local cases remain outside model requests. The original single-name format still works.
+
+### Model evidence
+
+- The installed alpha.27 desktop ran a real mission through Codex with local Qwen 2.5 Coder 3B and OpenCode with local Dolphin Phi. The reviewer quoted the original expression as a defect. After two repairs the draft was withheld. Alpha.28 puts the original file first as background and asks the reviewer to identify defects in the current replacement.
+- In two development runs on the revised desktop, the same local models produced both working exports immediately. Each draft passed six independent QuickJS cases across negative, zero and positive inputs. Both **unassisted repair tests failed** because the reviewer had no change to request. Neither test applied the draft. Preserve the rejection assertion.
+- On installed alpha.28, a direct run with the complete counter assignment also passed all six checks immediately. In a separate [controlled fault experiment](../tests/e2e/counter-fault.ts), the loopback harness removed the real coder’s `decrement` export from the first combined draft. With only `increment` checked, Dolphin Phi approved that broken draft. The independent checks detected three missing-export failures before Apply. This is a real reviewer limitation.
+- **Private checks triggered a successful repair.** With `RELAY_TEST_COUNTER_FAULT=private`, the same injected omission failed RELAY’s second local check before peer review. The coder received a generic failure. The installed desktop completed eight real local calls in about a minute. Codex planned, each CLI took two assignments, Codex combined and repaired, and OpenCode approved. Both private cases and all six independent checks passed. Automated approval applied the edit to a disposable file, Undo restored the original and restart retained all eight calls without replay. No reviewer verdict or repair was simulated. The harness modified only the first combined draft. This verifies repair triggered by local checks. Independent reviewer detection remains unreliable.
+- The host reported 6.9 GiB RAM. Swap use reached 3.5 GiB during model testing and nearly 4 GiB of 4 GiB during later regression tests with model weights still cached. The kernel reported zero OOM kills. Allow both models to unload before heavy builds and desktop suites. No external planning or provider account prompts ran. The installed CLIs used real local inference only for the runs identified above. Other CLI desktop checks used simulated model replies and the Antigravity test executable.
+
+### Verification
+
+- Clean exports with Node 24.24.0, offline npm dependencies and private X11. On main, `npm test -- --maxWorkers=1` passed 439 tests. `npm run bench:team` recorded 215 and 170 ms. `npm run bench:og` found 3/3 targets among 1,204 nodes with 10/11 cache hits and a warm median of 6.57 ms. `npm run verify:foundation` passed runtime, types, lint, formatting, builds, 24 focused checks and 30 desktop tests with 15 conditional skips.
+- Three separate desktop cases passed on the feature branch. [OpenCode](../tests/e2e/opencode.spec.ts) blocked both a mismatch and a missing second export, then applied and undid a passing edit with identical model requests. Paired edits and scripted mission repair passed. The [case editor](screenshots/cases-1024.png) was checked at 360, 1024 and 1366 pixels, including keyboard case entry and narrow wrapping.
+- `SOURCE_DATE_EPOCH=1798493332 npm run dist:linux:repro` with the verified Electron archive produced matching AppImages. SHA-256 `31721634bd4eb2c4c1aed30046a5991971d1e764c0d289055a209a31072716ce`. The extracted AppRun and installed launcher passed `node scripts/check-offline.mjs` at 125% scale. With `RELAY_BINARY` set, 17 packaged cases passed and the installed launcher passed four checks covering a clean profile, OpenCode and Yggdrasil.
+- The trusted shortcut now launches `release/desktop-alpha.28/relay-ember`. Alpha.27 remains installed. The previous shortcut is backed up on the desktop as `.RELAY.desktop.alpha27-20261229T031401.bak`. No personal profile, running session or account setting was changed. The disposable exports and temporary builds were removed. The project filesystem had 82 GiB free, `.cache/` used 610 MiB and `release/` used 6.5 GiB. Older releases were left intact pending ownership and activity checks.
+- Test-only revision `f528a67ef5928b672b69783c7f6a483bb63059ac` added the private variant and support for wrapped source and export lists. The full unit, benchmark and foundation suites passed again, plus the two installed CLI scenarios with scripted responses. No packaged application source changed. Follow the [local reproduction steps](RELAY-CORE.md#verify-a-reviewer-requested-repair).
+
+Next, improve independent review of missing exports. Preserve the private checks and require a genuine reviewer rejection, a corrected draft and a second approval in the reviewer-only scenario. Keep external planning offline and storage automation paused. See [remaining Phase 10 checks](ROADMAP.md#remaining-phase-10-checks).
+
+Resume with “Read AGENTS.md and docs/STATUS.md. Continue Phase 10 from alpha.28 with external planning offline.” Use GPT-6.3 Astra High for orchestration and Low for routine review.
 
 ## 28 December 2026 · Mission edit repair
 
