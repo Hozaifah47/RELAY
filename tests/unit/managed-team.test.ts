@@ -501,7 +501,13 @@ it.each(["exhausted", "revoked", "file changed", "second repair accepted"])(
     for (const call of sent.filter((c) => c.stage === "review")) {
       expect(call).not.toHaveProperty("contributions");
       expect(call).not.toHaveProperty("source");
-      expect(call).toMatchObject({ originalBeforeEdit: { text: original } });
+      expect(call).toMatchObject({
+        originalBeforeEdit: { text: original },
+        instructions: expect.stringContaining('from "answer"'),
+      });
+      expect(Object.keys(call).indexOf("answer")).toBeGreaterThan(
+        Object.keys(call).indexOf("originalBeforeEdit"),
+      );
     }
     expect(JSON.stringify(sent)).not.toMatch(/7741|7742/);
     expect(JSON.stringify(agents.state.history)).not.toMatch(
@@ -527,6 +533,49 @@ it.each(["exhausted", "revoked", "file changed", "second repair accepted"])(
     );
   },
 );
+it("repairs a missing second export before review without sharing private cases", async () => {
+  const root = join(home, "project"),
+    file = join(root, "counter.js");
+  mkdirSync(root);
+  const partial = "export const increment=x=>x+1;";
+  const fixed = partial + "\nexport const decrement=x=>x-1;";
+  writeFileSync(file, partial);
+  const project = (await core.handle({ op: "pick", args: {} }, root)).project!;
+  respond = (i) =>
+    i.stage === "combine"
+      ? JSON.stringify({ content: partial })
+      : i.stage === "repair"
+        ? JSON.stringify({ content: fixed })
+        : i.stage === "review"
+          ? JSON.stringify({ defects: [] })
+          : normal(i);
+  const task = await agents.preview(
+    {
+      ...draft,
+      project,
+      file: "edit",
+      check: {
+        name: "increment",
+        cases: [
+          { args: [7741], expected: 7742 },
+          { name: "decrement", args: [8326], expected: 8325 },
+        ],
+      },
+    },
+    signal,
+    undefined,
+    { project, file, expires: Date.now() + 60000 },
+  );
+  await run(task);
+  expect(sent.filter((i) => i.stage === "review").map((i) => i.answer)).toEqual(
+    [fixed],
+  );
+  expect(task.coordination?.repairs).toBe(1);
+  expect(task.edit?.results).toEqual(["passed", "passed"]);
+  expect(JSON.stringify(sent)).not.toMatch(/7741|7742|8326|8325/);
+  expect(readFileSync(file, "utf8")).toBe(partial);
+});
+
 it.each(["raw", "fenced", "prose", "multiple"] as const)(
   "checks a %s edit before review and separate apply and undo",
   async (kind) => {

@@ -2,15 +2,15 @@ import { sourceCheck } from "../shared/source-check";
 import s from "./style.module.css";
 
 export type CheckForm = {
-  name: string;
-  rows: { args: string; expected: string }[];
+  rows: { name: string; args: string; expected: string }[];
 };
 
 export function parseCheck(form: CheckForm) {
   try {
     return sourceCheck.safeParse({
-      name: form.name,
+      name: form.rows[0].name,
       cases: form.rows.map((r) => ({
+        ...(r.name !== form.rows[0].name ? { name: r.name } : {}),
         args: JSON.parse(r.args),
         expected: JSON.parse(r.expected),
       })),
@@ -30,15 +30,18 @@ export function SourceChecks({
   if (!form)
     return (
       <button
-        onClick={() => update({ name: "", rows: [{ args: "", expected: "" }] })}
+        onClick={() => update({ rows: [{ name: "", args: "", expected: "" }] })}
       >
         Add function check
       </button>
     );
-  const { rows, name } = form;
-  function change(index: number, field: "args" | "expected", value: string) {
+  const { rows } = form;
+  function change(
+    index: number,
+    field: "name" | "args" | "expected",
+    value: string,
+  ) {
     update({
-      name,
       rows: rows.map((row, i) =>
         i === index ? { ...row, [field]: value } : row,
       ),
@@ -48,25 +51,25 @@ export function SourceChecks({
     <>
       <h3>Local function check</h3>
       <p>
-        Choose a .js or .mjs module with a synchronous export and no imports.
-        QuickJS runs the draft in isolation after your send approval. Cases stay
-        local. Every case must pass before you can apply the edit.
+        Check up to six cases across synchronous exports in a .js or .mjs file
+        without imports. QuickJS runs each case locally in isolation after you
+        approve the request. All cases must pass before you can apply the edit.
       </p>
-      <label>
-        Export name
-        <input
-          maxLength={64}
-          value={form.name}
-          onChange={(e) => update({ ...form, name: e.target.value })}
-        />
-      </label>
       <small>
         Enter up to six arguments as a JSON array. Use numbers, quoted strings,
         true, false or null for each argument and result.
       </small>
       {rows.map((r, i) => (
-        <div className={s.row} key={i}>
-          <label className={s.fill}>
+        <div className={s.checkCase} key={i}>
+          <label>
+            {i === 0 ? "Export name" : "Export name " + (i + 1)}
+            <input
+              maxLength={64}
+              value={r.name}
+              onChange={(e) => change(i, "name", e.target.value)}
+            />
+          </label>
+          <label>
             Arguments {i + 1}
             <input
               maxLength={1024}
@@ -74,7 +77,7 @@ export function SourceChecks({
               onChange={(e) => change(i, "args", e.target.value)}
             />
           </label>
-          <label className={s.fill}>
+          <label>
             Expected result {i + 1}
             <input
               maxLength={256}
@@ -84,8 +87,7 @@ export function SourceChecks({
           </label>
         </div>
       ))}
-      {form.name &&
-        rows.every((r) => r.args && r.expected) &&
+      {rows.every((r) => r.name && r.args && r.expected) &&
         !parseCheck(form) && (
           <p role="alert">
             Check the export name and JSON values. Limit strings to 128
@@ -96,7 +98,12 @@ export function SourceChecks({
         <button
           disabled={rows.length === 6}
           onClick={() =>
-            update({ ...form, rows: [...rows, { args: "", expected: "" }] })
+            update({
+              rows: [
+                ...rows,
+                { name: rows[rows.length - 1].name, args: "", expected: "" },
+              ],
+            })
           }
         >
           Add case

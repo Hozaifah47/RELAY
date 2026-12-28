@@ -10,7 +10,7 @@ import type { Outcomes, SourceCheck } from "../shared/source-check";
 // are installed. Never stringify guest objects, exceptions or return values.
 async function run(source: string, check: SourceCheck): Promise<Outcomes> {
   const engine = await newQuickJSWASMModuleFromVariant(variant);
-  return check.cases.map(({ args, expected }) => {
+  return check.cases.map(({ name = check.name, args, expected }) => {
     let expired = false;
     try {
       return Scope.withScope((scope): Outcomes[number] => {
@@ -41,7 +41,7 @@ async function run(source: string, check: SourceCheck): Promise<Outcomes> {
           if (state.type === "rejected") state.error.dispose();
           return "error";
         }
-        const fn = scope.manage(vm.getProp(module.value, check.name));
+        const fn = scope.manage(vm.getProp(module.value, name));
         if (vm.typeof(fn) !== "function") return "missing export";
         const call = scope.manage(vm.callFunction(fn, vm.undefined, inputs));
         if (expired || performance.now() >= deadline) return "time limit";

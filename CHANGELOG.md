@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.28 · 2026-12-29
+
+- Check up to six cases across multiple exports in one JavaScript edit. Keep cases local, show each export in approvals and withhold edits that fail any case.
+- Present the original file as background and put the proposed replacement last in the local code review request.
 - Exercise a mission edit from preview through reviewer rejection, repair, Apply, Undo and restart. The desktop check supports scripted responses and an optional two-model Ollama run.
 
 ## 0.1.0-alpha.27 · 2026-12-28

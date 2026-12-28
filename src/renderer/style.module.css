@@ -235,6 +235,14 @@ aside .line {
 .row {
   flex-wrap: wrap;
 }
+.checkCase {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 8px;
+}
+.checkCase label {
+  min-width: 0;
+}
 .mode,
 small,
 legend,
@@ -697,6 +705,9 @@ footer button {
   }
 }
 @media (max-width: 560px) {
+  .checkCase label:first-child {
+    grid-column: 1 / -1;
+  }
   :root {
     --caption: env(titlebar-area-height, 0px);
   }

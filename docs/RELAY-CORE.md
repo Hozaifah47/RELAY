@@ -107,7 +107,7 @@ During a team run, **Review changes requested** means the current draft is withh
 
 To exercise this path, set `RELAY_TEST_REPAIR=1` alongside `RELAY_TEST_OLLAMA=1` and `RELAY_TEST_REVIEWER` in the [two-model check](#repeat-the-two-model-edit). The test uses a disposable JavaScript file and a two-pass brief. The first draft should fix only `increment`. The finished module must also export `decrement`. The test supplies neither the verdict nor the revised code.
 
-The test requires feedback about `decrement`, checks that the rejected draft cannot be applied, and verifies the order of review and repair calls. Before approving the edit, the test runs both functions in QuickJS on negative, zero and positive inputs. These six extra checks are part of the test harness. The desktop still supports [one private function check](#check-a-javascript-function) per edit. An immediate approval or a reviewer that never accepts the revision fails the repair test.
+The test requires feedback about `decrement`, checks that the rejected draft cannot be applied, and verifies the order of review and repair calls. Before approving the edit, the test runs both functions in QuickJS on negative, zero and positive inputs. These six extra checks are part of the test harness. This scenario checks only increment in the desktop so the reviewer has to catch the missing export. In normal use, [add cases for both exports](#check-a-javascript-function) to catch omissions locally before review. An immediate approval or a reviewer that never accepts the revision fails the repair test.
 
 To start from mission chat, set `RELAY_TEST_MISSION=1`. Choose one of the following commands from a shell with no other RELAY test flags. For an installed desktop, set `RELAY_BINARY` to the absolute path of its launcher.
 
@@ -123,6 +123,8 @@ RELAY_TEST_MISSION=1 RELAY_TEST_OLLAMA=1 RELAY_TEST_REPAIR=1 \
 ```
 
 Both modes check that the preview and completed edit belong to the same mission and that the mission turn omits the source answer. The [scripted reviewer](../tests/e2e/counter-reviewer.ts) rejects requests containing the private check values and pauses the repair response until the test confirms the draft is withheld. The Ollama run relies on the models to produce the rejection and repair.
+
+When a correct first draft skips the repair path, run a separate controlled experiment. Replace `RELAY_TEST_REPAIR=1` in the Ollama command with `RELAY_TEST_COUNTER_FAULT=1`. The [test-only loopback server](../tests/e2e/counter-fault.ts) requests a complete module, removes the separate `decrement` export from the combined draft and forwards all reviews and repairs unchanged. The test fails if the export cannot be removed. Record this as an injected fault, separately from unassisted repair.
 
 ### Review a source edit
 
@@ -149,11 +151,11 @@ Observe blocks this workflow. **Settings → Tool to block → Agent files** als
 
 Use this for one standalone `.js` or `.mjs` ES module with a synchronous export. For example, if `toMillis` should convert seconds to milliseconds, enter `toMillis`, `[1.25]` and `1250`. Add a second case for zero if that matters to the change.
 
-1. Choose **Source edit · review changes** and **Add function check**. Enter an export name or `default`. Use a JSON array for arguments and one JSON value for the result. Each case takes up to six numbers, booleans, quoted strings or null. Keep strings within 128 characters. **Add case** allows up to six cases. **Remove last case** or **Remove check** changes the plan before preview.
+1. Choose **Source edit · review changes** and **Add function check**. Enter an export name or `default`. Use a JSON array for arguments and one JSON value for the result. Each case takes up to six numbers, booleans, quoted strings or null. Keep strings within 128 characters. **Add case** copies the previous export name. Keep it for another input or replace it to check a different function in the same file. For example, check `increment` with `[4]` expecting `5`, then `decrement` with `[4]` expecting `3`. You can add up to six cases in total. **Remove last case** or **Remove check** changes the plan before preview.
 2. **Choose source and preview**. Review the outgoing message and the local cases separately. The cases are excluded from the message. Anything you type into the task itself is part of the message. **Review send** asks for one send and permission to run the returned draft locally in QuickJS. Cancel to change the plan.
 3. Check **Draft results · QuickJS** beside the diff. For each input, RELAY loads the draft in a fresh runtime and compares the return value with the expected value using strict equality. Imports, host APIs and asynchronous results are unsupported. The original file and project tests never run. Passing only covers these inputs. Review every change before applying.
 
-A mismatch, missing function, exception, timeout or unavailable worker blocks Apply. Correct the request or cases and start a new task. Blocking **Reviewed scripts** disables function checks. Recent tasks retain the outcomes without arguments, expected values or returned data. Dismissing the task clears the active comparison and undo snapshot. See [execution limits](ARCHITECTURE.md#local-function-checks).
+A mismatch, missing function, exception, timeout or unavailable worker blocks Apply. In a managed team, the coder can repair the draft within the approved limit. It receives a generic failure message without the private cases. Correct the request or cases and start a new task. Blocking **Reviewed scripts** disables function checks. Recent tasks retain the outcomes without arguments, expected values or returned data. Dismissing the task clears the active comparison and undo snapshot. See [execution limits](ARCHITECTURE.md#local-function-checks).
 
 The [desktop test](../tests/e2e/cli.spec.ts) uses a disposable project and a simulated model response. See its [case editor at 1024 px](screenshots/cases-1024.png) and results at [1366 px](screenshots/behavior-1366.png) and [360 px](screenshots/behavior-360.png).
 

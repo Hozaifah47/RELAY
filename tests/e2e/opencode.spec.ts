@@ -19,8 +19,9 @@ test("OpenCode keeps checks local and only applies a passing edit after review",
   const root = join(home, "notes");
   const path = join(root, "counter.js");
   const original = "export const increment = x => x - 1;";
-  const draft = "export const increment = x => x + 1;";
-  const goal = "Fix increment by replacing subtraction with addition.";
+  const draft =
+    "export const increment = x => x + 1;\nexport const decrement = x => x - 1;";
+  const goal = "Fix increment and add decrement to subtract one.";
   const requests: string[] = [];
   const server = createServer(async (req, res) => {
     if (req.headers.authorization) {
@@ -91,10 +92,12 @@ test("OpenCode keeps checks local and only applies a passing edit after review",
                 ((detail.startsWith("Share the full contents of") &&
                   detail.includes("OpenCode") &&
                   detail.includes("QuickJS") &&
-                  detail.includes("increment(7741)")) ||
+                  detail.includes("increment(7741)") &&
+                  detail.includes("(8326) expects 8325")) ||
                   (options?.message === "Apply this source edit?" &&
                     detail.includes("passed · increment(7741) expects 7742") &&
-                    detail.includes("+ " + draft)) ||
+                    detail.includes("passed · decrement(8326) expects 8325") &&
+                    detail.includes("+ " + draft.split("\n")[0])) ||
                   (options?.message === "Restore the original file?" &&
                     detail.includes("+ " + original))));
             return { response: allow ? 1 : 0, checkboxChecked: false };
@@ -116,6 +119,22 @@ test("OpenCode keeps checks local and only applies a passing edit after review",
         await main.getByLabel("Export name").fill("increment");
         await main.getByLabel("Arguments 1").fill("[7741]");
         await main.getByLabel("Expected result 1").fill(String(expected));
+        await button("Add case").press("Enter");
+        const other = main.getByLabel("Export name 2");
+        await expect(other).toHaveValue("increment");
+        await other.fill(count === 2 ? "privateMissing" : "decrement");
+        await main.getByLabel("Arguments 2").fill("[8326]");
+        await main.getByLabel("Expected result 2").fill("8325");
+        for (const width of [360, 1366]) {
+          await page.setViewportSize({ width, height: 768 });
+          expect(
+            await other.evaluate(
+              (el) =>
+                el.getBoundingClientRect().right <= innerWidth &&
+                document.documentElement.scrollWidth <= innerWidth,
+            ),
+          ).toBe(true);
+        }
         await button("Choose source and preview").click();
         const preview = await main
           .locator("section")
@@ -133,13 +152,20 @@ test("OpenCode keeps checks local and only applies a passing edit after review",
           instructions: expect.any(String),
         });
         expect(preview).not.toMatch(
-          /counter\.js|relay-opencode-|7741|7742|9948/,
+          /counter\.js|relay-opencode-|7741|7742|9948|privateMissing|8325|8326/,
         );
         expect(requests).toHaveLength(count - 1);
         await button("Review send").click();
         await expect(
           main.getByText(result + " · increment(7741) expects " + expected),
         ).toBeVisible({ timeout: 30000 });
+        await expect(
+          main.getByText(
+            count === 2
+              ? /missing export · privateMissing/
+              : /passed · decrement/,
+          ),
+        ).toBeVisible();
         expect(requests).toHaveLength(count);
         expect(JSON.parse(requests[count - 1])).toEqual({
           model: "local-check",
@@ -153,6 +179,10 @@ test("OpenCode keeps checks local and only applies a passing edit after review",
       await expect(button("Review edit")).toHaveCount(0);
       await button("Dismiss task").click();
       await run(7742, "passed", 2);
+      await expect(button("Review edit")).toHaveCount(0);
+      await button("Dismiss task").click();
+      await run(7742, "passed", 3);
+      expect(requests[2]).toBe(requests[1]);
       expect(requests[1]).toBe(requests[0]);
       await button("Review edit").click();
       await expect(button("Review undo")).toBeVisible();
@@ -162,7 +192,7 @@ test("OpenCode keeps checks local and only applies a passing edit after review",
         main.getByText(/Original restored and verified/),
       ).toBeVisible();
       expect(await readFile(path, "utf8")).toBe(original);
-      expect(requests).toHaveLength(2);
+      expect(requests).toHaveLength(3);
       expect(errors).toEqual([]);
     } finally {
       await app.close();

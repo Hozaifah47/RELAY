@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { checkBehavior } from "../../src/core/source-check";
-import { sourceCheck } from "../../src/shared/source-check";
+import { checkLines, sourceCheck } from "../../src/shared/source-check";
 
 const signal = new AbortController().signal;
 const check = { name: "step", cases: [{ args: [2], expected: 3 }] };
@@ -20,6 +20,32 @@ it("checks the exported function in a fresh runtime for each fixed case", async 
       signal,
     ),
   ).toEqual(["passed", "passed", "mismatch"]);
+});
+
+it("uses the reviewed export for each case and falls back to the original name", async () => {
+  const plan = sourceCheck.parse({
+    name: "step",
+    cases: [
+      { args: [2], expected: 3 },
+      { name: "back", args: [2], expected: 1 },
+      { name: "absent", args: [], expected: 0 },
+      { args: [2], expected: 1 },
+    ],
+  });
+  const results = await checkBehavior(
+    "export const step=x=>x+1, back=x=>x-1;",
+    plan,
+    signal,
+  );
+  expect(results).toEqual(["passed", "passed", "missing export", "mismatch"]);
+  expect(checkLines(plan, results)).toBe(
+    [
+      "passed · step(2) expects 3",
+      "passed · back(2) expects 1",
+      "missing export · absent() expects 0",
+      "mismatch · step(2) expects 1",
+    ].join("\n"),
+  );
 });
 
 it("preserves literal arguments and scalar types without interpolating code", async () => {
@@ -69,6 +95,7 @@ it("rejects extra options, unsafe names and unbounded test data", () => {
   for (const input of [
     { ...check, command: "anything" },
     { ...check, name: "step()" },
+    { ...check, cases: [{ ...check.cases[0], name: "step()" }] },
     { ...check, cases: [] },
     { ...check, cases: Array(7).fill(check.cases[0]) },
     ...[

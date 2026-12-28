@@ -21,11 +21,14 @@ const scalar = z.union([
     ),
 ]);
 
+const exportName = z.string().regex(/^[a-zA-Z_$][\w$]{0,63}$/);
+
 export const sourceCheck = z.strictObject({
-  name: z.string().regex(/^[a-zA-Z_$][\w$]{0,63}$/),
+  name: exportName,
   cases: z
     .array(
       z.strictObject({
+        name: exportName.optional(),
         args: z.array(scalar).max(6),
         expected: scalar,
       }),
@@ -53,9 +56,9 @@ export type Outcomes = z.infer<typeof outcomes>;
 export function checkLines(check: SourceCheck, results?: Outcomes) {
   return check.cases
     .map(
-      ({ args, expected }, index) =>
+      ({ name = check.name, args, expected }, index) =>
         (results ? results[index] + " · " : "") +
-        check.name +
+        name +
         "(" +
         args.map((arg) => JSON.stringify(arg)).join(", ") +
         ") expects " +

@@ -14,8 +14,12 @@ import { launchDesktop } from "./harness";
 import { installClis } from "./installed-clis";
 import { counterReviewer } from "./counter-reviewer";
 
+import { counterFault, faultGoal } from "./counter-fault";
+
+const seeded = process.env.RELAY_TEST_COUNTER_FAULT === "1";
 const mission = process.env.RELAY_TEST_MISSION === "1";
 const simulated =
+  !seeded &&
   mission &&
   process.env.RELAY_TEST_CLI === "1" &&
   process.env.RELAY_TEST_REPAIR !== "1" &&
@@ -25,17 +29,21 @@ const model = simulated ? "fixture-coder" : "qwen2.5-coder:3b";
 const reviewer = simulated
   ? "fixture-reviewer"
   : process.env.RELAY_TEST_REVIEWER;
-const repair = simulated || process.env.RELAY_TEST_REPAIR === "1";
-const goal = repair
-  ? "Build a counter module in two passes. Plan one task. In the first combined draft fix increment only. For final acceptance the file must provide BOTH named exports: increment(x) returns x + 1 and decrement(x) returns x - 1. Review the draft against the final API, checking for missing exports. In repair, implement the complete API."
-  : "Fix increment so it adds one to its argument. Keep the existing export.";
-const title = simulated
-  ? "repairs a mission edit with installed CLIs and simulated local responses"
+const repair = seeded || simulated || process.env.RELAY_TEST_REPAIR === "1";
+const goal = seeded
+  ? faultGoal
   : repair
-    ? "repairs an incomplete counter after a real local reviewer requests changes"
-    : reviewer
-      ? "uses distinct local Codex and OpenCode models for a checked edit and restores the receipt"
-      : "checks a team edit with a strict planner fixture, installed CLIs and local Qwen";
+    ? "Two-pass counter exercise. Final API for review and repair: export increment(x) returning x + 1 and decrement(x) returning x - 1. Reviewer: report any missing export by name. Repair: implement both exports. Plan one task. First pass (work and combine) must only change the minus sign in the existing function to plus. Do not add any exports until repair."
+    : "Fix increment so it adds one to its argument. Keep the existing export.";
+const title = seeded
+  ? "real local reviewer and coder recover a deliberately removed export"
+  : simulated
+    ? "repairs a mission edit with installed CLIs and simulated local responses"
+    : repair
+      ? "repairs an incomplete counter after a real local reviewer requests changes"
+      : reviewer
+        ? "uses distinct local Codex and OpenCode models for a checked edit and restores the receipt"
+        : "checks a team edit with a strict planner fixture, installed CLIs and local Qwen";
 
 async function counterResults(source: string) {
   const results = [];
@@ -93,8 +101,10 @@ test(title, async () => {
   const root = join(home, "project"),
     file = join(root, "counter.js");
   const original = "export const increment = x => x - 1;";
+  let fault: Awaited<ReturnType<typeof counterFault>> | undefined;
   let fixture: Awaited<ReturnType<typeof counterReviewer>> | undefined;
   try {
+    if (seeded) fault = await counterFault(model, reviewer!);
     if (simulated) fixture = await counterReviewer(model, reviewer!);
     await mkdir(root);
     await writeFile(file, original);
@@ -115,7 +125,7 @@ test(title, async () => {
       await chmod(join(home, ".local/bin/agy"), 0o700);
     }
     const launch = () =>
-      launchDesktop(home, root, false, fixture?.port ?? 11434);
+      launchDesktop(home, root, false, fault?.port ?? fixture?.port ?? 11434);
     let receipt;
     const { app, page, errors } = await launch();
     try {
@@ -246,6 +256,7 @@ test(title, async () => {
             "Immediate approval checks",
             await counterResults(task.output),
           );
+        if (seeded) expect(fault?.injected()).toBe(true);
         expect(team?.verdict).toBe("changes requested");
         expect(team?.feedback).toMatch(/decrement/i);
         expect(task?.output).toBe("");
@@ -361,6 +372,7 @@ test(title, async () => {
       }
     }
   } finally {
+    fault?.close();
     fixture?.close();
     await rm(home, { recursive: true, force: true });
   }
