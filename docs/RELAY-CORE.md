@@ -31,6 +31,18 @@ Leave continuous chat off to inspect each request before sending. Project chat a
 
 Switching providers never sends an old request. It invalidates pending conversation previews. Running requests keep their original adapter. Team progress, current mission state, agent tasks and review status remain available during conversation. With the one-worker limit, a new model request waits for the user to retry after other work stops.
 
+### Mission chats
+
+1. In Core, type **Fix the empty list case**. Enter starts a separate mission when the button reads **Start mission**. **Chat instead** keeps the message in Core. RELAY recognizes requests beginning with build, fix, implement, delegate, assign or refactor. For other wording, click **Start mission**, use `/mission` followed by the goal or choose **Start mission chat** under a previous message.
+2. Choose a workspace before starting if you plan to edit a file. A mission stays in the workspace where you created it. If the workspace is offline, use **Open model gateway** and enable requests. Return through **Missions**, open your conversation and check a provider under **Model connections**. Antigravity personal chat and permission to use a workspace model are separate. To use your dedicated Antigravity account for one mission reply, check its catalog, then explicitly select a model under **Preferred model**. RELAY rechecks the profile and strict mode before sending. This route supports text only. Personal Always connected approval never submits a mission.
+3. The first message is editable at the bottom. The default output is a text reply. Select **Source edit** for a reviewed file change. Press Enter to preview. Check the model and exact request, then choose **Review send** or [coordinate a team](#coordinate-a-team) in Autopilot. Review file changes separately. Use **Stop task** to interrupt.
+4. Ask a follow-up in the same conversation. The preview includes the first retained request and the most recent saved text exchange when available. Personal history, other missions, source snapshots and diffs stay out of this automatic context. Select a source again if needed. Inspect the preview before changing models.
+5. Click the firefly to return to Core. The two most recent mission chats appear there. Open **Missions** for the full list. After a restart, verify any interrupted outcome before sending again. RELAY never replays a request on startup.
+
+Each workspace keeps up to 16 mission chats locally, with the original title, the latest 24 submitted requests, model and status, and up to 4,096 characters of each eligible text reply. An unsent edit or a live file review lasts only for this session. **Forget chat** removes the conversation and its task controls, including undo. Saved files, provider history and separate task receipts remain.
+
+To repeat the desktop check with installed Codex and OpenCode, run `RELAY_TEST_CLI=1 RELAY_TEST_MISSION=1 bash scripts/test-ember-x11.sh mission-chat.spec.ts managed-team.spec.ts --reporter=list` after building. Both cases use simulated replies on loopback.
+
 ### Start a task from chat
 
 Choose **Draft agent task** under a message. Only your question enters the editable Team draft. Replies, personal instructions, earlier messages and unsent text stay in Core. Use **F2** to configure workspace models if needed. Click the firefly to return to Core and choose **Resume task draft**. RELAY keeps one draft in memory until you discard it, change workspaces, close the app or successfully preview the task.

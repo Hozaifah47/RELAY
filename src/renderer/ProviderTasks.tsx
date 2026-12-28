@@ -8,6 +8,7 @@ import {
   codexInstructions,
   deliveryNote,
   localPartners,
+  missionChatModel,
   localCli,
   planningModels,
   planningPrompt,
@@ -396,7 +397,7 @@ export function ProviderTasks({
   const api = window.relay;
   const { project } = data;
   const models = state.catalogs.flatMap((c) =>
-    mission && !canSend(c) ? [] : c.models,
+    mission && !canSend(c) && !missionChatModel(c) ? [] : c.models,
   );
   const graph = data.graphs?.find((g) => g.documentId === document);
   const selected = ids
@@ -414,9 +415,12 @@ export function ProviderTasks({
     state.catalogs.some(
       (c) => c.provider === preferred.provider && localCli(c, "opencode"),
     );
-  const account = state.catalogs.some(
-    (c) => c.cliAccount && c.provider === preferred?.provider,
-  );
+  const strictMission = !!mission && preferred?.provider === "Antigravity";
+  const account =
+    strictMission ||
+    state.catalogs.some(
+      (c) => c.cliAccount && c.provider === preferred?.provider,
+    );
   const tasks = state.tasks
     .filter((t) => !t.turn && (!mission || mission.chat.id === t.missionId))
     .reverse();
@@ -600,7 +604,7 @@ export function ProviderTasks({
               !state.catalogs.some(
                 (c) =>
                   c.provider === t.model.provider &&
-                  canSend(c) &&
+                  (canSend(c) || (!!t.missionId && missionChatModel(c))) &&
                   c.models.some((m) => m.id === t.model.id),
               )
             }
@@ -666,7 +670,9 @@ export function ProviderTasks({
                     value={JSON.stringify([m.provider, m.id])}
                   >
                     {state.catalogs.some(
-                      (c) => c.provider === m.provider && c.cli,
+                      (c) =>
+                        c.provider === m.provider &&
+                        (c.cli || (mission && missionChatModel(c))),
                     )
                       ? m.provider + " · "
                       : ""}
@@ -716,7 +722,13 @@ export function ProviderTasks({
               </label>
             )}
           </div>
-          {account && (
+          {strictMission && (
+            <small>
+              Antigravity · One text reply with tools denied. Review each
+              request before using account quota.
+            </small>
+          )}
+          {account && !strictMission && (
             <small>Codex account · Reply only · No native tools</small>
           )}
           {project && !account && output === "edit" && (
@@ -767,6 +779,9 @@ export function ProviderTasks({
             className={s.primary}
             disabled={
               local ||
+              (!!mission &&
+                !choice &&
+                models.every((m) => m.provider === "Antigravity")) ||
               (output === "inspect" &&
                 (!inspectable || data.permissions?.mode === "Observe")) ||
               (!account &&
@@ -903,9 +918,11 @@ export function ProviderTasks({
             )}
             {c.status === "ready" && !canSend(c) && (
               <p>
-                {c.provider === "Antigravity" && planningModels([c]).length
-                  ? "In Autopilot, preview a local task and choose Antigravity as team lead for one plan. Use Core for chat."
-                  : catalogRestriction(c)}
+                {mission && missionChatModel(c)
+                  ? "Choose Antigravity under Preferred model for one text reply."
+                  : c.provider === "Antigravity" && planningModels([c]).length
+                    ? "In Autopilot, preview a local task and choose Antigravity as team lead for one plan. Use Core for chat."
+                    : catalogRestriction(c)}
               </p>
             )}
             {c.status === "signed out" && (
@@ -975,6 +992,13 @@ export function ProviderTasks({
                     exchange.
                   </small>
                 )}
+                {models.every((m) => m.provider === "Antigravity") &&
+                  !choice && (
+                    <p>
+                      Choose an Antigravity model under Preferred model to use
+                      the dedicated account.
+                    </p>
+                  )}
                 {options}
               </>
             )}

@@ -70,6 +70,17 @@ export function catalogRestriction(c: Catalog, chat = false) {
 export function canSend(c?: Catalog, chat = false) {
   return c?.status === "ready" && !catalogRestriction(c, chat);
 }
+export function missionChatModel(c?: Catalog) {
+  return (
+    c?.provider === "Antigravity" &&
+    !c.cli &&
+    !c.endpoint &&
+    supportsStrictChat(c.version) &&
+    !!c.strictChat &&
+    c.profile &&
+    canSend(c, true)
+  );
+}
 export const preference = z.strictObject({
   provider: modelName,
   id: modelName,

@@ -335,7 +335,7 @@ it("rejects sign-in errors and truncated output", async () => {
   await expect(frames([init])).rejects.toMatchObject({ kind: "interrupted" });
 });
 it.each(["1.6.1", "1.6.3"])(
-  "limits strict mode to Core and withholds a stale preview on %s",
+  "blocks strict mode for ordinary tasks and withholds a stale preview on %s",
   async (version) => {
     info = { ...info, version, strictChat: true };
     await agents.discover("Antigravity", signal, true);
@@ -1558,11 +1558,52 @@ it("rechecks a remembered profile before dispatch", async () => {
   ).rejects.toThrow();
   expect(received).toEqual([]);
 });
+async function missionRequest() {
+  info = { ...info, version: "1.6.3", strictChat: true };
+  provider.profileIdentity = () => "dedicated";
+  await agents.discover("Antigravity", signal);
+  return {
+    ...draft,
+    missionId: agents.missions.create(draft.goal).id,
+    preferred: { provider: "Antigravity", id: models[0].id },
+  };
+}
+it("requires an explicit strict text-only mission model and binds its checked profile", async () => {
+  const request = await missionRequest();
+  await expect(
+    agents.preview({ ...request, preferred: undefined }, signal),
+  ).rejects.toThrow();
+  await expect(
+    agents.preview({ ...request, teamOnly: true }, signal),
+  ).rejects.toThrow("text-only");
+  const task = await agents.preview(request, signal);
+  const create = vi.spyOn(provider, "create");
+  provider.profileIdentity = () => "replaced";
+  await expect(agents.dispatch(task.id, task.digest, signal)).rejects.toThrow(
+    "account changed",
+  );
+  provider.profileIdentity = () => "dedicated";
+  info = { ...info, strictChat: undefined };
+  await expect(agents.dispatch(task.id, task.digest, signal)).rejects.toThrow(
+    "Provider changed",
+  );
+  expect(received).toEqual([]);
+  info = { ...info, strictChat: true };
+  await agents.dispatch(task.id, task.digest, signal);
+  await vi.waitFor(() => expect(task.status).toBe("completed"));
+  expect(create).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.anything(),
+    "strict-chat",
+  );
+  expect(received).toHaveLength(1);
+  expect(JSON.parse(received[0])).toMatchObject({ tools: [] });
+});
 it("keeps mission turns local to their workspace, survives restart and forgets the conversation", async () => {
-  const { id } = agents.missions.create(draft.goal);
+  const request = await missionRequest();
+  const id = request.missionId;
   const other = agents.missions.create("Private neighboring mission");
   expect(() => agents.missions.context(id, "other")).toThrow();
-  const request = { ...draft, missionId: id };
   const task = await agents.preview(request, signal);
   expect(received).toEqual([]);
   await expect(agents.preview(request, signal)).rejects.toThrow("dismiss");
@@ -1572,6 +1613,7 @@ it("keeps mission turns local to their workspace, survives restart and forgets t
   core.db.close();
   core = new Relay(home, "migrations");
   agents = new Delegation(core, [provider]);
+  await agents.discover("Antigravity", signal);
   expect(agents.state.missions[0].turns[0].answer).toBe("Done");
   const next = await agents.preview(
     { ...request, goal: "Try a shorter version" },
@@ -1593,9 +1635,10 @@ it("keeps mission turns local to their workspace, survives restart and forgets t
   ).not.toContain(draft.goal);
 });
 it("cancels a mission without releasing partial output or replaying it", async () => {
-  const { id } = agents.missions.create(draft.goal);
+  const request = await missionRequest();
+  const id = request.missionId;
   hold = true;
-  const task = await agents.preview({ ...draft, missionId: id }, signal);
+  const task = await agents.preview(request, signal);
   await agents.dispatch(task.id, task.digest, signal);
   expect(() => agents.forgetMission(id)).toThrow("Stop");
   agents.cancel(task.id);

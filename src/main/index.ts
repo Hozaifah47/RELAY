@@ -469,7 +469,8 @@ async function openWindow() {
                 state.delegation.catalogs.find(
                   (c) => c.provider === t.model.provider,
                 ),
-                !!t.turn,
+                !!t.turn ||
+                  (!!t.missionId && t.model.provider === "Antigravity"),
               )
             )
               throw Error("Review the task and isolated profile first.");
@@ -558,7 +559,7 @@ ${t.wire}`
                         " · " +
                         t.model.id +
                         "\nRecheck quota and send this exact request once with the isolated account. " +
-                        (t.turn && catalog?.strictChat
+                        ((t.turn || t.missionId) && catalog?.strictChat
                           ? "RELAY requires strict mode for chat. The CLI lists tools, but RELAY denies tool access and never approves tool calls. "
                           : "RELAY will withhold the prompt until the CLI reports zero tools. ") +
                         "The CLI has network access. The provider can retain the request and consume quota. Cost is unknown and Relay cannot enforce a billing cap. Only proceed with a quota-only account. Stop cannot recall submitted text.\n\n" +

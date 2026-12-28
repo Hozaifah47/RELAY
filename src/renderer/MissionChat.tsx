@@ -154,6 +154,13 @@ export function MissionTranscript({
           </article>
         );
       })}
+      {tasks
+        .filter(
+          (t) =>
+            t.status === "failed" &&
+            !chat.turns.some((turn) => turn.id === t.id),
+        )
+        .map(renderTask)}
       {preview && renderTask(preview)}
     </section>
   );

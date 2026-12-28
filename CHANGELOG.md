@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.26 · 2026-12-28
+
+- Start an agent mission from Core with a task, an earlier message or `/mission`. Keep personal chat separate and return to the mission after restart.
+- Review a request, run one agent or a local team and ask follow-ups inside the mission. Inspect the exact context before sending and forget a conversation when finished.
+
 ## 0.1.0-alpha.25 · 2026-12-28
 
 - Draft a task from one chat message, check a model and resume editing from Core. Previewing keeps the rest of the conversation private.

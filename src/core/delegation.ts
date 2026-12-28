@@ -20,6 +20,7 @@ import {
   catalog,
   canSend,
   localPartners,
+  missionChatModel,
   localCli,
   planningModels,
   planningPrompt,
@@ -49,6 +50,7 @@ import type { Relay } from "./relay";
 import { managedTeam } from "./managed-team";
 
 type Job = {
+  missionProfile?: string;
   delivery?: AccountDelivery;
   checking?: AbortController;
   edit?: EditJob;
@@ -559,9 +561,24 @@ export class Delegation {
     const requested = draft.preferred;
     const target = requested && this.providers.get(requested.provider)?.initial;
     const manual = requested && manualCli(target);
-    const pinned = draft.file === "inspect" || !!draft.handoffFrom;
+    const strictMission =
+      !!draft.missionId && requested?.provider === "Antigravity";
+    const missionProfile = strictMission ? this.plannerProfile : undefined;
+    if (
+      strictMission &&
+      (draft.file ||
+        draft.teamOnly ||
+        !missionProfile ||
+        !missionChatModel(this.catalogs.get("Antigravity")) ||
+        this.providers.get("Antigravity")?.profileIdentity?.() !==
+          missionProfile)
+    )
+      throw Error("Check Antigravity again and choose a text-only mission.");
+    const pinned =
+      strictMission || draft.file === "inspect" || !!draft.handoffFrom;
     if (
       pinned &&
+      !strictMission &&
       (!requested ||
         !localCli(
           this.catalogs.get(requested.provider),
@@ -582,6 +599,10 @@ export class Delegation {
         manual ? !turn && c.provider === requested.provider : !manualCli(c),
       )
       .flatMap((c) => c.models)
+      .filter(
+        (m) =>
+          !draft.missionId || m.provider !== "Antigravity" || strictMission,
+      )
       .filter((m) => !manual || m.id === requested.id)
       .filter(
         (m) =>
@@ -608,7 +629,7 @@ export class Delegation {
       });
     // A metadata-only account can demonstrate routing, but cannot displace a runnable provider.
     const enabled = available.filter((m) =>
-      canSend(this.catalogs.get(m.provider), !!turn),
+      canSend(this.catalogs.get(m.provider), !!turn || strictMission),
     );
     let pool = enabled.length || turn ? enabled : available;
     if (draft.teamOnly) {
@@ -694,6 +715,7 @@ export class Delegation {
       fileIntent(this.core, task);
     }
     this.jobs.set(task.id, {
+      missionProfile,
       task,
       draft,
       nodes,
@@ -743,7 +765,17 @@ export class Delegation {
       (!peer || session || this.core.authority.mode !== "Autopilot")
     )
       throw Error("Choose a checked local team in Autopilot.");
+    const strictMission = !!job.missionProfile;
+    const chatMode = !!t.turn || strictMission;
     const checkAccess = () => {
+      if (
+        strictMission &&
+        (session ||
+          partner ||
+          planner ||
+          provider.profileIdentity?.() !== job.missionProfile)
+      )
+        throw Error("Mission account changed. Preview again.");
       if (
         (t.handoff || t.inspection) &&
         !localCli(
@@ -795,20 +827,22 @@ export class Delegation {
     };
     check();
     const current = this.catalogs.get(m.provider);
-    if (!canSend(current, !!t.turn))
+    if (!canSend(current, chatMode))
       throw Error(
-        (current && catalogRestriction(current, !!t.turn)) ??
+        (current && catalogRestriction(current, chatMode)) ??
           "Refresh the model catalog first.",
       );
     this.guard(m.provider, "probe", false, !!t.turn);
     const fresh = catalog.parse(
       await provider.discover(
         signal,
-        session ? this.chat.remembered?.profile : undefined,
+        session ? this.chat.remembered?.profile : job.missionProfile,
       ),
     );
     check();
     if (
+      (strictMission &&
+        (!missionChatModel(fresh) || fresh.version !== current?.version)) ||
       fresh.provider !== m.provider ||
       (session &&
         this.chat.session?.duration === "always" &&
@@ -828,7 +862,7 @@ export class Delegation {
     const selected = fresh.models.find(
       (item) => item.id === m.id && canHandle(item, t.estimate),
     );
-    if (!canSend(fresh, !!t.turn) || !selected || selected.cost !== m.cost) {
+    if (!canSend(fresh, chatMode) || !selected || selected.cost !== m.cost) {
       if (peer) throw Error("Team lead unavailable. Check the models again.");
       t.status = "failed";
       t.failure =
@@ -838,7 +872,7 @@ export class Delegation {
       t.wire = undefined;
       t.finished = Date.now();
       t.log.push(t.failure.replace(/\.$/, "") + ". Nothing sent.");
-      if (t.inspection || t.handoff) return;
+      if (t.inspection || t.handoff || t.missionId) return;
       if (!draft.graph && !job.edit) t.retryGoal = draft.goal;
       if (job.edit) {
         t.log.push("Select a model and choose the source again.");
@@ -939,7 +973,7 @@ export class Delegation {
             }
             if (stage === "submit") this.markSubmission(job);
           },
-          t.turn && fresh.strictChat ? "strict-chat" : undefined,
+          chatMode && fresh.strictChat ? "strict-chat" : undefined,
         );
     job.started = Date.now();
     if (fresh.cliAccount || head?.provider === "Codex-Account")
@@ -1346,7 +1380,7 @@ export class Delegation {
             fileIntent(this.core, t);
             const digest = await stageFile(agent, t.output);
             if (!job.agent) return;
-            this.guard(t.model.provider, "send", !!job.draft.graph);
+            this.guard(t.model.provider, "send", sharesContext(job));
             fileIntent(this.core, t);
             t.file.digest = digest;
             t.file.state = "staged";

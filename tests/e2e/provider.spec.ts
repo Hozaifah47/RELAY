@@ -301,6 +301,37 @@ test("Core connects to strict Antigravity chat and reviews an offline message be
       await input.fill("Could you clarify that?");
       await input.press("Enter");
       await expect(answers).toHaveCount(3);
+      await input.fill("/mission A separate fixture request");
+      await input.press("Enter");
+      await button("Open model gateway").click();
+      await main.getByText("Model gateway · Local only").click();
+      await button("Enable external requests").click();
+      await page.getByRole("button", { name: "Missions", exact: true }).click();
+      await main
+        .getByRole("button", { name: /A separate fixture request/ })
+        .click();
+      await main
+        .getByLabel("Preferred model")
+        .selectOption(JSON.stringify(["Antigravity", "gemini-4-hydrogen-low"]));
+      await button("Preview agent task").click();
+      await expect(main.locator("pre")).not.toContainText(
+        "New fixture request",
+      );
+      await app.evaluate(({ dialog }) => {
+        dialog.showMessageBox = async (...args: unknown[]) => {
+          const box = args.at(-1) as Electron.MessageBoxOptions;
+          const valid =
+            box.message === "Send this agent task?" &&
+            box.detail?.includes("strict mode") &&
+            box.detail.includes("A separate fixture request") &&
+            !box.detail.includes("New fixture request");
+          return { response: valid ? 1 : 0, checkboxChecked: false };
+        };
+      });
+      await button("Review send").click();
+      await expect(answers).toHaveCount(1);
+      await page.getByRole("button", { name: "Relay home" }).click();
+      await expect(answers).toHaveCount(3);
       await button("End chat").click();
       await expect(button("Connect Antigravity")).toBeVisible();
       expect(errors).toEqual([]);
