@@ -1,4 +1,24 @@
-# RELAY · alpha.34
+# RELAY · alpha.35
+
+## 30 December 2026 · Mission inbox
+
+**Completed after Phase 10.** Tested main commit `67e847e0497368cd8fbde6bdb4b8888fd220858e`. When multiple missions need attention, open [Mission inbox](../src/renderer/MissionInbox.tsx) in Core. The [workspace list](../src/renderer/missionItems.ts) puts unread failures first, then live reviews and unread results. A single mission keeps its shortcut. Opening or dismissing a notice acknowledges only its matching turn. A pending approval remains until resolved or unavailable. Each mission has one latest unread outcome. Earlier turns stay in [mission history](RELAY-CORE.md#mission-chats).
+
+### Verification
+
+- Clean exports of the staged tree and main used Node 24.24.0, offline dependencies and a private X11 display. `npm test -- --maxWorkers=1` passed 458 tests, including [stale IDs and edit review states](../tests/unit/mission-items.test.ts). `npm run verify:foundation` passed runtime, types, lint, formatting, builds, 24 focused tests and 30 desktop cases with 15 conditional skips. The branch shell stopped after the team checks, so the remaining suite ran separately against the same tree.
+- Playwright with `RELAY_TEST_CLI=1 RELAY_TEST_MISSION=1` passed [mission chat](../tests/e2e/mission-chat.spec.ts) and [managed teams](../tests/e2e/managed-team.spec.ts). The team command passed without the mission flag too. An initial test assumed an already checked model needed a new catalog check. The corrected loopback exercise verified a pending request, a failed run surviving a newer success, individual dismissal, keyboard focus and no extra submissions. Inspected at 360, 1024 and 1366 pixels.
+- On main, `npm run bench:team` took 192 and 186 ms with two concurrent simulated workers. `npm run bench:og` retrieved 3/3 targets among 1,204 nodes with 10/11 cache hits and a 6.16 ms warm median.
+- `SOURCE_DATE_EPOCH=1798587738 npm run dist:linux:repro` with the verified Electron archive produced matching AppImages with SHA-256 `0a459704ea042d3916f2b2319537e07942f0d250c9594131a0b9622709dca2cb`. The extracted and installed launchers passed `node scripts/check-offline.mjs` at 125% scale. Playwright passed 17 packaged checks and four installed checks with scripted responses.
+- The installed [coding mission](../tests/e2e/team-code.spec.ts) passed in 1.9 minutes with `RELAY_BINARY` set to the alpha.35 launcher and `RELAY_TEST_PLANNER_FIXTURE=1 RELAY_TEST_MISSION=1 RELAY_TEST_OLLAMA=1 RELAY_TEST_REVIEWER=dolphin-phi:latest RELAY_TEST_COUNTER_FAULT=1`. Antigravity planning was simulated. Installed OpenCode with real local Dolphin Phi caught a deliberately removed decrement export. Installed Codex with real local Qwen 2.5 Coder 3B repaired it. Second review, independent checks, Apply, Undo and restart passed. Both models unloaded. No live account prompts were sent.
+
+### Resume
+
+The trusted desktop shortcut opens `release/desktop-alpha.35/relay-ember`. Its backup is `.RELAY.desktop.alpha34-20261230T052021.bak`. Alpha.34 remains installed. Profiles and running sessions were left intact. Temporary verification exports were removed. The project disk had 79 GiB free, `.cache/` used 613 MiB and `release/` used 9.3 GiB. Older builds remain pending ownership and activity checks. Storage automation stays paused.
+
+Wait for the owner before the next milestone. Consider taking the user directly to the pending review inside a long mission transcript, preserving draft text and requiring explicit approval. Keep external planning offline and the unsupported cloud route disabled.
+
+Resume with “Read AGENTS.md and docs/STATUS.md. Continue from alpha.35 with external planning offline.” Use GPT-6.3 Astra Medium for interface work, High for orchestration or permissions and Low for routine review.
 
 ## 30 December 2026 · Mission recovery
 
