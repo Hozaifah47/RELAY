@@ -18,6 +18,8 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 
 ## After Phase 10
 
+- [x] [Alpha.34 mission recovery](STATUS.md#30-december-2026--mission-recovery) for failed and interrupted runs, with delivery checks, protected drafts and fresh approval before sending.
+
 - [x] [Alpha.33 mission completion notices](STATUS.md#30-december-2026--mission-completion-notices) with workspace isolation, restart recovery and direct access from Core.
 
 - [x] [Alpha.32 team follow-ups](STATUS.md#30-december-2026--team-follow-ups-in-mission-chat) from the mission composer with keyboard access and the existing review rules.

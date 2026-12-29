@@ -1,4 +1,24 @@
-# RELAY · alpha.33
+# RELAY · alpha.34
+
+## 30 December 2026 · Mission recovery
+
+**Completed after Phase 10.** Tested main commit `ff4526b7ed5f954c0bea62b64007aae71c9f1cb6`. Core now flags failed and interrupted runs with **Review mission**. The [recovery panel](../src/renderer/MissionChat.tsx) shows the affected model, available delivery evidence and next steps. If the outcome is uncertain, check the previous run before restoring its text. Existing drafts are protected. Commands cannot be restored. Choose any source file, context and team again and approve a fresh preview. No request is automatically retried. See [mission chats](RELAY-CORE.md#mission-chats).
+
+### Verification
+
+- Clean exports of the staged tree and main used Node 24.24.0, offline dependencies and a private X11 display. `npm test -- --maxWorkers=1` passed 456 tests. The [restart test](../tests/unit/delegation.test.ts) reopens an interrupted turn and receipt, checks the notice and dismisses it across another restart without another submission. An earlier branch shell exited after the unit run. The remaining checks passed separately and the clean main run repeated the suite.
+- `npm run verify:foundation` passed runtime, types, lint, formatting, builds, 24 focused checks and 30 desktop cases with 15 conditional skips. On main, `npm run bench:team` measured 208 and 173 ms with two concurrent simulated workers. `npm run bench:og` found 3/3 targets among 1,204 nodes, with 10/11 cache hits and a 7.09 ms warm median.
+- `RELAY_TEST_CLI=1 RELAY_TEST_MISSION=1` with Playwright on [mission chat](../tests/e2e/mission-chat.spec.ts) and [managed teams](../tests/e2e/managed-team.spec.ts) passed. The team command also passed without the mission flag. A loopback failure removed the unavailable model. Rechecking the catalog preserved the restored text, and preparing a new preview kept the total at three submissions. The initial test had assumed the failed model was still available. Recovery controls were inspected at 360, 1024 and 1366 pixels.
+- `SOURCE_DATE_EPOCH=1798586318 npm run dist:linux:repro` using the verified Electron archive produced matching AppImages with SHA-256 `3f0fa56a64b1d9f2b7ab766ad935f5c8e75dc1296a836bb7de3ef6d58d4f86b7`. Both the extracted and installed launchers passed `node scripts/check-offline.mjs` at 125% scale. Playwright passed 17 packaged checks and four installed checks with scripted responses, including empty startup, mission recovery and team coordination.
+- The installed [coding mission](../tests/e2e/team-code.spec.ts) passed in 1.8 minutes with `RELAY_BINARY` set to the alpha.34 launcher and `RELAY_TEST_PLANNER_FIXTURE=1 RELAY_TEST_MISSION=1 RELAY_TEST_OLLAMA=1 RELAY_TEST_REVIEWER=dolphin-phi:latest RELAY_TEST_COUNTER_FAULT=1`. The Antigravity planner was simulated. Installed Codex and OpenCode used real local Qwen 2.5 Coder 3B and Dolphin Phi. Dolphin Phi rejected the deliberately removed decrement export, Qwen restored it and the second review passed. Independent checks, Apply, Undo and restart passed. Both models unloaded. No live provider accounts were used.
+
+### Resume
+
+The trusted desktop shortcut opens `release/desktop-alpha.34/relay-ember`. The previous shortcut backup is `.RELAY.desktop.alpha33-20261230T045645.bak`. Alpha.33 is still installed. User profiles and existing sessions were left intact. All temporary exports were removed, including the previous inactive checkout after checking its identity and all 312 tracked files. The project disk had 79 GiB free. `.cache/` used 612 MiB and `release/` used 8.9 GiB. Older releases were left intact pending ownership and activity checks. Storage automation remains paused.
+
+Wait for the owner before the next milestone. Consider a single view of outstanding mission results and failures across the active workspace, so one successful completion cannot hide an older failure. Preserve the exact turn ID when opening or dismissing a notice. Keep external planning offline and the unsupported cloud route disabled.
+
+Resume with “Read AGENTS.md and docs/STATUS.md. Continue from alpha.34 with external planning offline.” Use GPT-6.3 Astra Medium for interface work, High for orchestration or permission changes and Low for routine review.
 
 ## 30 December 2026 · Mission completion notices
 
