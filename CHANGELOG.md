@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.32 · 2026-12-30
+
+- Choose **Preview team** from a mission draft with a click or Tab then Enter. The team sees the follow-up only after approval.
+
 ## 0.1.0-alpha.31 · 2026-12-29
 
 - Open a private team mission from Core with “Ask the team to…” or `/team`. Review the proposed team before any model receives the request.

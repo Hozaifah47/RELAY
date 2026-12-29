@@ -954,6 +954,44 @@ export function App() {
       }
     }
   }
+  async function previewTeam(raw: string, text: string) {
+    open(false);
+    fail("");
+    if (busy || pendingMission || !data) return;
+    if (data.permissions?.mode !== "Autopilot") {
+      fail(
+        "Choose Autopilot in Settings to run a team. Your goal is still here.",
+      );
+      return;
+    }
+    if (data.gateway?.localOnly !== false) {
+      fail(
+        "Enable workspace model requests in Agents and check a local model first.",
+      );
+      return;
+    }
+    const preview = api.agentPreview({
+      project: data.project,
+      missionId: chat?.id,
+      goal: text,
+      role: "auto",
+      teamOnly: true,
+    });
+    if (await run(preview)) {
+      const task = (await preview).delegation?.tasks.at(-1);
+      if (!task?.teamOnly || !task.missionId || task.status !== "preview") {
+        fail("Open Missions to check the team preview.");
+        return;
+      }
+      type((current) => (current === raw ? "" : current));
+      if (!chat) {
+        const id = task.missionId;
+        saveDrafts((old) => ({ ...old, [id]: "" }));
+        openMission(id);
+      }
+    }
+  }
+
   async function submit(raw = goal, mission = false) {
     if (chat && raw === goal && !raw.trimStart().startsWith("/")) {
       if (busy || pendingMission) return;
@@ -1016,42 +1054,7 @@ export function App() {
       fail(intent.text);
       return;
     }
-    if (intent.kind === "team") {
-      if (busy || pendingMission || !data) return;
-      if (data.permissions?.mode !== "Autopilot") {
-        fail(
-          "Choose Autopilot in Settings to run a team. Your goal is still here.",
-        );
-        return;
-      }
-      if (data.gateway?.localOnly !== false) {
-        fail(
-          "Enable workspace model requests in Agents and check a local model first.",
-        );
-        return;
-      }
-      const preview = api.agentPreview({
-        project: data.project,
-        missionId: chat?.id,
-        goal: intent.text,
-        role: "auto",
-        teamOnly: true,
-      });
-      if (await run(preview)) {
-        const task = (await preview).delegation?.tasks.at(-1);
-        if (!task?.teamOnly || !task.missionId || task.status !== "preview") {
-          fail("Open Missions to check the team preview.");
-          return;
-        }
-        type((current) => (current === raw ? "" : current));
-        if (!chat) {
-          const id = task.missionId;
-          saveDrafts((old) => ({ ...old, [id]: "" }));
-          openMission(id);
-        }
-      }
-      return;
-    }
+    if (intent.kind === "team") return previewTeam(raw, intent.text);
     if (intent.kind === "plan" && page === "Core" && !mission) {
       if (waitingForChat) {
         fail(
@@ -1522,11 +1525,11 @@ export function App() {
                 local digest. Attach a folder with /attach. Open Agents to
                 prepare a task. In Autopilot, type /team followed by a goal to
                 preview a team in a new mission. In Core you can also say “Ask
-                the team to review the release notes”. Inside a mission, /team
-                keeps the follow-up in that chat. Use /file for a document or
-                screenshot, /read followed by a page address, or /calculator for
-                a reviewed launch. Use /routines for reminders, schedules and
-                the local inbox.
+                the team to review the release notes”. In a mission, choose
+                Preview team or type /team before a follow-up. Use /file for a
+                document or screenshot, /read followed by a page address, or
+                /calculator for a reviewed launch. Use /routines for reminders,
+                schedules and the local inbox.
               </p>
               <p>
                 Ctrl K opens commands. Use ↑ ↓ and Enter to select. Escape
@@ -2112,6 +2115,15 @@ export function App() {
                 {proposed ? "Chat instead" : "Start mission"}
               </button>
             )}
+          {chat && !!goal.trim() && !goal.trimStart().startsWith("/") && (
+            <button
+              className={s.missionAction}
+              disabled={busy || pendingMission}
+              onClick={() => previewTeam(goal, goal.trim())}
+            >
+              Preview team
+            </button>
+          )}
           {!chat && page !== "Core" && (
             <button
               aria-label="Attach folder"

@@ -189,6 +189,14 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
         main.getByRole("heading", { name: "Prepare a site outline" }),
       ).toBeVisible();
       await expect(composer).toHaveValue("");
+      const teamButton = page.getByRole("button", {
+        name: "Preview team",
+        exact: true,
+      });
+      await composer.fill("Draft while waiting");
+      await expect(teamButton).toBeDisabled();
+      await composer.fill("");
+      await expect(teamButton).toHaveCount(0);
       expect(requests).toHaveLength(0);
       await main
         .getByLabel("Reviewer")
@@ -216,10 +224,15 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
       await expect(
         main.getByText("Draft the content done with labels", { exact: true }),
       ).toBeVisible();
-      for (const width of [1366, 360]) {
+      const followUp = "Check the outline for missing sections";
+      await composer.fill(natural ? followUp : "/team " + followUp);
+      for (const width of [1366, 1024, 360]) {
         await app.evaluate(
           ({ BrowserWindow }, w) =>
-            BrowserWindow.getAllWindows()[0].setContentSize(w, 720),
+            BrowserWindow.getAllWindows()[0].setContentSize(
+              w,
+              w === 1366 ? 768 : 700,
+            ),
           width,
         );
         await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
@@ -227,13 +240,18 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
         expect(
           await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
         ).toBe(true);
+        await expect(teamButton).toBeInViewport({ ratio: 1 });
         await page.screenshot({
           path: info.outputPath("team-" + width + ".png"),
         });
       }
       {
-        await composer.fill("/team Check the outline for missing sections");
-        await composer.press("Enter");
+        if (natural) {
+          await composer.press("Tab");
+          await expect(teamButton).toBeFocused();
+          await teamButton.press("Enter");
+        } else await composer.press("Enter");
+        await expect(composer).toHaveValue("");
         await expect(
           page.getByRole("button", { name: "Run local team" }),
         ).toBeVisible();
