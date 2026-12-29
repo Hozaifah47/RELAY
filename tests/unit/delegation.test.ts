@@ -1615,6 +1615,7 @@ it("keeps mission turns local to their workspace, survives restart and forgets t
   agents = new Delegation(core, [provider]);
   await agents.discover("Antigravity", signal);
   expect(agents.state.missions[0].turns[0].answer).toBe("Done");
+  expect(agents.state.readyTurns).toEqual([task.id]);
   const next = await agents.preview(
     { ...request, goal: "Try a shorter version" },
     signal,
@@ -1627,6 +1628,10 @@ it("keeps mission turns local to their workspace, survives restart and forgets t
   expect(next.wire).not.toContain(other.goal);
   expect(received).toHaveLength(1);
   agents.forgetMission(id);
+  expect(agents.state.readyTurns).toEqual([]);
+  expect(
+    core.rows("SELECT key FROM settings WHERE key GLOB 'mission-ready:*'"),
+  ).toEqual([]);
   expect(agents.state.missions.map((m) => m.id)).toEqual([other.id]);
   await expect(agents.dispatch(next.id, next.digest, signal)).rejects.toThrow();
   await expect(agents.preview(request, signal)).rejects.toThrow();
@@ -1646,4 +1651,31 @@ it("cancels a mission without releasing partial output or replaying it", async (
     status: "cancelled",
   });
   expect(agents.missions.context(id, "local")).toBeUndefined();
+  expect(agents.state.readyTurns).toEqual([]);
+});
+
+it("keeps the newest completed turn per mission until its exact notice is read", async () => {
+  const request = await missionRequest();
+  const second = agents.missions.create("Check another document");
+  async function complete(id: string) {
+    const task = await agents.preview({ ...request, missionId: id }, signal);
+    expect(agents.state.readyTurns).not.toContain(task.id);
+    await agents.dispatch(task.id, task.digest, signal);
+    await vi.waitFor(() => expect(task.status).toBe("completed"));
+    return task.id;
+  }
+  const first = await complete(request.missionId);
+  const other = await complete(second.id);
+  expect(agents.state.readyTurns).toEqual([other, first]);
+  const next = await complete(request.missionId);
+  agents.missions.read(request.missionId, first);
+  agents.missions.read(second.id, next);
+  expect(agents.state.readyTurns).toEqual([next, other]);
+  agents.missions.read(request.missionId, next);
+  expect(agents.state.readyTurns).toEqual([other]);
+  agents.missions.read(second.id, other);
+  expect(agents.state.readyTurns).toEqual([]);
+  expect(agents.missions.context(second.id, "local")?.previousAnswer).toBe(
+    "Done",
+  );
 });

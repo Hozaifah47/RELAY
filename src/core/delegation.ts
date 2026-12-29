@@ -112,8 +112,10 @@ export class Delegation {
     for (const j of jobs) this.jobs.delete(j.task.id);
   }
   get state() {
+    const missions = this.missions.list();
     return {
-      missions: this.missions.list(),
+      missions,
+      readyTurns: this.missions.readyTurns(missions),
       catalogs: [...this.catalogs.values()],
       tasks: [...this.jobs.values()].map((j) => j.task),
       history: this.core

@@ -879,6 +879,21 @@ footer button {
   padding: 10px 0;
   margin-bottom: 12px;
 }
+.missionNotice:empty {
+  display: none;
+}
+.missionNotice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  border-top: 1px solid var(--rule);
+  padding-top: 4px;
+}
+.missionNotice strong {
+  color: var(--gold);
+  font-size: 13px;
+}
 .chatBar h1 {
   margin: 0;
 }

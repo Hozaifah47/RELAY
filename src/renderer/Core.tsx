@@ -76,6 +76,10 @@ export function Core({
   const providers =
     data.delegation?.catalogs.filter((c) => !manualCli(c)) ?? [];
   const tasks = data.delegation?.tasks ?? [];
+  const ready = data.delegation?.readyTurns ?? [];
+  const newest = data.delegation?.missions?.find(
+    (m) => ready.length && m.turns.at(-1)?.id === ready[0],
+  );
   const options = providers.flatMap((c) => (canSend(c, true) ? c.models : []));
   const workspaceOffline = data.gateway?.localOnly !== false;
   const local = linked ? workspaceOffline : !chat.personalEnabled;
@@ -206,6 +210,34 @@ export function Core({
                       ? "Automatic routing"
                       : "No model connected"))}
           </small>
+        </div>
+        <div className={s.missionNotice} aria-live="polite">
+          {newest && (
+            <>
+              <strong className={s.fill}>
+                {ready.length === 1
+                  ? "Mission run finished"
+                  : ready.length + " mission runs finished"}
+              </strong>
+              <button onClick={() => openMission(newest.id)}>
+                {ready.length === 1 ? "Open mission" : "Open latest"}
+              </button>
+              <button
+                aria-label="Dismiss mission notice"
+                onClick={() =>
+                  run(
+                    api.agentReadMission({
+                      project,
+                      id: newest.id,
+                      turn: ready[0],
+                    }),
+                  )
+                }
+              >
+                Dismiss
+              </button>
+            </>
+          )}
         </div>
         {session ? (
           <div className={s.row}>

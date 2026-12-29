@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.33 · 2026-12-30
+
+- Reopen finished mission runs from Core. Notices survive restart and keep results out of personal chat.
+
 ## 0.1.0-alpha.32 · 2026-12-30
 
 - Choose **Preview team** from a mission draft with a click or Tab then Enter. The team sees the follow-up only after approval.

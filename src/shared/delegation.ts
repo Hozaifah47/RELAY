@@ -365,12 +365,14 @@ export const missionChats = z
 export type MissionChat = z.infer<typeof missionChats>[number];
 export const delegation = z.strictObject({
   missions: missionChats.optional(),
+  readyTurns: z.array(z.uuid()).max(16).optional(),
   catalogs: z.array(catalog),
   tasks: z.array(task).max(8),
   history: z.array(taskReceipt).max(10),
 });
 export const delegationCommands = {
   agentMission: z.strictObject({ ...scope, goal: prompt }),
+  agentReadMission: z.strictObject({ ...scope, id: z.uuid(), turn: z.uuid() }),
   agentForgetMission: z.strictObject({ ...scope, id: z.uuid() }),
   agentCatalog: z.strictObject({
     ...scope,

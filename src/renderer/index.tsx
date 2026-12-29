@@ -939,6 +939,11 @@ export function App() {
     (c) => !goal.startsWith("/") || c.startsWith(goal.trim().toLowerCase()),
   );
   function openMission(id: string) {
+    const turn = missions.find((chat) => chat.id === id)?.turns.at(-1);
+    if (data && turn && data.delegation?.readyTurns?.includes(turn.id))
+      void run(
+        api.agentReadMission({ project: data.project, id, turn: turn.id }),
+      );
     go("Missions");
     selectMission(id);
     focus();

@@ -9,6 +9,10 @@ import { launchDesktop } from "./harness";
 test("mission chat runs only after review, follows up privately and survives restart", async ({}, info) => {
   const home = await mkdtemp(join(tmpdir(), "relay-mission-"));
   const requests: string[] = [];
+  let releaseReply!: () => void;
+  const firstReply = new Promise<void>((resolve) => {
+    releaseReply = resolve;
+  });
   const server = createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/v1/models")
       return res.end(JSON.stringify({ data: [{ id: "local-coder" }] }));
@@ -17,6 +21,7 @@ test("mission chat runs only after review, follows up privately and survives res
     let body = "";
     for await (const chunk of req) body += chunk;
     requests.push(body);
+    if (requests.length === 1) await firstReply;
     const content =
       requests.length === 1
         ? "Check the input and return an empty list."
@@ -76,6 +81,22 @@ test("mission chat runs only after review, follows up privately and survives res
     expect(requests).toHaveLength(0);
     await consent(1);
     await button("Review send").click();
+    await expect.poll(() => requests.length).toBe(1);
+    await button("Relay home").click();
+    await input.fill("Keep this personal draft");
+    await expect(button("Open mission")).toHaveCount(0);
+    releaseReply();
+    await expect(button("Open mission")).toBeVisible();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue("Keep this personal draft");
+    await expect(
+      desk.page.getByText("Check the input and return an empty list.", {
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    await button("Dismiss mission notice").click();
+    await expect(button("Open mission")).toHaveCount(0);
+    await desk.page.getByRole("button", { name: new RegExp(goal) }).click();
     await expect(
       desk.page.getByText("Check the input and return an empty list.", {
         exact: true,
@@ -113,7 +134,34 @@ test("mission chat runs only after review, follows up privately and survives res
     expect(desk.errors).toEqual([]);
     await desk.app.close();
     desk = await launch();
-    await button("Missions").click();
+    await expect(button("Open mission")).toBeVisible();
+    const personal = await desk.page.evaluate(
+      async () => (await window.relay.agentStatus({})).conversation?.turns,
+    );
+    expect(personal).toHaveLength(1);
+    expect(JSON.stringify(personal)).not.toContain(answer);
+    for (const width of [1366, 1024, 360]) {
+      await desk.app.evaluate(
+        ({ BrowserWindow }, w) =>
+          BrowserWindow.getAllWindows()[0].setContentSize(
+            w,
+            w === 1366 ? 768 : 700,
+          ),
+        width,
+      );
+      await expect.poll(() => desk.page.evaluate(() => innerWidth)).toBe(width);
+      await expect(button("Open mission")).toBeInViewport({ ratio: 1 });
+      await expect(button("Dismiss mission notice")).toBeInViewport({
+        ratio: 1,
+      });
+      await desk.page.screenshot({
+        path: info.outputPath("notice-" + width + ".png"),
+      });
+    }
+    await button("Open mission").press("Enter");
+    await expect(desk.page.getByText(answer, { exact: true })).toBeVisible();
+    await button("Relay home").click();
+    await expect(button("Open mission")).toHaveCount(0);
     await desk.page.getByRole("button", { name: new RegExp(goal) }).click();
     await expect(desk.page.getByText(answer, { exact: true })).toBeVisible();
     await button("Forget chat").click();
@@ -124,6 +172,7 @@ test("mission chat runs only after review, follows up privately and survives res
     expect(requests).toHaveLength(2);
     expect(desk.errors).toEqual([]);
   } finally {
+    releaseReply();
     await desk.app.close();
     server.close();
     await rm(home, { recursive: true, force: true });

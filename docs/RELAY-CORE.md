@@ -33,6 +33,10 @@ Switching providers never sends an old request. It invalidates pending conversat
 
 ### Mission chats
 
+Core shows a notice when a mission run finishes successfully. **Open mission** returns to its conversation. If several missions finish, **Open latest** opens the newest one. **Dismiss** clears only that notice. The result stays in the mission. Opening the mission from the list also clears its notice.
+
+RELAY remembers the latest completed turn ID per mission in the current workspace across restarts. Starting another run in that mission replaces the earlier notice. Previews, failures and cancellations do not create completion notices. The notice adds nothing to personal chat history or model requests. A completed run can still require edit review.
+
 1. In Core, type **Fix the empty list case**. Enter starts a separate mission when the button reads **Start mission**. **Chat instead** keeps the message in Core. RELAY recognizes requests beginning with build, fix, implement, delegate, assign or refactor. For other wording, click **Start mission**, use `/mission` followed by the goal or choose **Start mission chat** under a previous message.
 2. Choose a workspace before starting if you plan to edit a file. A mission stays in the workspace where you created it. If the workspace is offline, use **Open model gateway** and enable requests. Return through **Missions**, open your conversation and check a provider under **Model connections**. Antigravity personal chat and permission to use a workspace model are separate. To use your dedicated Antigravity account for one mission reply, check its catalog, then explicitly select a model under **Preferred model**. RELAY rechecks the profile and strict mode before sending. This route supports text only. Personal Always connected approval never submits a mission.
 3. The first message is editable at the bottom. The default output is a text reply. Select **Source edit** for a reviewed file change. Press Enter to preview. Check the model and exact request, then choose **Review send** or [coordinate a team](#coordinate-a-team) in Autopilot. Review file changes separately. Use **Stop task** to interrupt.
