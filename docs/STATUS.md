@@ -1,4 +1,22 @@
-# RELAY · alpha.32
+# RELAY · alpha.33
+
+## 30 December 2026 · Mission completion notices
+
+**Completed after Phase 10.** Tested main commit `b93c03059e7dd776875f3d14b77ade76de280ded`. Core now shows a count of successful [mission runs](RELAY-CORE.md#mission-chats) with **Open mission** or **Open latest** and **Dismiss**. A notice stores only the turn ID under a workspace and mission key. Opening or dismissing it clears that exact turn. Starting the next run supersedes the old notice. Existing completed missions from older versions do not generate alerts on upgrade. A finished run can still need file review.
+
+### Verified on the branch and clean main
+
+- Node 24.24.0 with offline dependencies passed 455 tests via `npm test -- --maxWorkers=1`. The [delegation tests](../tests/unit/delegation.test.ts) check replacement, stale dismissal, multiple missions, restart, forgetting and cancellation. `npm run verify:foundation` passed runtime, types, lint, formatting, builds, 24 focused checks and 30 desktop tests with 15 conditional skips. An initial ES2024 test helper was replaced for ES2023 compatibility. X11 emitted window warnings during successful runs.
+- `npm run bench:team` measured 249 and 208 ms with two concurrent simulated workers. `npm run bench:og` found all three targets among 1,204 nodes with 10/11 cache hits and a 7.9 ms warm median, compared with 6.96 ms on alpha.32.
+- `RELAY_TEST_CLI=1 RELAY_TEST_MISSION=1 bash scripts/test-ember-x11.sh managed-team.spec.ts mission-chat.spec.ts` passed. The [delayed reply test](../tests/e2e/mission-chat.spec.ts) used a loopback fixture. The notice preserved the focused draft, stayed out of personal history, survived restart and opened the matching mission by keyboard with no extra request. Screenshots confirmed both controls at 360, 1,024 and 1,366 pixels. The team test used installed Codex and OpenCode with scripted replies and also passed without the mission flag.
+- `SOURCE_DATE_EPOCH=1798579151 npm run dist:linux:repro` with the verified Electron archive produced matching AppImages with SHA-256 `c22ee84893c56aeba6680bdd85bc2839fc2b803807de31ddb21f020d94737644`. The extracted and installed launchers passed offline startup at 125% scale, 17 packaged cases and four installed scripted cases.
+- The installed [coding mission](../tests/e2e/team-code.spec.ts) passed in 2.8 minutes with `RELAY_BINARY` set to the installed launcher and `RELAY_TEST_PLANNER_FIXTURE=1 RELAY_TEST_MISSION=1 RELAY_TEST_OLLAMA=1 RELAY_TEST_REVIEWER=dolphin-phi:latest RELAY_TEST_COUNTER_FAULT=1 bash scripts/test-ember-x11.sh team-code.spec.ts`. The planner was simulated. Local Dolphin Phi caught a deliberately omitted decrement export and Qwen 2.5 Coder 3B restored it. Independent checks, review, Apply, Undo and restart passed. No live account prompts were sent.
+
+### Resume
+
+The trusted desktop shortcut opens alpha.33. Its backup is `.RELAY.desktop.alpha32-20261230T031630.bak`. Temporary checkouts were removed. The cache occupies 612 MB and retained builds occupy 8.5 GB. Storage automation remains paused.
+
+Wait for the owner before the next milestone. Consider showing missions that need attention after a failed or interrupted run, with a way to inspect the failure before requesting a fresh preview. Never automatically replay an uncertain submission.
 
 ## 30 December 2026 · Team follow-ups in mission chat
 
