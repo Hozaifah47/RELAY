@@ -10,10 +10,10 @@
 
 1. **Talk.** In [RELAY Core](docs/RELAY-CORE.md#continuous-personal-chat), choose **Connect Antigravity** or **Connect local model**. Pick a model and approve **Start continuous chat**. Press Enter to send and watch the reply stream in. Choose **30 minutes**, **Until RELAY closes** or, for Antigravity, **Always connected**. That last option checks the account at startup and begins a fresh model session. **End chat** turns it off. You can also stay offline or review each message individually.
 2. **Bring in context.** Attach a folder only for project work. Choose **Settings → Open project chat** to use that history and relevant [Yggdrasil](docs/OBJECTGRAPH.md) branches. Return to personal chat at any time after a reply.
-3. **Delegate.** Type `/mission` followed by a task or select **Start mission** to open a [mission chat](docs/RELAY-CORE.md#mission-chats). Preview the request, approve a worker or team and ask follow-ups there. Choose [Draft agent task](docs/RELAY-CORE.md#start-a-task-from-chat) to edit a single message in Team, or **Create mission** to prepare a digest from approved notes. Review the diff before writing. Follow work in **Agents** while you chat. When a mission run finishes, select **Open mission** in Core to read the result. Minimize to let [Ember](docs/EMBER-REVIEW.md) signal when you’re needed.
+3. **Delegate.** Type `/mission` followed by a task or select **Start mission** to open a [mission chat](docs/RELAY-CORE.md#mission-chats). Preview the request, approve a worker or team and ask follow-ups there. Choose [Draft agent task](docs/RELAY-CORE.md#start-a-task-from-chat) to edit a single message in Team, or **Create mission** to prepare a digest from approved notes. Review the diff before writing. Follow work in **Agents** while you chat. When a mission run finishes, select **Open mission** in Core to read the result. Choose **Review mission** after a failure to check the outcome and restore a draft. Minimize to let [Ember](docs/EMBER-REVIEW.md) signal when you’re needed.
 4. **Come back tomorrow.** Search the conversation, check **Team → Recent tasks**, reopen a mission or review a reminder in **Tools → Routines**. Schedules run while RELAY is open with their workspace selected.
 
-**Alpha.33** · [Coordinate a team](docs/RELAY-CORE.md#coordinate-a-team). Choose **Autopilot**, check local models in **F2**, then type “Ask the team to compare these designs” or `/team` followed by a goal. RELAY opens a private mission for review. Type a follow-up in that mission and choose **Preview team**. For an edit, preview a source file in Team and open **Coordinate a team**. Approve one run to plan, assign work, combine drafts and review changes. Choose a checked Antigravity, Codex account or CLI API model for one optional external plan. Keep profiles with team receipts on alpha.23 or later.
+**Alpha.34** · [Coordinate a team](docs/RELAY-CORE.md#coordinate-a-team). Choose **Autopilot**, check local models in **F2**, then type “Ask the team to compare these designs” or `/team` followed by a goal. RELAY opens a private mission for review. Type a follow-up in that mission and choose **Preview team**. For an edit, preview a source file in Team and open **Coordinate a team**. Approve one run to plan, assign work, combine drafts and review changes. Choose a checked Antigravity, Codex account or CLI API model for one optional external plan. Keep profiles with team receipts on alpha.23 or later.
 
 Use **Add case** to [check several JavaScript exports](docs/RELAY-CORE.md#check-a-javascript-function) in one edit. Every case must pass before Apply.
 
@@ -129,7 +129,7 @@ The first build downloads packaging tools. Relay checks the AppImage launcher, d
 npm run dist:linux
 root="$PWD"
 work=$(mktemp -d)
-(cd "$work" && "$root/release/Relay-0.1.0-alpha.33.AppImage" --appimage-extract)
+(cd "$work" && "$root/release/Relay-0.1.0-alpha.34.AppImage" --appimage-extract)
 RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts ember-display.spec.ts objectgraph.spec.ts
 ```
@@ -137,7 +137,7 @@ RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
 To test the mounted image on a compatible Linux desktop, run the following command as a regular user. The test checks the running executable's read-only FUSE mount, renderer sandbox flags, SQLite, FTS5, network activity and shutdown. It rejects the extracted app and the unsandboxed test option.
 
 ```sh
-RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.33.AppImage" \
+RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.34.AppImage" \
   RELAY_TEST_STANDALONE=1 RELAY_TEST_MOUNTED=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts companion.spec.ts
 ```

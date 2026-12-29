@@ -80,6 +80,7 @@ export function Core({
   const newest = data.delegation?.missions?.find(
     (m) => ready.length && m.turns.at(-1)?.id === ready[0],
   );
+  const needsReview = newest?.turns.at(-1)?.status === "failed";
   const options = providers.flatMap((c) => (canSend(c, true) ? c.models : []));
   const workspaceOffline = data.gateway?.localOnly !== false;
   const local = linked ? workspaceOffline : !chat.personalEnabled;
@@ -215,12 +216,17 @@ export function Core({
           {newest && (
             <>
               <strong className={s.fill}>
-                {ready.length === 1
-                  ? "Mission run finished"
-                  : ready.length + " mission runs finished"}
+                {needsReview
+                  ? "Mission needs attention"
+                  : "Mission run finished"}
+                {ready.length > 1 && " · " + (ready.length - 1) + " more"}
               </strong>
               <button onClick={() => openMission(newest.id)}>
-                {ready.length === 1 ? "Open mission" : "Open latest"}
+                {needsReview
+                  ? "Review mission"
+                  : ready.length === 1
+                    ? "Open mission"
+                    : "Open latest"}
               </button>
               <button
                 aria-label="Dismiss mission notice"

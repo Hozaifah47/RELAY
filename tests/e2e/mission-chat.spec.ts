@@ -21,6 +21,7 @@ test("mission chat runs only after review, follows up privately and survives res
     let body = "";
     for await (const chunk of req) body += chunk;
     requests.push(body);
+    if (requests.length === 3) return res.writeHead(400).end();
     if (requests.length === 1) await firstReply;
     const content =
       requests.length === 1
@@ -55,11 +56,14 @@ test("mission chat runs only after review, follows up privately and survives res
     await expect(button("Chat instead")).toBeVisible();
     await input.press("Enter");
     await expect(desk.page.getByRole("heading", { name: goal })).toBeVisible();
-    await button("Open model gateway").click();
-    await desk.page.getByText("Model gateway · Local only").click();
-    await button("Enable external requests").click();
-    await button("Missions").click();
-    await desk.page.getByRole("button", { name: new RegExp(goal) }).click();
+    const enableGateway = async () => {
+      await button("Open model gateway").click();
+      await desk.page.getByText("Model gateway · Local only").click();
+      await button("Enable external requests").click();
+      await button("Missions").click();
+      await desk.page.getByRole("button", { name: new RegExp(goal) }).click();
+    };
+    await enableGateway();
     const consent = (response: number) =>
       desk.app.evaluate(({ dialog }, response) => {
         dialog.showMessageBox = async () => ({
@@ -164,12 +168,66 @@ test("mission chat runs only after review, follows up privately and survives res
     await expect(button("Open mission")).toHaveCount(0);
     await desk.page.getByRole("button", { name: new RegExp(goal) }).click();
     await expect(desk.page.getByText(answer, { exact: true })).toBeVisible();
+    const retry = "Check the empty input again";
+    const composer = desk.page.locator("#relay-prompt");
+    await enableGateway();
+    await consent(1);
+    await button("Check Local models").click();
+    await composer.fill(retry);
+    await expect(button("Preview agent task")).toBeEnabled();
+    await composer.press("Enter");
+    await button("Review send").click();
+    await expect(button("Restore draft")).toBeDisabled();
+    await button("Relay home").click();
+    await button("Review mission").click();
+    await expect(button("Restore draft")).toBeDisabled();
+    await composer.fill("My current draft");
+    await expect(button("Restore draft")).toHaveCount(0);
+    await composer.fill("");
+    await desk.page.getByLabel("I checked the previous run").check();
+    for (const width of [1366, 1024, 360]) {
+      await desk.app.evaluate(
+        ({ BrowserWindow }, w) =>
+          BrowserWindow.getAllWindows()[0].setContentSize(
+            w,
+            w === 1366 ? 768 : 700,
+          ),
+        width,
+      );
+      await expect.poll(() => desk.page.evaluate(() => innerWidth)).toBe(width);
+      await button("Restore draft").scrollIntoViewIfNeeded();
+      await expect(button("Restore draft")).toBeInViewport({ ratio: 1 });
+      expect(
+        await desk.page
+          .locator("main")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      ).toBe(true);
+      await desk.page.screenshot({
+        path: info.outputPath("recovery-" + width + ".png"),
+      });
+    }
+    await button("Restore draft").press("Enter");
+    await expect(composer).toHaveValue(retry);
+    await expect(composer).toBeFocused();
+    expect(requests).toHaveLength(3);
+    await expect(button("Review send")).toHaveCount(0);
+    await expect(button("Preview agent task")).toHaveCount(0);
+    await expect(
+      desk.page.getByText(/Local\s+· no models available/),
+    ).toBeVisible();
+    await button("Check Local models").press("Enter");
+    await expect(button("Preview agent task")).toBeEnabled();
+    await expect(composer).toHaveValue(retry);
+    expect(requests).toHaveLength(3);
+    await composer.press("Enter");
+    await expect(button("Review send")).toBeVisible();
+    expect(requests).toHaveLength(3);
     await button("Forget chat").click();
     await button("Forget this mission chat").click();
     await expect(
       desk.page.getByRole("heading", { name: "Missions", exact: true }),
     ).toBeVisible();
-    expect(requests).toHaveLength(2);
+    expect(requests).toHaveLength(3);
     expect(desk.errors).toEqual([]);
   } finally {
     releaseReply();

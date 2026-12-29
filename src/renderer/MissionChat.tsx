@@ -1,6 +1,13 @@
 import { useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowUpRight, MessagesSquare } from "lucide-react";
-import type { MissionChat, Task } from "../shared/delegation";
+import type { z } from "zod";
+import type { Failure } from "../shared/gateway";
+import {
+  deliveryNote,
+  type taskReceipt,
+  type MissionChat,
+  type Task,
+} from "../shared/delegation";
 import s from "./style.module.css";
 
 export function missionRequest(raw: string) {
@@ -53,6 +60,119 @@ export function MissionList({
           <ArrowUpRight />
         </button>
       ))}
+    </section>
+  );
+}
+
+const recoveryAdvice: Record<Failure, string> = {
+  credentials: "Check the account sign-in in Agents.",
+  quota: "Check the remaining quota or choose another approved model.",
+  "rate limit": "Wait for the rate limit to reset or choose another model.",
+  timeout: "The model timed out. Check whether it finished elsewhere.",
+  cancelled: "The run stopped before completion.",
+  unavailable:
+    "Check the model again under Model connections or choose another available model.",
+  "invalid response":
+    "RELAY could not verify the response. Clarify the request or choose another model.",
+  policy: "Review the workspace permissions and requested actions.",
+  interrupted:
+    "RELAY lost contact with the run before it could confirm the outcome.",
+  "sensitive content":
+    "Remove sensitive information before preparing another request.",
+};
+
+export function MissionRecovery({
+  chat,
+  history,
+  hasDraft,
+  restore,
+}: {
+  chat: MissionChat;
+  history: z.infer<typeof taskReceipt>[];
+  hasDraft: boolean;
+  restore: (text: string) => void;
+}) {
+  const [checked, check] = useState<string>();
+  const turn = chat.turns.at(-1);
+  if (turn?.status !== "failed") return null;
+  const receipt = history.find((r) => r.id === turn.id);
+  const failed = receipt?.coordination?.calls.findLast(
+    (c) => c.status === "failed",
+  );
+  const uncertain = receipt?.delivery !== "not-sent" || !!receipt.coordination;
+  return (
+    <section aria-label="Mission recovery">
+      <h2 className={s.caption}>
+        {turn.failure === "interrupted" ? "Run interrupted" : "Run failed"}
+      </h2>
+      <small>
+        {failed
+          ? failed.stage +
+            " · " +
+            failed.model.provider +
+            " · " +
+            failed.model.id
+          : turn.provider + " · " + turn.model}
+      </small>
+      <p>
+        {turn.failure
+          ? recoveryAdvice[turn.failure]
+          : "Review the last run before starting another."}
+      </p>
+      {receipt?.delivery && <p>{deliveryNote(receipt.delivery)}</p>}
+      {!receipt?.delivery && (
+        <p>
+          The provider may have received the request. Check the outcome before
+          sending it again.
+        </p>
+      )}
+      {receipt?.coordination && (
+        <p>
+          Review the team’s earlier calls in Agents before repeating any work.
+        </p>
+      )}
+      {receipt?.file || receipt?.edit ? (
+        <p>Check the files and select the source again for a new edit.</p>
+      ) : null}
+      {hasDraft ? (
+        <small>Review the text and model before preparing a new preview.</small>
+      ) : turn.goal.startsWith("/") ? (
+        <small>
+          Write a new request in your own words. The previous one starts with a
+          command.
+        </small>
+      ) : (
+        <>
+          <small>
+            Restore the text only. Choose the model, files and team again before
+            approval.
+          </small>
+          <div className={s.row}>
+            {uncertain && (
+              <label className={s.toggle}>
+                <input
+                  type="checkbox"
+                  checked={checked === turn.id}
+                  onChange={(e) =>
+                    check(e.target.checked ? turn.id : undefined)
+                  }
+                />{" "}
+                I checked the previous run
+              </label>
+            )}
+            <button
+              className={s.primary}
+              disabled={uncertain && checked !== turn.id}
+              onClick={() => {
+                check(undefined);
+                restore(turn.goal);
+              }}
+            >
+              Restore draft
+            </button>
+          </div>
+        </>
+      )}
     </section>
   );
 }

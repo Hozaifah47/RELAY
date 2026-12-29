@@ -7,6 +7,48 @@ import {
 } from "../shared/delegation";
 import { containsSecret } from "../shared/privacy";
 import type { Relay } from "./relay";
+import type { Store } from "./store";
+
+const noticeKey = (project: string, id: string) =>
+  "mission-ready:" + project + ":" + id;
+
+// Called inside the same startup transaction as receipt reconciliation.
+export function interruptMissionChats(store: Store) {
+  for (const { key, value } of store.rows(
+    `SELECT key, value FROM settings WHERE key GLOB 'mission-chats:*' AND instr(value, '"running"') > 0`,
+  )) {
+    const project = String(key).slice("mission-chats:".length);
+    let chats: MissionChat[];
+    try {
+      chats = missionChats.parse(JSON.parse(String(value)));
+    } catch {
+      // Preserve unreadable workspaces for inspection without blocking startup.
+      continue;
+    }
+    let changed = false;
+    for (const chat of chats) {
+      for (const turn of chat.turns) {
+        if (turn.status !== "running") continue;
+        turn.status = "failed";
+        turn.failure = "interrupted";
+        delete turn.answer;
+        changed = true;
+        if (turn === chat.turns.at(-1))
+          store.run(
+            "INSERT OR REPLACE INTO settings VALUES(?,?)",
+            noticeKey(project, chat.id),
+            turn.id,
+          );
+      }
+    }
+    if (changed)
+      store.run(
+        "UPDATE settings SET value=? WHERE key=?",
+        JSON.stringify(chats),
+        String(key),
+      );
+  }
+}
 
 export class MissionChats {
   constructor(private core: Relay) {}
@@ -31,22 +73,18 @@ export class MissionChats {
     );
   }
 
-  private noticeKey(project: string, id: string) {
-    return "mission-ready:" + project + ":" + id;
-  }
-
   readyTurns(chats: MissionChat[]) {
     if (!chats.length) return [];
     const project = this.core.authority.project;
     const rows = this.core.rows(
       "SELECT key,value FROM settings WHERE key GLOB ?",
-      this.noticeKey(project, "*"),
+      noticeKey(project, "*"),
     );
     const pending = new Map(rows.map((row) => [row.key, row.value]));
     return chats.flatMap((chat) => {
       const turn = chat.turns.at(-1);
-      return turn?.status === "completed" &&
-        pending.get(this.noticeKey(project, chat.id)) === turn.id
+      return (turn?.status === "completed" || turn?.status === "failed") &&
+        pending.get(noticeKey(project, chat.id)) === turn.id
         ? [turn.id]
         : [];
     });
@@ -55,7 +93,7 @@ export class MissionChats {
   read(id: string, turn: string) {
     this.core.run(
       "DELETE FROM settings WHERE key=? AND value=?",
-      this.noticeKey(this.core.authority.project, id),
+      noticeKey(this.core.authority.project, id),
       turn,
     );
   }
@@ -75,10 +113,7 @@ export class MissionChats {
   forget(id: string) {
     const project = this.core.authority.project;
     this.core.transaction(() => {
-      this.core.run(
-        "DELETE FROM settings WHERE key=?",
-        this.noticeKey(project, id),
-      );
+      this.core.run("DELETE FROM settings WHERE key=?", noticeKey(project, id));
       this.save(
         project,
         this.list(project).filter((chat) => chat.id !== id),
@@ -123,8 +158,8 @@ export class MissionChats {
     chat.turns = [...chat.turns.filter((t) => t.id !== task.id), turn].slice(
       -24,
     );
-    const key = this.noticeKey(task.project, chat.id);
-    if (turn.status === "completed") {
+    const key = noticeKey(task.project, chat.id);
+    if (turn.status === "completed" || turn.status === "failed") {
       this.core.run(
         "INSERT OR REPLACE INTO settings VALUES(?,?)",
         key,

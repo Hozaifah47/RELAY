@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.34 · 2026-12-30
+
+- Review failed and interrupted runs in Core. Restore an editable request inside its mission without replaying it or exposing it as a general gateway fallback.
+
 ## 0.1.0-alpha.33 · 2026-12-30
 
 - Reopen finished mission runs from Core. Notices survive restart and keep results out of personal chat.

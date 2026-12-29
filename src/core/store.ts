@@ -3,6 +3,7 @@ import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { ReadCache } from "./memory/cache";
 import type { Activity } from "../shared/companion";
+import { interruptMissionChats } from "./mission-chats";
 import { openDatabase } from "./database";
 import { Authority } from "./authority";
 import { GraphIndex, structured } from "./memory/graph-index";
@@ -66,6 +67,7 @@ export class Store {
           "Interrupted during write. Inspect before any further action.",
         );
       }
+      interruptMissionChats(this);
       this.run("UPDATE tool_runs SET state='uncertain' WHERE state='intent'");
       this.run(
         `UPDATE model_receipts SET payload=json_set(payload,

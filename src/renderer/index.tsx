@@ -1420,6 +1420,10 @@ export function App() {
                 chat,
                 text: goal,
                 button: missionButton,
+                restore: (request) => {
+                  type((current) => (current ? current : request));
+                  focus();
+                },
                 previewed: () =>
                   type((current) => (current === goal ? "" : current)),
                 back: () => navigate("Missions"),

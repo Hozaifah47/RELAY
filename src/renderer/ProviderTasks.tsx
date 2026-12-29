@@ -1,4 +1,4 @@
-import { MissionTranscript } from "./MissionChat";
+import { MissionRecovery, MissionTranscript } from "./MissionChat";
 import { useLayoutEffect, useRef, useState } from "react";
 import { checkLines } from "../shared/source-check";
 import { SourceChecks, parseCheck, type CheckForm } from "./SourceChecks";
@@ -25,11 +25,13 @@ import type { Controls } from "./Permissions";
 import s from "./style.module.css";
 
 const status = (c: Catalog) =>
-  c.status === "ready" && !canSend(c)
-    ? planningModels([c]).length
-      ? "planning only"
-      : "catalog only"
-    : c.status;
+  c.status === "ready" && !c.models.length
+    ? "no models available"
+    : c.status === "ready" && !canSend(c)
+      ? planningModels([c]).length
+        ? "planning only"
+        : "catalog only"
+      : c.status;
 
 function teamSummary(
   team: Pick<Coordination, "calls" | "verdict" | "repairs">,
@@ -354,6 +356,7 @@ export function ProviderTasks({
     chat: MissionChat;
     text: string;
     button: React.RefObject<HTMLButtonElement | null>;
+    restore: (request: string) => void;
     previewed: () => void;
     back: () => void;
     forget: () => void;
@@ -968,6 +971,20 @@ export function ProviderTasks({
     );
     return (
       <>
+        {!pending && (
+          <MissionRecovery
+            chat={mission.chat}
+            history={state.history}
+            hasDraft={!!mission.text}
+            restore={(request) => {
+              setOutput(undefined);
+              setForm(undefined);
+              select("");
+              edit("");
+              mission.restore(request);
+            }}
+          />
+        )}
         <MissionTranscript
           chat={mission.chat}
           tasks={tasks}

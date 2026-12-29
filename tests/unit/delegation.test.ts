@@ -1679,3 +1679,50 @@ it("keeps the newest completed turn per mission until its exact notice is read",
     "Done",
   );
 });
+
+it("recovers an interrupted mission once without replaying its prompt", async () => {
+  const request = await missionRequest();
+  const task = await agents.preview(request, signal);
+  hold = true;
+  await agents.dispatch(task.id, task.digest, signal);
+  const snapshot = core.rows(
+    "SELECT value FROM settings WHERE key='mission-chats:local'",
+  )[0].value;
+  const receipt = core.rows(
+    "SELECT payload FROM model_receipts WHERE turn=?",
+    task.id,
+  )[0].payload;
+  await vi.waitFor(() => expect(task.status).toBe("completed"));
+  agents.clear();
+  core.run(
+    "UPDATE settings SET value=? WHERE key='mission-chats:local'",
+    snapshot,
+  );
+  core.run("DELETE FROM settings WHERE key GLOB 'mission-ready:*'");
+  core.run(
+    "UPDATE model_receipts SET payload=? WHERE turn=?",
+    receipt,
+    task.id,
+  );
+  core.db.close();
+  core = new Relay(home, "migrations");
+  agents = new Delegation(core, [provider]);
+  expect(agents.state.readyTurns).toEqual([task.id]);
+  expect(agents.state.history[0]).toMatchObject({
+    id: task.id,
+    outcome: "failed",
+    failure: "interrupted",
+  });
+  expect(agents.state.missions[0].turns[0]).toMatchObject({
+    id: task.id,
+    status: "failed",
+    failure: "interrupted",
+  });
+  expect(agents.missions.context(request.missionId, "local")).toBeUndefined();
+  agents.missions.read(request.missionId, task.id);
+  core.db.close();
+  core = new Relay(home, "migrations");
+  agents = new Delegation(core, [provider]);
+  expect(agents.state.readyTurns).toEqual([]);
+  expect(received).toHaveLength(1);
+});

@@ -1543,7 +1543,7 @@ export class Delegation {
             : failure === "quota"
               ? "quota"
               : "rate limit";
-      if (!t.coordination && job.delivery !== "unconfirmed") {
+      if (!t.missionId && !t.coordination && job.delivery !== "unconfirmed") {
         if (!job.draft.graph && !job.edit && !t.inspection && !t.handoff)
           t.retryGoal = job.draft.goal;
         t.log.push("Refresh or preview a new route. Nothing was retried.");
