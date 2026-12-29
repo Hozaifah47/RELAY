@@ -16,6 +16,10 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 - [x] 8. Reviewed files, page reads, comparisons and restricted local tools
 - [x] 9. Scheduled reminders, memory checks, inbox and restart recovery
 
+## After Phase 10
+
+- [x] [Alpha.31 team missions from chat](STATUS.md#29-december-2026--team-missions-from-chat) with a private thread, approval preview, scoped follow-ups and verified desktop launcher.
+
 ## Phase 10
 
 **Complete for the Linux alpha scope.** [Alpha.30 results](STATUS.md#29-december-2026--parallel-missions-and-local-reassignment) include live planning and the installed launcher.

@@ -1,4 +1,22 @@
-# RELAY · alpha.30
+# RELAY · alpha.31
+
+## 29 December 2026 · Team missions from chat
+
+**Completed after Phase 10.** Tested main commit `2fe54056e0f70d8c96b8a3c759d0d30e0d200389`. In Core, type “Ask the team to prepare a site outline” and choose **Preview team**. **Chat instead** keeps the request in the personal conversation. The [team guide](RELAY-CORE.md#coordinate-a-team) covers Autopilot, the workspace gateway and checked local models. Use `/team` with a follow-up in the mission to share its last saved exchange with the local team. Each run needs approval. File edits need separate review.
+
+### Verification on clean main
+
+- Node 24.24.0 with offline dependencies passed 454 tests with `npm test -- --maxWorkers=1`. `npm run verify:foundation` passed runtime, types, lint, formatting, builds, 24 focused tests and 30 desktop cases with 15 conditional skips. An earlier development run was interrupted and passed on retry. X11 emitted window warnings during desktop tests.
+- `npm run bench:team` measured 203 ms for matching and 169 ms for mixed simulated sessions. `npm run bench:og` found 3/3 targets across 1,204 nodes with 10/11 cache hits and a 6.5 ms warm median.
+- `SOURCE_DATE_EPOCH=1798502427 npm run dist:linux:repro` with the verified Electron archive produced matching AppImages with SHA-256 `8bb7834295a276f7a5b621bf622e62328a0bb86f03038eb89aad4d70eb77a9e1`. Offline startup at 125% scale passed for both launchers. The extracted build passed 17 cases and the installed launcher passed four scripted cases.
+- The [team chat test](../tests/e2e/managed-team.spec.ts) used installed Codex and OpenCode with scripted replies. It exercised the natural language preview, cancellation without requests, overlapping assignments, private follow-up and restart. The development suite also covered the explicit command. The team view was checked at 360 and 1,366 pixels.
+- A separate [coding mission](../tests/e2e/team-code.spec.ts) passed in two minutes through the installed launcher. Set `RELAY_BINARY` to the installed launcher and run `RELAY_TEST_MISSION=1 RELAY_TEST_PLANNER_FIXTURE=1 RELAY_TEST_OLLAMA=1 RELAY_TEST_REVIEWER=dolphin-phi:latest RELAY_TEST_COUNTER_FAULT=1 bash scripts/test-ember-x11.sh team-code.spec.ts --reporter=list`. The planner was simulated. Local Dolphin Phi caught a deliberately removed decrement export, Qwen 2.5 Coder 3B repaired it and Dolphin Phi approved. Six independent checks, Apply, Undo and restart passed. No live account submission was made. The two alpha.30 approvals are spent.
+
+### Resume
+
+The trusted shortcut opens alpha.31. The prior shortcut is saved as `.RELAY.desktop.alpha30-20261229T053912.bak`. Earlier launches and profiles remain intact. Temporary build copies were removed. The cache occupies 611 MB and retained releases occupy 7.7 GB. Storage automation stays paused.
+
+This remains a Linux alpha. Wait for the owner before another milestone. Suggested next step for the personal assistant is to offer a team follow-up button in mission chat with the same preview and approval rules as `/team`.
 
 ## 29 December 2026 · Parallel missions and local reassignment
 
@@ -570,14 +588,14 @@ Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md on main. Conti
 
 A fresh `git fetch --no-tags origin` and `git rev-list --left-right --count origin/main...main` confirmed zero commits on either side. Each branch matched its remote revision. `git branch -a --no-merged main` returned no branches.
 
-| Published checkpoint | Verified revision |
-| --- | --- |
-| `docs/alpha18-local-inference` | `c5ad4ba` |
-| `test/ember-physical-displays` | `a74c5ca` |
-| `test/opencode-preflight` | `1333690` |
-| `test/opencode-desktop` | `199ec59` |
-| `fix/opencode-desktop-memory` | `372a1a2` |
-| `docs/alpha18-local-main` | `27e0e60` |
+| Published checkpoint           | Verified revision |
+| ------------------------------ | ----------------- |
+| `docs/alpha18-local-inference` | `c5ad4ba`         |
+| `test/ember-physical-displays` | `a74c5ca`         |
+| `test/opencode-preflight`      | `1333690`         |
+| `test/opencode-desktop`        | `199ec59`         |
+| `fix/opencode-desktop-memory`  | `372a1a2`         |
+| `docs/alpha18-local-main`      | `27e0e60`         |
 
 The [clean-main acceptance and packaging results](#23-december-2026--local-main-integration) still apply. Only the roadmap and status record changed after the tested revision `372a1a2`. The private recovery bundle and Linux package stayed local.
 
@@ -624,12 +642,12 @@ Resume with “Read AGENTS.md, docs/STATUS.md and docs/ROADMAP.md on main. Conti
 
 The 1,152 MiB KVM guest had no swap or network adapter. It ran the same [verified alpha.18 AppImage](#23-december-2026--alpha18-clean-main-verification) and installed OpenCode 2.2.7 with simulated loopback replies. The original test copied a 247 MiB executable into a profile on tmpfs. Reproduction logged a kernel out-of-memory kill of `relay` at the renderer crash. The first disk comparison was interrupted. Repeating it on the same guest image with only `TMPDIR` redirected to disk passed.
 
-| Profile location and run | Peak `/tmp` used (KiB) | Lowest available RAM (KiB) | Kernel OOM kills | OpenCode result |
-| --- | ---: | ---: | ---: | --- |
-| Original, tmpfs | 253,884 | 5,884 | 1 | Renderer crashed |
-| Original, disk-backed `TMPDIR` | 80 | 156,252 | 0 | Passed in 17.4 s |
-| Fixed, disk-backed checkout | 208 | 184,356 | 0 | Passed in 17.4 s |
-| Fixed, after seven desktop cases | 916 | 136,620 | 0 | Passed in 20.7 s |
+| Profile location and run         | Peak `/tmp` used (KiB) | Lowest available RAM (KiB) | Kernel OOM kills | OpenCode result  |
+| -------------------------------- | ---------------------: | -------------------------: | ---------------: | ---------------- |
+| Original, tmpfs                  |                253,884 |                      5,884 |                1 | Renderer crashed |
+| Original, disk-backed `TMPDIR`   |                     80 |                    156,252 |                0 | Passed in 17.4 s |
+| Fixed, disk-backed checkout      |                    208 |                    184,356 |                0 | Passed in 17.4 s |
+| Fixed, after seven desktop cases |                    916 |                    136,620 |                0 | Passed in 20.7 s |
 
 Measurements sampled `df -k /tmp` and `MemAvailable` every 250 ms during the OpenCode case. The kill count came from guest `/proc/vmstat`. Both fixed runs left `TMPDIR` unset, observed the executable inside the disposable cache profile and verified an empty cache afterward. The combined run also passed mounted sandbox and offline checks, empty startup, Core, Ember, virtual output removal, live scaling and restore. X11 still logged transient window errors. This verifies the test setup at the measured limit. It does not establish a minimum RAM requirement for normal use.
 
@@ -1221,13 +1239,13 @@ The feature branch passed the full suite before integration, including four priv
 
 A fresh clone of main used Node 24.24.0, npm 10.9.9 and Electron 45.8.1. Ran `npm ci --prefer-offline --no-audit --no-fund` and `npm run browser:install`. The following suites overlap.
 
-| Commands | Results |
-| --- | --- |
-| `npm test`, `test:workflows`, `test:tools`, `test:team`, `test:gateway`, `test:og` | 233 unit, 14 workflow, 13 tool, 25 team, 22 gateway and 38 ObjectGraph cases passed. |
-| `test:cli-local`, `test:antigravity-local`, `test:ember` | Seven installed CLI cases, five isolated Antigravity cases and ten supplied plus three integration Ember tests passed. The [CLI contracts](../tests/contract/cli-local.test.ts) used simulated model replies. |
-| `bench:team`, `bench:og` | Paired workers took 209 ms and 163 ms. At 1,204 nodes, retrieval used 300 tokens versus 54,696 for the entire graph. Recall was 3/3 with 10/11 cache hits, a 5.90 ms warm median and 4.64 ms dispatch. |
-| `RELAY_TEST_CLI=1 npm run verify:foundation` | Runtime checks, types, lint, formatting, builds, 24 focused cases and 28 desktop cases passed. Five conditional cases ran separately. |
-| `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` | Four Xvfb cases passed, including 125% resizing. |
+| Commands                                                                           | Results                                                                                                                                                                                                       |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm test`, `test:workflows`, `test:tools`, `test:team`, `test:gateway`, `test:og` | 233 unit, 14 workflow, 13 tool, 25 team, 22 gateway and 38 ObjectGraph cases passed.                                                                                                                          |
+| `test:cli-local`, `test:antigravity-local`, `test:ember`                           | Seven installed CLI cases, five isolated Antigravity cases and ten supplied plus three integration Ember tests passed. The [CLI contracts](../tests/contract/cli-local.test.ts) used simulated model replies. |
+| `bench:team`, `bench:og`                                                           | Paired workers took 209 ms and 163 ms. At 1,204 nodes, retrieval used 300 tokens versus 54,696 for the entire graph. Recall was 3/3 with 10/11 cache hits, a 5.90 ms warm median and 4.64 ms dispatch.        |
+| `RELAY_TEST_CLI=1 npm run verify:foundation`                                       | Runtime checks, types, lint, formatting, builds, 24 focused cases and 28 desktop cases passed. Five conditional cases ran separately.                                                                         |
+| `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh`                           | Four Xvfb cases passed, including 125% resizing.                                                                                                                                                              |
 
 The test profile opened in 1,115 ms and reopened in 707 ms. Indexing took 32 ms and search took 25 ms. Process-tree RSS was 871,300 KiB idle and reached 1,093,976 KiB over five two-worker samples. RSS can count shared memory multiple times. Yggdrasil opened 1,000 nodes in 208 ms. Median and p95 focus frame intervals were 16.7 ms.
 
@@ -1265,13 +1283,13 @@ Phase 10 remains open. Tested main `d3b84e38cfcf95602c1da9b9904be76062257774` in
 
 A fresh clone used Node 24.24.0, npm 10.9.9 and Electron 45.8.1. Ran `npm ci --prefer-offline --no-audit --no-fund` and `npm run browser:install`. Signed-in diagnostics ran separately on the feature branch. The automated suites below overlap.
 
-| Commands | Results |
-| --- | --- |
-| `npm test`, `test:workflows`, `test:tools`, `test:team`, `test:gateway`, `test:og` | 219 unit, 14 workflow, 13 tool, 25 team, 22 gateway and 38 ObjectGraph cases passed. |
-| `test:antigravity-local`, `test:cli-local`, `test:ember` | Five Antigravity cases, five installed Codex and OpenCode cases and ten supplied plus three integration Ember tests passed. Model responses in automated tests were simulated. |
-| `bench:team`, `bench:og` | Paired test workers took 220 ms and 170 ms across two runs. At 1,204 nodes, retrieval used 297 tokens versus 54,693 whole, with recall 3/3, 10/11 cache hits, a 6.61 ms warm median and 7.05 ms dispatch. |
-| `RELAY_TEST_CLI=1 npm run verify:foundation` | Runtime checks, types, lint, formatting, builds, 24 focused cases and 27 desktop cases passed. Five conditional cases ran separately. |
-| `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` | Four Xvfb cases passed, including 125% resizing. |
+| Commands                                                                           | Results                                                                                                                                                                                                   |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm test`, `test:workflows`, `test:tools`, `test:team`, `test:gateway`, `test:og` | 219 unit, 14 workflow, 13 tool, 25 team, 22 gateway and 38 ObjectGraph cases passed.                                                                                                                      |
+| `test:antigravity-local`, `test:cli-local`, `test:ember`                           | Five Antigravity cases, five installed Codex and OpenCode cases and ten supplied plus three integration Ember tests passed. Model responses in automated tests were simulated.                            |
+| `bench:team`, `bench:og`                                                           | Paired test workers took 220 ms and 170 ms across two runs. At 1,204 nodes, retrieval used 297 tokens versus 54,693 whole, with recall 3/3, 10/11 cache hits, a 6.61 ms warm median and 7.05 ms dispatch. |
+| `RELAY_TEST_CLI=1 npm run verify:foundation`                                       | Runtime checks, types, lint, formatting, builds, 24 focused cases and 27 desktop cases passed. Five conditional cases ran separately.                                                                     |
+| `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh`                           | Four Xvfb cases passed, including 125% resizing.                                                                                                                                                          |
 
 Startup took 1,003 ms and reopening took 671 ms. Indexing took 35 ms and search took 28 ms. Process-tree RSS measured 890,028 KiB idle and reached 1,110,348 KiB across five two-worker samples. RSS can count shared memory more than once. Yggdrasil opened 1,000 nodes in 194 ms with median and p95 focus frame intervals of 16.7 ms.
 
@@ -1303,13 +1321,13 @@ GNOME's launch environment omitted the Node installation that contained both CLI
 
 A fresh clone used Node 24.24.0, npm 10.9.9 and Electron 45.8.1 with `npm ci --prefer-offline --no-audit --no-fund` and `npm run browser:install`. The suites below overlap.
 
-| Commands | Results |
-| --- | --- |
-| `npm test`, `test:workflows`, `test:tools`, `test:team`, `test:gateway`, `test:og` | 219 unit, 14 workflow, 13 tool, 25 team, 22 gateway and 38 ObjectGraph cases passed. |
-| `test:cli-local`, `test:antigravity-local`, `test:ember` | Five installed CLI contracts, three isolated Antigravity cases and ten supplied plus three integration Ember tests passed. |
-| `bench:team`, `bench:og` | Two test workers took 196 ms and 173 ms across the two runs. At 1,204 nodes, selective retrieval used 300 tokens versus 54,696 whole. Recall was 3/3 with 10/11 cache hits, a 6.03 ms warm median and 7.80 ms dispatch. |
-| `RELAY_TEST_CLI=1 npm run verify:foundation` | Runtime, types, lint, formatting, 24 focused cases, builds and 27 desktop cases passed. Five conditional cases ran separately below. |
-| `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` | Four Xvfb cases passed, including 125% resizing, minimize, restore and click-through. |
+| Commands                                                                           | Results                                                                                                                                                                                                                 |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm test`, `test:workflows`, `test:tools`, `test:team`, `test:gateway`, `test:og` | 219 unit, 14 workflow, 13 tool, 25 team, 22 gateway and 38 ObjectGraph cases passed.                                                                                                                                    |
+| `test:cli-local`, `test:antigravity-local`, `test:ember`                           | Five installed CLI contracts, three isolated Antigravity cases and ten supplied plus three integration Ember tests passed.                                                                                              |
+| `bench:team`, `bench:og`                                                           | Two test workers took 196 ms and 173 ms across the two runs. At 1,204 nodes, selective retrieval used 300 tokens versus 54,696 whole. Recall was 3/3 with 10/11 cache hits, a 6.03 ms warm median and 7.80 ms dispatch. |
+| `RELAY_TEST_CLI=1 npm run verify:foundation`                                       | Runtime, types, lint, formatting, 24 focused cases, builds and 27 desktop cases passed. Five conditional cases ran separately below.                                                                                    |
+| `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh`                           | Four Xvfb cases passed, including 125% resizing, minimize, restore and click-through.                                                                                                                                   |
 
 The resource test measured 1,007 ms to open and 686 ms to reopen. Indexing took 39 ms and search took 24 ms. Process-tree RSS was 892,244 KiB idle and reached 1,108,048 KiB across six two-worker samples. RSS may count shared memory multiple times. Yggdrasil opened 1,000 nodes in 194 ms with a 16.7 ms median and p95 focus frame interval.
 
@@ -1359,22 +1377,22 @@ The [new Xorg command](EMBER-REVIEW.md#private-xorg-on-the-laptop) runs Ubuntu X
 
 With the extracted clean build, `RELAY_TEST_SUSTAINED=1` sampled the Ember renderer for 30 seconds per setting. CPU is Electron's reported usage. Chromium private footprint excludes other processes. Linux private clean and dirty totals were unavailable in the sandbox. These are two short intervals on the dummy driver with GPU acceleration disabled.
 
-| Motion | CPU | Private footprint at start | Private footprint at end |
-| --- | ---: | ---: | ---: |
-| Roam | 0.487% | 32,852 KiB | 26,584 KiB |
-| Reduced | 0.004% | 25,320 KiB | 23,264 KiB |
+| Motion  |    CPU | Private footprint at start | Private footprint at end |
+| ------- | -----: | -------------------------: | -----------------------: |
+| Roam    | 0.487% |                 32,852 KiB |               26,584 KiB |
+| Reduced | 0.004% |                 25,320 KiB |               23,264 KiB |
 
 ### Verification of main
 
 Fresh checkout with Node 24.24.0, npm 10.9.9 and Electron 45.8.1. Ran `npm ci --prefer-offline --no-audit --no-fund` and `npm run browser:install`. Verification used the existing [system sandbox helper](EMBER-REVIEW.md#ubuntu-xwayland-shortcut) for temporary Electron and extracted copies.
 
-| Checks | Results |
-| --- | --- |
-| `npm test`, `test:workflows`, `test:tools`, `test:team`, `test:gateway`, `test:og` | 216 unit, 14 workflow, 13 tool, 25 team, 22 gateway and 38 ObjectGraph cases passed. Suites overlap. |
-| `test:cli-local`, `test:antigravity-local`, `test:ember` | Five installed CLI contracts, three isolated Antigravity cases and ten supplied plus three integration Ember tests passed. No signed-in submissions or external model calls. |
-| `bench:team`, `bench:og` | Two fixture workers took 228 ms and 201 ms. At 1,204 nodes, retrieval used 298 tokens versus 54,694 whole. Recall was 3/3 with 10/11 cache hits, a 7.40 ms warm median and 7.44 ms dispatch. |
-| `RELAY_TEST_CLI=1 npm run verify:foundation` | Runtime, types, lint, formatting, 24 focused cases, both builds and 27 desktop tests passed. Five environment-specific cases ran separately. |
-| `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` | Four Xvfb tests passed, including 125% resizing. The development build also passed four cases on private Xorg before integration. |
+| Checks                                                                             | Results                                                                                                                                                                                      |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm test`, `test:workflows`, `test:tools`, `test:team`, `test:gateway`, `test:og` | 216 unit, 14 workflow, 13 tool, 25 team, 22 gateway and 38 ObjectGraph cases passed. Suites overlap.                                                                                         |
+| `test:cli-local`, `test:antigravity-local`, `test:ember`                           | Five installed CLI contracts, three isolated Antigravity cases and ten supplied plus three integration Ember tests passed. No signed-in submissions or external model calls.                 |
+| `bench:team`, `bench:og`                                                           | Two fixture workers took 228 ms and 201 ms. At 1,204 nodes, retrieval used 298 tokens versus 54,694 whole. Recall was 3/3 with 10/11 cache hits, a 7.40 ms warm median and 7.44 ms dispatch. |
+| `RELAY_TEST_CLI=1 npm run verify:foundation`                                       | Runtime, types, lint, formatting, 24 focused cases, both builds and 27 desktop tests passed. Five environment-specific cases ran separately.                                                 |
+| `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh`                           | Four Xvfb tests passed, including 125% resizing. The development build also passed four cases on private Xorg before integration.                                                            |
 
 The 102-file profile opened in 1,218 ms and reopened in 941 ms. Indexing took 46 ms and search took 35 ms. Process-tree RSS measured 890,652 KiB idle and reached 1,117,172 KiB across seven two-worker samples. RSS can count shared memory more than once. Yggdrasil opened 1,000 nodes in 150 ms with median and p95 focus frame intervals of 16.7 and 16.8 ms.
 
@@ -1419,13 +1437,13 @@ Phase 10 remains open. Tested main `16a82bb1f8fb99a7700b9fc3aca9e93b81cc3240` co
 
 The independent Ubuntu x64 clone used Node 24.24.0, `npm ci --prefer-offline --no-audit --no-fund` and `npm run browser:install`. Temporary Electron and extracted package copies used the existing [system sandbox helper](EMBER-REVIEW.md#ubuntu-xwayland-shortcut). Host settings stayed unchanged.
 
-| Checks | Results |
-| --- | --- |
-| `npm test`, `test:workflows`, `test:tools`, `test:team`, `test:gateway`, `test:og` | 216 unit, 14 workflow, 13 tool, 25 team, 22 gateway and 38 ObjectGraph cases passed. Some suites overlap. |
-| `test:cli-local`, `test:antigravity-local`, `test:ember` | Five installed CLI contracts, three isolated Antigravity checks and ten supplied plus three integration Ember tests passed. |
-| `bench:team`, `bench:og` | Two fixture workers took 190 ms and 203 ms in two runs. With 1,204 nodes, retrieval used 300 tokens versus 54,696 for the whole graph. Recall was 3/3 with 10/11 cache hits, a 5.88 ms warm median and 6.64 ms dispatch. |
-| `RELAY_TEST_CLI=1 npm run verify:foundation` | Runtime, type checks, lint, formatting, 24 focused cases, both builds and 27 desktop tests passed. One production case and three private X11 cases ran separately. |
-| `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` | Four private X11 cases passed, including 125% resize and mouse pass-through. |
+| Checks                                                                             | Results                                                                                                                                                                                                                  |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm test`, `test:workflows`, `test:tools`, `test:team`, `test:gateway`, `test:og` | 216 unit, 14 workflow, 13 tool, 25 team, 22 gateway and 38 ObjectGraph cases passed. Some suites overlap.                                                                                                                |
+| `test:cli-local`, `test:antigravity-local`, `test:ember`                           | Five installed CLI contracts, three isolated Antigravity checks and ten supplied plus three integration Ember tests passed.                                                                                              |
+| `bench:team`, `bench:og`                                                           | Two fixture workers took 190 ms and 203 ms in two runs. With 1,204 nodes, retrieval used 300 tokens versus 54,696 for the whole graph. Recall was 3/3 with 10/11 cache hits, a 5.88 ms warm median and 6.64 ms dispatch. |
+| `RELAY_TEST_CLI=1 npm run verify:foundation`                                       | Runtime, type checks, lint, formatting, 24 focused cases, both builds and 27 desktop tests passed. One production case and three private X11 cases ran separately.                                                       |
+| `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh`                           | Four private X11 cases passed, including 125% resize and mouse pass-through.                                                                                                                                             |
 
 The 102-file profile opened in 1,040 ms and reopened in 710 ms. Indexing took 35 ms and search took 25 ms. Process-tree RSS measured 891,908 KiB idle and reached 1,116,600 KiB across five two-worker samples. Shared pages may count more than once. The 1,000-node Yggdrasil view opened in 212 ms with median and p95 focus frame intervals of 16.7 and 16.8 ms.
 
@@ -1464,13 +1482,13 @@ A separate test used the installed local Ollama server on loopback and `qwen2.5-
 
 Ubuntu x64, Node 24.24.0, npm 10.9.9, Electron 45.8.1 and SQLite 3.54.1. The independent clone used `npm ci --prefer-offline --no-audit --no-fund`, the matching Playwright browser cache and `npm run browser:install`. Temporary Electron and extracted package copies used the existing [system sandbox helper](EMBER-REVIEW.md#ubuntu-xwayland-shortcut). No host security settings changed.
 
-| Checks | Results |
-| --- | --- |
-| `npm test`, `test:workflows`, `test:tools`, `test:team`, `test:gateway`, `test:og` | 214 unit, 14 workflow, 13 tool, 25 team, 22 gateway and 38 ObjectGraph cases passed. Suites overlap. |
-| `test:cli-local`, `test:antigravity-local`, `test:ember` | Three installed CLI contracts, three isolated Antigravity checks and ten supplied plus three integration Ember tests passed. |
-| `bench:team`, `bench:og` | Two fixture workers took 222 ms and 202 ms across two runs. With 1,204 nodes the selected packet used 298 tokens versus 54,694 whole. Recall was 3/3 with 10/11 cache hits, a 7.49 ms warm median and 8.07 ms dispatch. |
-| `RELAY_TEST_CLI=1 npm run verify:foundation` | Runtime, types, lint, formatting, 24 focused tests, both builds and 26 desktop cases passed. The production-only check and three private X11 cases ran separately. |
-| `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` | Four cases passed, including 125% resize and mouse pass-through. |
+| Checks                                                                             | Results                                                                                                                                                                                                                 |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm test`, `test:workflows`, `test:tools`, `test:team`, `test:gateway`, `test:og` | 214 unit, 14 workflow, 13 tool, 25 team, 22 gateway and 38 ObjectGraph cases passed. Suites overlap.                                                                                                                    |
+| `test:cli-local`, `test:antigravity-local`, `test:ember`                           | Three installed CLI contracts, three isolated Antigravity checks and ten supplied plus three integration Ember tests passed.                                                                                            |
+| `bench:team`, `bench:og`                                                           | Two fixture workers took 222 ms and 202 ms across two runs. With 1,204 nodes the selected packet used 298 tokens versus 54,694 whole. Recall was 3/3 with 10/11 cache hits, a 7.49 ms warm median and 8.07 ms dispatch. |
+| `RELAY_TEST_CLI=1 npm run verify:foundation`                                       | Runtime, types, lint, formatting, 24 focused tests, both builds and 26 desktop cases passed. The production-only check and three private X11 cases ran separately.                                                      |
+| `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh`                           | Four cases passed, including 125% resize and mouse pass-through.                                                                                                                                                        |
 
 The 102-file profile took 1,253 ms to open and 925 ms to reopen. Indexing took 49 ms and search took 37 ms. Process-tree RSS was 889,536 KiB idle and reached 1,114,212 KiB across seven two-worker samples. Shared pages may count more than once. The 1,000-node Yggdrasil view opened in 208 ms with median and p95 focus frame intervals of 16.7 and 16.8 ms.
 
@@ -1510,13 +1528,13 @@ On a private display with a disposable profile, the packaged app queried the loo
 
 Node 24.24.0, npm 10.9.9, Electron 45.8.1 and SQLite 3.54.1. The clone started and ended clean. Ran `npm ci --prefer-offline --no-audit --no-fund`, reused the matching browser cache and ran `npm run browser:install`. The test copy of Electron used the existing system sandbox helper.
 
-| Check | Result |
-| --- | --- |
-| `npm test`, `test:workflows`, `test:ember` | 210 unit tests, 14 workflow tests, ten supplied Ember cases and three integration cases passed. Focused suites overlap. |
-| `test:cli-local`, `test:antigravity-local` | One installed CLI session test and three isolated sign-in and protocol tests passed. |
-| `bench:team`, `bench:og` | Two test worker runs took 189 ms and 159 ms. Both graph sizes passed. With 1,204 nodes the packet used 299 tokens versus 54,695 whole, with 3/3 recall, 10/11 cache hits and 6.31 ms warm median. |
-| `RELAY_TEST_CLI=1 npm run verify:foundation` | Runtime, types, lint, formatting, 24 focused tests and 26 desktop cases passed. Four packaging or X11 cases ran separately. |
-| `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` | Four private X11 cases passed, including click-through and 125% display resize. |
+| Check                                                    | Result                                                                                                                                                                                            |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm test`, `test:workflows`, `test:ember`               | 210 unit tests, 14 workflow tests, ten supplied Ember cases and three integration cases passed. Focused suites overlap.                                                                           |
+| `test:cli-local`, `test:antigravity-local`               | One installed CLI session test and three isolated sign-in and protocol tests passed.                                                                                                              |
+| `bench:team`, `bench:og`                                 | Two test worker runs took 189 ms and 159 ms. Both graph sizes passed. With 1,204 nodes the packet used 299 tokens versus 54,695 whole, with 3/3 recall, 10/11 cache hits and 6.31 ms warm median. |
+| `RELAY_TEST_CLI=1 npm run verify:foundation`             | Runtime, types, lint, formatting, 24 focused tests and 26 desktop cases passed. Four packaging or X11 cases ran separately.                                                                       |
+| `RELAY_TEST_ACCEPTANCE=1 bash scripts/test-ember-x11.sh` | Four private X11 cases passed, including click-through and 125% display resize.                                                                                                                   |
 
 ## Desktop
 
