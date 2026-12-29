@@ -1,4 +1,22 @@
-# RELAY · alpha.31
+# RELAY · alpha.32
+
+## 30 December 2026 · Team follow-ups in mission chat
+
+**Completed after Phase 10.** Tested main commit `d64fd23b62ca71088857a8741dab9be89b4c658d`. Type a follow-up in an open mission. Choose **Preview team** or press Tab then Enter. Enter in the field still previews the usual mission request. Slash commands keep their own actions. The [team guide](RELAY-CORE.md#coordinate-a-team) covers Autopilot and local model setup. The new button and `/team` share one approval path. A preview cannot authorize a run or an edit.
+
+### Checks on the feature branch and clean main
+
+- With Node 24.24.0 and offline dependencies, `npm test -- --maxWorkers=1` passed 454 tests. `npm run verify:foundation` passed runtime, types, lint, formatting, builds, 24 focused checks and 30 desktop cases with 15 conditional skips. X11 logged window warnings during successful tests.
+- On clean main, `npm run bench:team` measured 255 and 243 ms with two concurrent simulated workers. The [previous run](#29-december-2026--team-missions-from-chat) measured 203 and 169 ms. These single samples include process startup. `npm run bench:og` recovered 3/3 targets in 1,204 nodes with 10/11 cache hits and a 6.96 ms warm median.
+- `RELAY_TEST_CLI=1 RELAY_TEST_MISSION=1 bash scripts/test-ember-x11.sh managed-team.spec.ts mission-chat.spec.ts` passed with installed Codex and OpenCode and scripted replies. The [team test](../tests/e2e/managed-team.spec.ts) checked disabled and empty states, Tab then Enter, the previous answer in the same mission and no extra request before approval. Without the mission flag the explicit command passed too. Screenshots at 360, 1,024 and 1,366 pixels showed the button and send arrow together.
+- `SOURCE_DATE_EPOCH=1798576747 npm run dist:linux:repro` with the verified Electron archive produced matching AppImages with SHA-256 `b06b38520b60172fb4088840a353f7fb849af6de8e0383fd092f54da394227d8`. Offline startup at 125% scale passed on the extracted and installed app. All 17 packaged and four installed scripted cases passed.
+- The separate installed [coding mission](../tests/e2e/team-code.spec.ts) passed in 1.9 minutes. With `RELAY_BINARY` set to the installed launcher, run `RELAY_TEST_PLANNER_FIXTURE=1 RELAY_TEST_MISSION=1 RELAY_TEST_OLLAMA=1 RELAY_TEST_REVIEWER=dolphin-phi:latest RELAY_TEST_COUNTER_FAULT=1 bash scripts/test-ember-x11.sh team-code.spec.ts`. Local Dolphin Phi caught the deliberately removed decrement export and Qwen 2.5 Coder 3B restored it. Review, independent checks, Apply, Undo and restart passed. The planner was simulated. No live account prompts were sent.
+
+### Resume
+
+The trusted launcher opens alpha.32. The previous shortcut is saved as `.RELAY.desktop.alpha31-20261230T021851.bak`. Temporary checkouts are gone. Retained installations and builds occupy 8.1 GB and the cache occupies 611 MB. Keep storage automation paused.
+
+Wait for the owner before the next milestone. Consider a private completion notice in Core that reopens the finished mission without copying the result into personal chat.
 
 ## 29 December 2026 · Team missions from chat
 

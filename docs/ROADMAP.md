@@ -18,6 +18,8 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 
 ## After Phase 10
 
+- [x] [Alpha.32 team follow-ups](STATUS.md#30-december-2026--team-follow-ups-in-mission-chat) from the mission composer with keyboard access and the existing review rules.
+
 - [x] [Alpha.31 team missions from chat](STATUS.md#29-december-2026--team-missions-from-chat) with a private thread, approval preview, scoped follow-ups and verified desktop launcher.
 
 ## Phase 10
