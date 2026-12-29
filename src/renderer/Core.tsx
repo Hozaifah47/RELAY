@@ -1,3 +1,5 @@
+import { MissionInbox } from "./MissionInbox";
+import { missionInbox } from "./missionItems";
 import { stateOf } from "./MissionChat";
 import { CliPanel } from "./CliPanel";
 import { canSend, catalogRestriction, manualCli } from "../shared/delegation";
@@ -28,6 +30,7 @@ export function Core({
   const chat = data.conversation,
     api = window.relay,
     project = data.project;
+  const [inboxOpen, showInbox] = useState(false);
   const [query, search] = useState(chat?.search ?? "");
   const [checking, check] = useState("");
   const [selection, select] = useState("");
@@ -77,10 +80,10 @@ export function Core({
     data.delegation?.catalogs.filter((c) => !manualCli(c)) ?? [];
   const tasks = data.delegation?.tasks ?? [];
   const ready = data.delegation?.readyTurns ?? [];
-  const newest = data.delegation?.missions?.find(
-    (m) => ready.length && m.turns.at(-1)?.id === ready[0],
-  );
-  const needsReview = newest?.turns.at(-1)?.status === "failed";
+  const items = missionInbox(data.delegation?.missions ?? [], ready, tasks);
+  const [first] = items;
+  const dismiss = (id: string, turn: string) =>
+    run(api.agentReadMission({ project, id, turn }));
   const options = providers.flatMap((c) => (canSend(c, true) ? c.models : []));
   const workspaceOffline = data.gateway?.localOnly !== false;
   const local = linked ? workspaceOffline : !chat.personalEnabled;
@@ -213,38 +216,47 @@ export function Core({
           </small>
         </div>
         <div className={s.missionNotice} aria-live="polite">
-          {newest && (
+          {first && (
             <>
               <strong className={s.fill}>
-                {needsReview
+                {first.failed
                   ? "Mission needs attention"
-                  : "Mission run finished"}
-                {ready.length > 1 && " · " + (ready.length - 1) + " more"}
+                  : first.reviews.length
+                    ? "Review pending"
+                    : "Mission run finished"}
               </strong>
-              <button onClick={() => openMission(newest.id)}>
-                {needsReview
-                  ? "Review mission"
-                  : ready.length === 1
-                    ? "Open mission"
-                    : "Open latest"}
-              </button>
-              <button
-                aria-label="Dismiss mission notice"
-                onClick={() =>
-                  run(
-                    api.agentReadMission({
-                      project,
-                      id: newest.id,
-                      turn: ready[0],
-                    }),
-                  )
-                }
-              >
-                Dismiss
-              </button>
+              {items.length > 1 ? (
+                <button aria-haspopup="dialog" onClick={() => showInbox(true)}>
+                  Mission inbox · {items.length}
+                </button>
+              ) : (
+                <>
+                  <button onClick={() => openMission(first.id)}>
+                    {first.failed || first.reviews.length
+                      ? "Review mission"
+                      : "Open mission"}
+                  </button>
+                  {first.turn && (
+                    <button
+                      aria-label="Dismiss mission notice"
+                      onClick={() => dismiss(first.id, first.turn!)}
+                    >
+                      Dismiss
+                    </button>
+                  )}
+                </>
+              )}
             </>
           )}
         </div>
+        {inboxOpen && (
+          <MissionInbox
+            items={items}
+            open={openMission}
+            dismiss={dismiss}
+            close={() => showInbox(false)}
+          />
+        )}
         {session ? (
           <div className={s.row}>
             <div className={s.fill}>

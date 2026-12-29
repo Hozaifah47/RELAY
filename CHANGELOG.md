@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.35 · 2026-12-30
+
+- Review failures, pending approvals and results together in the mission inbox. Dismiss one outcome without clearing another mission or approving work.
+
 ## 0.1.0-alpha.34 · 2026-12-30
 
 - Review failed and interrupted runs in Core. Restore an editable request inside its mission without replaying it or exposing it as a general gateway fallback.

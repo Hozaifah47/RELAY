@@ -33,7 +33,7 @@ Switching providers never sends an old request. It invalidates pending conversat
 
 ### Mission chats
 
-Core shows a notice when a mission run finishes successfully. **Open mission** returns to its conversation. If several missions finish, **Open latest** opens the newest one. **Dismiss** clears only that notice. The result stays in the mission. Opening the mission from the list also clears its notice.
+Core shows a notice when a mission run finishes successfully. **Open mission** returns to its conversation. When several missions need attention, open **Mission inbox** in Core. Failed runs appear first, followed by pending reviews and unread results in this workspace. Each mission shows its latest unread outcome and any requests, edits or files still available for review. Opening a mission never approves work. Dismissing its notice leaves pending reviews in place. Escape closes the inbox. **Dismiss** clears only that notice. The result stays in the mission. Opening the mission from the list also clears its notice.
 
 When a submitted run fails or RELAY restarts during a run, choose **Review mission**. Check the provider and any affected files before repeating work. If delivery is uncertain, confirm **I checked the previous run** before using **Restore draft**. A saved account receipt can distinguish a prompt that stayed local from an unconfirmed submission. Older receipts can expire. Team calls can have separate outcomes.
 

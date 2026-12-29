@@ -21,7 +21,8 @@ test("mission chat runs only after review, follows up privately and survives res
     let body = "";
     for await (const chunk of req) body += chunk;
     requests.push(body);
-    if (requests.length === 3) return res.writeHead(400).end();
+    if (requests.length === 3 || requests.length === 4)
+      return res.writeHead(400).end();
     if (requests.length === 1) await firstReply;
     const content =
       requests.length === 1
@@ -228,6 +229,69 @@ test("mission chat runs only after review, follows up privately and survives res
       desk.page.getByRole("heading", { name: "Missions", exact: true }),
     ).toBeVisible();
     expect(requests).toHaveLength(3);
+
+    const prepare = async (title: string) => {
+      await button("Relay home").click();
+      await composer.fill("/mission " + title);
+      await composer.press("Enter");
+      await expect(
+        desk.page.getByRole("heading", { name: title }),
+      ).toBeVisible();
+      if (requests.length === 4) await button("Check Local models").click();
+      await expect(button("Preview agent task")).toBeEnabled();
+      await composer.press("Enter");
+      await expect(button("Review send")).toBeVisible();
+    };
+    await prepare("Inspect the parser");
+    await button("Review send").click();
+    await expect(button("Restore draft")).toBeDisabled();
+    await prepare("Check the formatter");
+    await button("Relay home").click();
+    const inbox = button("Mission inbox · 2");
+    await inbox.press("Enter");
+    const panel = desk.page.getByRole("dialog", { name: "Mission inbox" });
+    const rows = panel.getByRole("article");
+    await expect(rows.first()).toContainText("Inspect the parser");
+    await expect(rows.last()).toContainText("Request awaiting review");
+    await desk.page.keyboard.press("Escape");
+    await expect(inbox).toBeFocused();
+    await inbox.click();
+    await rows.last().getByRole("button", { name: "Review mission" }).click();
+    expect(requests).toHaveLength(4);
+    await button("Review send").click();
+    await expect(desk.page.getByText(answer, { exact: true })).toBeVisible();
+    await button("Relay home").click();
+    await inbox.click();
+    await expect(rows.first()).toContainText("Run failed");
+    await expect(rows.last()).toContainText("Result ready");
+    for (const width of [1366, 1024, 360]) {
+      await desk.app.evaluate(
+        ({ BrowserWindow }, width) =>
+          BrowserWindow.getAllWindows()[0].setContentSize(width, 700),
+        width,
+      );
+      await expect.poll(() => desk.page.evaluate(() => innerWidth)).toBe(width);
+      expect(
+        await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      ).toBe(true);
+      await expect(
+        rows.last().getByRole("button", { name: "Dismiss notice" }),
+      ).toBeInViewport({ ratio: 1 });
+      await desk.page.screenshot({
+        path: info.outputPath("inbox-" + width + ".png"),
+      });
+    }
+    await rows.last().getByRole("button", { name: "Dismiss notice" }).click();
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText("Inspect the parser");
+    await rows
+      .first()
+      .getByRole("button", { name: "Review mission" })
+      .press("Enter");
+    await expect(button("Restore draft")).toBeDisabled();
+    await button("Relay home").click();
+    await expect(button("Review mission")).toHaveCount(0);
+    expect(requests).toHaveLength(5);
     expect(desk.errors).toEqual([]);
   } finally {
     releaseReply();
