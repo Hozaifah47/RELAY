@@ -42,9 +42,22 @@ export type Intent =
   | { kind: "view"; view: View }
   | { kind: "stop" | "attach" }
   | { kind: "plan" | "draft" | "team" | "error"; text: string };
+const teamCommand = /^\/team\s+([\s\S]+)$/i;
+// Only direct requests in Core opt into a team preview. Preserve questions,
+// quoted examples and ordinary mentions of a team as conversation.
+export function teamRequest(raw: string) {
+  const text = raw.trim();
+  const command = teamCommand.exec(text);
+  if (command) return command[1];
+  if (text.endsWith("?")) return;
+  return /^(?:please\s+)?(?:ask\s+(?:the|my|your)\s+(?:team|agents)\s+to|have\s+(?:the|my|your)\s+(?:team|agents)(?:\s+to)?)\s+([\s\S]+)$/i.exec(
+    text,
+  )?.[1];
+}
+
 export function parse(raw: string): Intent {
   const text = raw.trim();
-  const team = /^\/team\s+([\s\S]+)$/i.exec(text);
+  const team = teamCommand.exec(text);
   if (team) return { kind: "team", text: team[1] };
   if (/^(?:\/calculator|(?:open|launch) (?:gnome )?calculator)$/i.test(text))
     return { kind: "tool", action: "calculator" };

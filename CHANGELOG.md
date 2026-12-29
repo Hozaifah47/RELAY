@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.31 · 2026-12-29
+
+- Open a private team mission from Core with “Ask the team to…” or `/team`. Review the proposed team before any model receives the request.
+- Keep team follow-ups in the same thread. Restore completed replies after restart without replaying pending previews.
+
 ## 0.1.0-alpha.30 · 2026-12-29
 
 - Start the next ready assignment when a local worker finishes. The team can use the other approved model while its preferred model is busy. A single-worker team stays sequential.

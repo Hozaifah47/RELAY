@@ -990,6 +990,12 @@ export function ProviderTasks({
                     ? "Follow up"
                     : "Choose how to work"}
                 </h2>
+                {mission.chat.turns.length > 0 &&
+                  data.permissions?.mode === "Autopilot" && (
+                    <small>
+                      Type /team before a follow-up to review it with a team.
+                    </small>
+                  )}
                 {mission.chat.turns.some((t) => t.answer) && (
                   <small>
                     The preview includes this mission’s goal and last saved text

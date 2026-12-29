@@ -33,6 +33,8 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
       return res.writeHead(404).end();
     let body = "";
     for await (const chunk of req) body += chunk;
+    if (body.includes("private brainstorming note"))
+      return res.writeHead(403).end();
     const { model, messages } = JSON.parse(body);
     const input = JSON.parse(messages[0].content);
     const { stage, assignment, answer } = input;
@@ -151,18 +153,43 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
       await expect(
         page.getByLabel("Message RELAY or enter a Mission goal"),
       ).toBeVisible();
-      if (process.env.RELAY_TEST_MISSION === "1") {
-        await composer.fill("Start a mission to Prepare a site outline");
+      const natural = process.env.RELAY_TEST_MISSION === "1";
+      if (natural) {
+        const privateNote =
+          "Ask the team to keep my private brainstorming note";
+        await composer.fill(privateNote);
+        await click("Chat instead");
         await composer.press("Enter");
-        await main
-          .getByLabel("Preferred model")
-          .selectOption(JSON.stringify(["Codex", "worker-a"]));
-        await click("Preview agent task");
-        await main.getByText("Coordinate a team", { exact: true }).click();
-      } else {
-        await composer.fill("/team Prepare a site outline");
-        await composer.press("Enter");
+        await expect(
+          main.getByText(privateNote, { exact: true }),
+        ).toBeVisible();
+        await expect(composer).toHaveValue("");
+        expect(
+          (
+            await page.evaluate(
+              async () => (await window.relay.agentStatus({})).delegation,
+            )
+          )?.missions,
+        ).toEqual([]);
       }
+      await composer.fill(
+        natural
+          ? "Ask the team to Prepare a site outline"
+          : "/team Prepare a site outline",
+      );
+      if (natural)
+        await expect(
+          page.getByRole("button", { name: "Chat instead" }),
+        ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Preview team", exact: true }),
+      ).toBeVisible();
+      await composer.press("Enter");
+      await expect(
+        main.getByRole("heading", { name: "Prepare a site outline" }),
+      ).toBeVisible();
+      await expect(composer).toHaveValue("");
+      expect(requests).toHaveLength(0);
       await main
         .getByLabel("Reviewer")
         .selectOption({ label: "OpenCode / worker-b" });
@@ -204,7 +231,26 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
           path: info.outputPath("team-" + width + ".png"),
         });
       }
-      if (process.env.RELAY_TEST_MISSION === "1") {
+      {
+        await composer.fill("/team Check the outline for missing sections");
+        await composer.press("Enter");
+        await expect(
+          page.getByRole("button", { name: "Run local team" }),
+        ).toBeVisible();
+        const state = await page.evaluate(
+          async () => (await window.relay.agentStatus({})).delegation,
+        );
+        expect(state?.missions).toHaveLength(1);
+        const preview = state?.tasks.at(-1);
+        expect(preview).toMatchObject({
+          missionId: state?.missions?.[0].id,
+          teamOnly: true,
+          status: "preview",
+        });
+        expect(JSON.parse(preview!.wire!).context.previousAnswer).toBe(
+          "Revised outline",
+        );
+        expect(requests).toHaveLength(8);
         await click("Relay home");
         await main
           .getByRole("button", { name: /Mission .*Prepare a site outline/ })
@@ -213,11 +259,9 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
           main.getByText("Revised outline", { exact: true }),
         ).toBeVisible();
         await page.keyboard.press("F2");
-        await main
-          .locator("summary")
-          .filter({ hasText: "Local · unchecked" })
-          .first()
-          .click();
+        await expect(
+          main.getByText("Recent tasks · 1", { exact: true }),
+        ).toBeVisible();
       }
       await main.getByText("Recent tasks · 1", { exact: true }).press("Enter");
       await main
@@ -228,6 +272,29 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
       expect(errors).toEqual([]);
     } finally {
       await app.close();
+    }
+    const reopened = await launchDesktop(home, home, false, addr.port);
+    try {
+      await reopened.page
+        .getByRole("button", { name: "Missions", exact: true })
+        .first()
+        .click();
+      await reopened.page
+        .getByRole("button", { name: /Prepare a site outline/ })
+        .click();
+      await expect(
+        reopened.page.getByText("Revised outline", { exact: true }),
+      ).toBeVisible();
+      const saved = await reopened.page.evaluate(
+        async () => (await window.relay.agentStatus({})).delegation,
+      );
+      expect(saved?.missions).toHaveLength(1);
+      expect(saved?.missions?.[0].turns).toHaveLength(1);
+      expect(saved?.tasks).toHaveLength(0);
+      expect(requests).toHaveLength(8);
+      expect(reopened.errors).toEqual([]);
+    } finally {
+      await reopened.app.close();
     }
   } finally {
     releaseContent();

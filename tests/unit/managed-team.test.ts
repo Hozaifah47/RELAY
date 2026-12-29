@@ -142,6 +142,49 @@ async function run(task: Task) {
   });
   delegation.parse(agents.state);
 }
+it("keeps reviewed team follow-ups together and unrelated requests separate", async () => {
+  const request = { ...draft, teamOnly: true as const };
+  const task = await agents.preview(request, signal);
+  const missionId = task.missionId;
+  expect(missionId).toBeTruthy();
+  expect(agents.state.missions).toMatchObject([
+    { id: missionId, goal, turns: [] },
+  ]);
+  expect(sent).toHaveLength(0);
+  await expect(
+    agents.preview({ ...request, missionId }, signal),
+  ).rejects.toThrow(/dismiss/);
+  await run(task);
+  const next = await agents.preview(
+    { ...request, missionId, goal: "Use shorter names" },
+    signal,
+  );
+  expect(JSON.parse(next.wire!).context).toMatchObject({
+    originalGoal: goal,
+    previousAnswer: "fixed",
+  });
+  await run(next);
+  expect(agents.state.missions[0].turns).toHaveLength(2);
+  const other = await agents.preview(
+    { ...request, goal: "Prepare separate notes" },
+    signal,
+  );
+  expect(other.missionId).not.toBe(missionId);
+  expect(other.wire).not.toContain("previousAnswer");
+  expect(agents.state.missions).toHaveLength(2);
+});
+
+it("keeps failed team previews out of mission history", async () => {
+  const chat = agents.missions.create("Existing chat");
+  core.authority.setMode("Supervised");
+  await expect(
+    agents.preview({ ...draft, teamOnly: true }, signal),
+  ).rejects.toThrow(/Autopilot/);
+  expect(agents.state.missions).toEqual([chat]);
+  expect(agents.state.tasks).toHaveLength(0);
+  expect(sent).toHaveLength(0);
+});
+
 it.each(["Antigravity", "Codex-Account", "OpenCode-API"])(
   "sends only the reviewed goal once to %s for planning",
   async (provider) => {

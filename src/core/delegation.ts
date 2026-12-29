@@ -548,6 +548,31 @@ export class Delegation {
       dialogue,
       source,
     );
+    // A new team chat has no prior exchange. Only persist it if the
+    // workspace and the local model preview are both still valid.
+    if (
+      draft.teamOnly &&
+      !draft.missionId &&
+      !draft.graph &&
+      !turn &&
+      !draft.file
+    ) {
+      signal.throwIfAborted();
+      if (draft.project !== (this.core.active?.id ?? null))
+        throw Error("Workspace changed.");
+      const chat = this.missions.create(draft.goal);
+      try {
+        return this.prepare(
+          { ...draft, missionId: chat.id },
+          wire,
+          estimate,
+          nodes,
+        );
+      } catch (error) {
+        this.missions.forget(chat.id);
+        throw error;
+      }
+    }
     return this.prepare(draft, wire, estimate, nodes, turn, dialogue, source);
   }
   private prepare(

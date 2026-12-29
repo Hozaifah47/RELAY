@@ -12,7 +12,14 @@ import {
   type ReactNode,
 } from "react";
 import type { Layout } from "../shared/protocol";
-import { commands, defaults, parse, processes, events } from "./terminal";
+import {
+  commands,
+  defaults,
+  parse,
+  processes,
+  events,
+  teamRequest,
+} from "./terminal";
 import { render } from "../shared/digest";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -687,7 +694,23 @@ export function App() {
     : personal
       ? setPersonalDraft
       : setWorkGoal;
-  const proposed = page === "Core" && !plain ? missionRequest(goal) : undefined;
+  const teamGoal =
+    (page === "Core" && !plain) || (chat && goal.trimStart().startsWith("/"))
+      ? teamRequest(goal)
+      : undefined;
+  const proposed =
+    page === "Core" && !plain ? (teamGoal ?? missionRequest(goal)) : undefined;
+  const actionLabel = teamGoal
+    ? "Preview team"
+    : chat
+      ? "Preview mission request"
+      : proposed
+        ? "Start mission"
+        : chatSession
+          ? "Send message"
+          : page === "Core"
+            ? "Prepare reply"
+            : "Preview mission";
   const pendingMission =
     chat &&
     data?.delegation?.tasks.some(
@@ -940,7 +963,7 @@ export function App() {
         fail("Check a workspace model and review your mission options first.");
       return;
     }
-    if (page === "Core" && !mission && raw === goal && proposed) {
+    if (page === "Core" && !mission && raw === goal && proposed && !teamGoal) {
       await startMission(proposed, true);
       return;
     }
@@ -964,7 +987,10 @@ export function App() {
         type("");
       return;
     }
-    const intent = parse(raw);
+    const intent =
+      teamGoal && raw === goal && !mission
+        ? { kind: "team" as const, text: teamGoal }
+        : parse(raw);
     open(false);
     fail("");
     if (intent.kind === "tool") {
@@ -991,7 +1017,7 @@ export function App() {
       return;
     }
     if (intent.kind === "team") {
-      if (busy || !data) return;
+      if (busy || pendingMission || !data) return;
       if (data.permissions?.mode !== "Autopilot") {
         fail(
           "Choose Autopilot in Settings to run a team. Your goal is still here.",
@@ -1004,18 +1030,26 @@ export function App() {
         );
         return;
       }
-      if (
-        await run(
-          api.agentPreview({
-            project: data.project,
-            goal: intent.text,
-            role: "auto",
-            teamOnly: true,
-          }),
-          "Agents",
-        )
-      )
+      const preview = api.agentPreview({
+        project: data.project,
+        missionId: chat?.id,
+        goal: intent.text,
+        role: "auto",
+        teamOnly: true,
+      });
+      if (await run(preview)) {
+        const task = (await preview).delegation?.tasks.at(-1);
+        if (!task?.teamOnly || !task.missionId || task.status !== "preview") {
+          fail("Open Missions to check the team preview.");
+          return;
+        }
         type((current) => (current === raw ? "" : current));
+        if (!chat) {
+          const id = task.missionId;
+          saveDrafts((old) => ({ ...old, [id]: "" }));
+          openMission(id);
+        }
+      }
       return;
     }
     if (intent.kind === "plan" && page === "Core" && !mission) {
@@ -1487,10 +1521,12 @@ export function App() {
                 to start a private mission conversation. Press F5 to preview a
                 local digest. Attach a folder with /attach. Open Agents to
                 prepare a task. In Autopilot, type /team followed by a goal to
-                review a team run. Use /file for a document or screenshot, /read
-                followed by a page address, or /calculator for a reviewed
-                launch. Use /routines for reminders, schedules and the local
-                inbox.
+                preview a team in a new mission. In Core you can also say “Ask
+                the team to review the release notes”. Inside a mission, /team
+                keeps the follow-up in that chat. Use /file for a document or
+                screenshot, /read followed by a page address, or /calculator for
+                a reviewed launch. Use /routines for reminders, schedules and
+                the local inbox.
               </p>
               <p>
                 Ctrl K opens commands. Use ↑ ↓ and Enter to select. Escape
@@ -2086,28 +2122,8 @@ export function App() {
             </button>
           )}
           <button
-            aria-label={
-              chat
-                ? "Preview mission request"
-                : proposed
-                  ? "Start mission"
-                  : chatSession
-                    ? "Send message"
-                    : page === "Core"
-                      ? "Prepare reply"
-                      : "Preview mission"
-            }
-            title={
-              chat
-                ? "Preview mission request"
-                : proposed
-                  ? "Start mission"
-                  : chatSession
-                    ? "Send message"
-                    : page === "Core"
-                      ? "Prepare reply"
-                      : "Preview mission"
-            }
+            aria-label={actionLabel}
+            title={actionLabel}
             disabled={
               !goal.trim() ||
               !!(chat && (pendingMission || busy)) ||
@@ -2119,7 +2135,7 @@ export function App() {
             onClick={() => submit()}
           >
             {proposed ? (
-              <span className={s.missionAction}>Start mission</span>
+              <span className={s.missionAction}>{actionLabel}</span>
             ) : (
               <ArrowUp />
             )}

@@ -2,10 +2,37 @@ import { it, expect } from "vitest";
 import { mkdtempSync, rmSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { defaults, parse, routes } from "../../src/renderer/terminal";
+import {
+  defaults,
+  parse,
+  routes,
+  teamRequest,
+} from "../../src/renderer/terminal";
 import { validate } from "../../src/shared/protocol";
 import { Relay } from "../../src/core/relay";
 
+it("only previews direct requests for the team and leaves questions in chat", () => {
+  for (const text of [
+    "Ask the team to Review the plan",
+    "Please have my agents Review the plan",
+    "/team Review the plan",
+  ])
+    expect(teamRequest(text)).toBe("Review the plan");
+  expect(teamRequest("Ask your agents to compare\nthe versions")).toBe(
+    "compare\nthe versions",
+  );
+  expect(teamRequest("/team Is this correct?")).toBe("Is this correct?");
+  for (const text of [
+    "ask the team to",
+    "Can you ask the team to check?",
+    "Have my agents finished?",
+    "I will ask the team to test it",
+    "The team is ready",
+    "/team",
+    "/teamwork test",
+  ])
+    expect(teamRequest(text)).toBeUndefined();
+});
 it("recognizes only the declared commands and treats goal text as data", () => {
   for (const [command, view] of Object.entries(routes))
     expect(parse(command)).toEqual({ kind: "view", view });
