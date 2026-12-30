@@ -53,8 +53,21 @@ describe("offline refinement", () => {
       );
     }
     expect(refinePrompt("Write a thank-you note.").role).toBe("light");
+    expect(refinePrompt("Write a thank-you note.").mode).toBe("CHAT");
     expect(refinePrompt("Research the changes").refined).toContain("evidence");
+    expect(refinePrompt("Research the changes").mode).toBe("RESEARCH");
+    expect(refinePrompt("Research the changes").missing.length).toBeGreaterThan(
+      0,
+    );
     expect(refinePrompt("Plan a trip").refined).toContain("steps");
+    expect(refinePrompt("Plan a trip").mode).toBe("PLAN");
+    expect(refinePrompt("Fix it").mode).toBe("EXECUTE");
+    expect(refinePrompt("Fix it").missing.length).toBeGreaterThanOrEqual(2);
+    expect(refinePrompt("show my running missions").mode).toBe("MONITOR");
+    expect(refinePrompt("show my running missions").role).toBe("light");
+    expect(
+      refinePrompt("Fix src/core/routing.ts to handle empty fallbacks").missing,
+    ).toEqual([]);
   });
 
   it("keeps graph directives, unclosed fences and quotes inside the original request", () => {

@@ -121,11 +121,21 @@ export function PromptReview({
         ))}
       </ol>
       <small>
-        Suggested · One {plan.role} agent
+        Mode · {plan.mode} · Suggested · One {plan.role} agent
         {candidate
           ? " · " + candidate.provider + " / " + candidate.id
           : " · Check a model in Missions"}
       </small>
+      {plan.missing.length > 0 && (
+        <details>
+          <summary>Check before running ({plan.missing.length})</summary>
+          <ol>
+            {plan.missing.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ol>
+        </details>
+      )}
       <p>
         No memory attached. Choose context and review the final model and
         message in Missions. Sending and tool access require separate approvals.

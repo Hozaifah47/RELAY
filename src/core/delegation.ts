@@ -43,6 +43,7 @@ import {
 } from "../shared/delegation";
 import { containsSecret } from "../shared/privacy";
 import { assemble, tokenizer } from "./memory/packet";
+import { renderNode } from "./memory/resolve";
 import { hash } from "./files";
 import { ModelError } from "./adapters/model";
 import { canHandle, route, type AgentProvider } from "./routing";
@@ -472,7 +473,15 @@ export class Delegation {
     const count = await tokenizer();
     const graph = draft.graph;
     let context: unknown,
-      nodes: string[] = [];
+      nodes: string[] = [],
+      contextSavings:
+        | {
+            whole: number;
+            selected: number;
+            nodes: number;
+            totalNodes: number;
+          }
+        | undefined;
     if (draft.missionId) {
       context = this.missions.context(
         draft.missionId,
@@ -501,6 +510,19 @@ export class Delegation {
           graph.documentId,
         )
         .filter((n) => nodes.includes(String(n.node)));
+      const whole = count(
+        JSON.stringify(
+          [...doc.view.nodes.values()].map((n) =>
+            renderNode(n, doc.view.links.get(n.id) ?? [], "full", draft.goal),
+          ),
+        ),
+      );
+      contextSavings = {
+        whole,
+        selected: count(assembly.payload),
+        nodes: nodes.length,
+        totalNodes: doc.view.nodes.size,
+      };
       context = { evidence: JSON.parse(assembly.payload), notes };
       if (
         count(JSON.stringify(context)) >
@@ -554,7 +576,7 @@ export class Delegation {
       containsSecret(context)
     )
       throw Error("Reduce the request or remove sensitive information.");
-    return { wire, estimate, nodes };
+    return { wire, estimate, nodes, contextSavings };
   }
   async preview(
     input: TaskDraft,
@@ -603,7 +625,7 @@ export class Delegation {
         : undefined;
     if (draft.check && (!source || !/\.m?js$/.test(source.path)))
       throw Error("Function checks require a .js or .mjs source.");
-    const { wire, estimate, nodes } = await this.packet(
+    const { wire, estimate, nodes, contextSavings } = await this.packet(
       draft,
       signal,
       dialogue,
@@ -628,13 +650,26 @@ export class Delegation {
           wire,
           estimate,
           nodes,
+          undefined,
+          undefined,
+          undefined,
+          contextSavings,
         );
       } catch (error) {
         this.missions.forget(chat.id);
         throw error;
       }
     }
-    return this.prepare(draft, wire, estimate, nodes, turn, dialogue, source);
+    return this.prepare(
+      draft,
+      wire,
+      estimate,
+      nodes,
+      turn,
+      dialogue,
+      source,
+      contextSavings,
+    );
   }
   private prepare(
     draft: TaskDraft,
@@ -644,6 +679,7 @@ export class Delegation {
     turn?: string,
     dialogue?: Job["dialogue"],
     source?: Snapshot,
+    contextSavings?: Task["contextSavings"],
   ) {
     const requested = draft.preferred;
     if (
@@ -778,7 +814,18 @@ export class Delegation {
         pool = pool.filter((m) => m.provider.startsWith("T3:"));
       } else pool = pool.filter((m) => !m.provider.startsWith("T3:"));
     }
-    const { model, role, fallback } = route(pool, draft, estimate);
+    const fallbacks =
+      turn && !session && this.chat.state.settings.fallback
+        ? [this.chat.state.settings.fallback]
+        : [];
+    const { model, role, fallback, reason } = route(
+      pool,
+      draft,
+      estimate,
+      ["text"],
+      undefined,
+      fallbacks,
+    );
     if (this.jobs.size >= 8) {
       const old = [...this.jobs.values()].find(
         (j) =>
@@ -797,6 +844,8 @@ export class Delegation {
       project: turn ? this.chat.project : this.core.authority.project,
       model,
       role,
+      routeReason: reason,
+      contextSavings,
       wire,
       estimate,
       digest: requestDigest(wire, draft.check),
@@ -804,9 +853,11 @@ export class Delegation {
       status: "preview",
       output: "",
       log: [
-        fallback
+        draft.preferred && fallback
           ? "Preferred model unavailable. Review this alternative."
-          : "Ready for review.",
+          : reason === "fallback"
+            ? "Fallback model selected. Review before sending."
+            : "Ready for review.",
       ],
     };
     if (draft.handoffFrom) {

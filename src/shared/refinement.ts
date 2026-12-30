@@ -8,8 +8,16 @@ export function refinementRequest(text: string): string | undefined {
   return match ? text.slice(match[0].length) : undefined;
 }
 
+export type RequestMode = "CHAT" | "PLAN" | "RESEARCH" | "EXECUTE" | "MONITOR";
+
 type Steps = [string, string];
 function intent(text: string) {
+  if (
+    /^\s*(?:\/monitor|(?:please )?(?:monitor|show|check) (?:my |the )?(?:active |running |background )?(?:missions|mission status|agent progress))\b/i.test(
+      text,
+    )
+  )
+    return "monitor";
   if (/\b(plan|roadmap|brainstorm|outline)\b/i.test(text)) return "plan";
   if (/\b(research|compare|investigate|sources?|evidence)\b/i.test(text))
     return "research";
@@ -21,7 +29,56 @@ function intent(text: string) {
     return "development";
   return "general";
 }
+function modeFor(kind: ReturnType<typeof intent>): RequestMode {
+  if (kind === "monitor") return "MONITOR";
+  if (kind === "plan") return "PLAN";
+  if (kind === "research") return "RESEARCH";
+  if (kind === "development") return "EXECUTE";
+  return "CHAT";
+}
+function missingDetails(text: string, kind: ReturnType<typeof intent>) {
+  const gaps: string[] = [];
+  if (
+    kind === "development" &&
+    !/[./\\]|\b(?:file|module|function|class|component|route|endpoint|test|spec|table|schema|package|script|config|dialog|modal|button|page|view|api)\b/i.test(
+      text,
+    )
+  )
+    gaps.push("Specify which file, module or screen to change.");
+  if (
+    kind === "research" &&
+    !/\b(?:local|repo|repository|docs?|files?|web|official|version|date|since|after|before|between|from)\b/i.test(
+      text,
+    )
+  )
+    gaps.push("Clarify which sources or date range to rely on.");
+  if (
+    kind === "plan" &&
+    !/\b(?:constraint|limit|budget|deadline|goal|milestone|without|keep|avoid|only|must)\b/i.test(
+      text,
+    )
+  )
+    gaps.push("Note any key constraints, deadline or success criteria.");
+  if (
+    /\b(?:fix|update|change|remove|check|review|improve)\s+(?:it|this|that)\b/i.test(
+      text,
+    ) &&
+    text.trim().split(/\s+/).length <= 8
+  )
+    gaps.push("Name what “it” or “that” refers to.");
+  return gaps;
+}
 function guidance(kind: ReturnType<typeof intent>, alternate: boolean): Steps {
+  if (kind === "monitor")
+    return alternate
+      ? [
+          "Summarize active status, blockers and pending reviews.",
+          "Do not start or retry any task.",
+        ]
+      : [
+          "Report current mission and agent status only.",
+          "Highlight failures or pending approvals clearly.",
+        ];
   if (kind === "plan")
     return alternate
       ? [
@@ -88,9 +145,13 @@ export function refinePrompt(original: string, variant = 0) {
     );
 
   const kind = intent(original);
+  const mode = modeFor(kind);
+  const missing = missingDetails(original, kind);
   const steps = guidance(kind, variant % 2 !== 0);
   const role: "reasoning" | "light" =
-    kind === "general" && original.length <= 800 ? "light" : "reasoning";
+    (kind === "general" || kind === "monitor") && original.length <= 800
+      ? "light"
+      : "reasoning";
   const assumptions = [
     "Ask for clarification if a missing detail would change the result.",
   ];
@@ -101,6 +162,8 @@ export function refinePrompt(original: string, variant = 0) {
   return {
     original,
     refined,
+    mode,
+    missing,
     changes:
       refined === original
         ? [

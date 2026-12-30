@@ -28,6 +28,8 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 
 ## After Phase 10
 
+- [x] [Alpha.39 fallback chain ordering, context savings and prompt modes](STATUS.md#31-december-2026--fallback-chain-ordering-context-savings-and-prompt-modes) with strict tier routing, honest authorized ObjectGraph savings, intent mode classification, missing-detail checks and installed launcher.
+
 - [x] [Alpha.38 T3 diagnostics, prompt refinement and Yggdrasil relationships](STATUS.md#30-december-2026--t3-diagnostics-and-prompt-refinement) with local ObjectGraph plans, reviewed permission commands, Antigravity 1.6.6 strict-mode verification and installed launcher.
 
 - [x] [Alpha.37 mission list reviews](STATUS.md#30-december-2026--mission-list-reviews) and staged Markdown approval coverage.
@@ -149,6 +151,8 @@ Use high GPT-6.3 Astra effort for orchestration and permission changes and mediu
 | COMPLETED | Lead audit, CSS dialog fix, ES2023 test fix, T3 diagnostics/MCP contract, prompt refinement, Yggdrasil relationships and alpha.38 package | Verified on `feat/t3-execution` |
 | COMPLETED | Permission commands, mission monitoring and reasoning model selection checks | Existing Authority |
 | COMPLETED | Installed `alpha.38` offline, core, mission-chat, Ember, Yggdrasil and refinement verification | Desktop launcher updated |
-| READY | Integrate `feat/t3-execution` into `main` and repeat clean-checkout verification | Clean branch review |
-| READY | Phase 2–6 follow-ups: fallback model chains and expanded ObjectGraph context budget reporting | Existing routing and graph index |
+| COMPLETED | Integrate `feat/t3-execution` into `main` | Integrated at `295133a` |
+| COMPLETED | Phase 2–6 follow-ups: strict fallback model chains, honest ObjectGraph context savings reporting, prompt intent modes and alpha.39 package | Verified on `feat/context-and-routing` |
+| READY | Review/integrate `feat/context-and-routing` into `main` and repeat clean-checkout verification | Branch review |
+| READY | Private X11 Ember spec rerun (`companion.spec.ts`, `ember-display.spec.ts`) | Host with `Xvfb`, `fluxbox`, `xcompmgr` |
 | BLOCKED | Live RELAY to T3 prompt dispatch | Local endpoint and enforceable native text-only tool isolation |

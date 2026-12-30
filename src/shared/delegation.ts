@@ -250,6 +250,15 @@ export const task = z.strictObject({
   project: z.string(),
   model: candidate,
   role: roles,
+  routeReason: z.enum(["preferred", "fallback", "role"]).optional(),
+  contextSavings: z
+    .strictObject({
+      whole: z.int().nonnegative(),
+      selected: z.int().nonnegative(),
+      nodes: z.int().nonnegative(),
+      totalNodes: z.int().nonnegative(),
+    })
+    .optional(),
   turn: z.uuid().optional(),
   created: z.number(),
   finished: z.number().optional(),

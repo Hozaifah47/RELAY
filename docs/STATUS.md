@@ -1,3 +1,40 @@
+# RELAY · alpha.39
+
+## 31 December 2026 · Fallback chain ordering, context savings and prompt modes
+
+Working branch `feat/context-and-routing` based on `main` (`295133a`, which includes `feat/t3-execution` / `alpha.38`).
+
+### Completed work
+
+- **Strictly ordered fallback chain routing**: Updated [route](../src/core/routing.ts) to sort candidates in explicit tiers: preferred model first, then configured fallback models strictly in chain order (`fallbackIndex` ascending, preventing role/latency/cost heuristics from reordering fallbacks), then remaining eligible models by role/remaining/latency/cost score. Added `routeReason` (`preferred`, `fallback`, `role`), `candidates` and `alternatives`, plus accurate preview log text in [delegation.ts](../src/core/delegation.ts) and visible labels in [ProviderTasks.tsx](../src/renderer/ProviderTasks.tsx).
+- **Honest ObjectGraph token savings reporting**: Added optional `contextSavings` (`whole`, `selected`, `nodes`, `totalNodes`) to the [task schema](../src/shared/delegation.ts) and populated it in [delegation.ts](../src/core/delegation.ts) from the authorized worker view only (`doc.view.nodes`), comparing the serialized selective packet against full rendering of all authorized nodes without claiming savings when `selected >= whole`. Displayed in [ProviderTasks.tsx](../src/renderer/ProviderTasks.tsx).
+- **Prompt refinement intent modes and missing-detail checks**: Added `RequestMode` (`CHAT`, `PLAN`, `RESEARCH`, `EXECUTE`, `MONITOR`), monitor-mode guidance and deterministic missing-detail checks in [refinement.ts](../src/shared/refinement.ts). Surfaced mode and collapsible `Check before running` guidance in [PromptReview.tsx](../src/renderer/PromptReview.tsx).
+- **Expanded tests**: Added unit assertions in [delegation.test.ts](../tests/unit/delegation.test.ts) (strict fallback ordering across mismatched roles/latencies, fallback without `preferred`, `routeReason`, `contextSavings`) and [refinement.test.ts](../tests/unit/refinement.test.ts) (all 5 modes and missing-detail checks), plus a `Mode · PLAN` assertion in [refinement.spec.ts](../tests/e2e/refinement.spec.ts).
+
+### Verification
+
+- Toolchain: cached Node 24.24.0 under `.cache/relay-storage/`, Electron 45.8.1, SQLite 3.54.1 (`npm run check:runtime` passed for both runtimes).
+- `npm run typecheck && npm run lint && npm run format:check`: **all passed**.
+- `npm test -- --maxWorkers=1`: **38 files, 492 passed (0 failed)**.
+- `tests/contract/t3-mcp.test.ts`: **1/1 passed** (146 ms).
+- `npm run bench:team`: **2/2 passed** (`same` 214 ms, `mixed` 189 ms, peak child RSS ~98.7 MiB).
+- `npm run bench:og`: **2/2 passed** (tiny 1/1 recall, 2.3 ms warm median; large 1,204 nodes, 3/3 recall, 10/11 cache hits, 6.61 ms warm median).
+- Production & acceptance builds + `tests/unit/foundation tests/unit/offline`: **4 files, 24 passed (0 failed)**.
+- Acceptance E2E on active desktop display (`DISPLAY=:0 WAYLAND_DISPLAY=wayland-0`, hardlinked temp Electron under `.cache/` with `/usr/lib/stagetimerio/chrome-sandbox` symlinked): **31 passed, 18 skipped, 1 expected wrapper artifact** (`yggdrasil.spec.ts:161` treated `RELAY_BINARY` as production and asserted `agentStart` absence; verified on production package below). `PROFILE`: first 1290 ms, repeat 953 ms, idle 944540 KiB, two-worker 1166684 KiB, index 44 ms, search 33 ms.
+- Reproducible Linux packaging (`SOURCE_DATE_EPOCH=1798659456 npm run dist:linux:repro`): **both builds matched**, SHA-256 `1da6ed0fff528f1ae87991d818906f452cb132d933ba71ef61a81ba5e5c05faf`. Removed interrupted scratch `release/repro-Spn4NN` (420 MiB) and completed `release/repro-s9DW5A` after moving artifacts.
+- Installed launcher `release/desktop-alpha.39/relay-ember` (extracted alongside `alpha.38`, checksum OK, `/usr/lib/stagetimerio/chrome-sandbox` symlinked):
+  - Standalone 125% offline check (`scripts/check-offline.mjs` over active Xwayland display): **passed** (SQLite, FTS5, clean exit, zero Chromium web requests, zero owned TCP/UDP sockets in 10 samples).
+  - Production Playwright (`clean`, `provider`, `refinement`, `yggdrasil`, `core`, `mission-chat`): **14 passed, 0 failed, 3 conditional CLI skips** (confirmed `agentStart` absent in production and `Yggdrasil 1000 nodes`: open 227 ms, search/focus 92 ms, focus frames median 16.7 ms).
+- Desktop shortcut `/home/hozaifah/Desktop/RELAY.desktop` backed up to `.RELAY.desktop.alpha38-20261231T011011.bak`, updated to `release/desktop-alpha.39/relay-ember` and verified `metadata::trusted: true`. Disk: 76 GiB free on `/`, 3.1 GiB free on `/tmp`, `.cache/` 900 MiB, `release/` 11 GiB.
+
+### Limitations and next step
+
+- `Xvfb`, `fluxbox` and `xcompmgr` were not installed in this shell, so private-X11-only Ember specs (`companion.spec.ts` X11 cases and `ember-display.spec.ts` resize/Xorg cases) were skipped; run them on a host with those packages before release.
+- No live provider prompt ran in this checkpoint; all checks used local fixtures and loopback servers. Live RELAY-to-T3 prompt dispatch remains blocked pending enforceable text-only tool isolation. Native OpenCode cloud execution remains disabled and automated storage cleanup remains paused.
+- Next: review/integrate `feat/context-and-routing` into `main` (and repeat clean-checkout acceptance if integrated), then continue Phase 2–6 assistant continuity and Mission/Yggdrasil UX refinements.
+
+---
+
 # RELAY · alpha.38
 
 ## 30 December 2026 · T3 diagnostics and prompt refinement

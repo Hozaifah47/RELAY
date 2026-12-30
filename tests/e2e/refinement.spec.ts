@@ -72,6 +72,9 @@ test("review a local prompt, send authorized graph context once and review the r
     await button("Refine").press("Enter");
     const editor = desk.page.getByLabel("Refined prompt");
     await expect(editor).toBeFocused();
+    await expect(
+      desk.page.getByText(/Mode · PLAN · Suggested · One reasoning agent/),
+    ).toBeVisible();
     const first = await editor.inputValue();
     await button("Regenerate").click();
     expect(await editor.inputValue()).not.toBe(first);

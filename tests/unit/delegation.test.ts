@@ -174,15 +174,66 @@ it("uses only listed IDs and checks quota, capability, price, capacity, manual p
     )[0].fraction,
   ).toBe(0);
   expect(route(models, draft, 60).model).toEqual(models[0]);
+  expect(route(models, draft, 60).reason).toBe("role");
   expect(route(models, { ...draft, goal: "Summarize this" }, 60).model).toEqual(
     models[1],
   );
   const preferred = { provider: models[1].provider, id: models[1].id };
-  expect(route(models, { ...draft, preferred }, 60).model).toEqual(models[1]);
+  expect(route(models, { ...draft, preferred }, 60)).toMatchObject({
+    model: models[1],
+    reason: "preferred",
+    fallback: false,
+  });
   const alt = { ...models[0], provider: "Other", cost: 0 };
+  const third = {
+    ...models[0],
+    provider: "Backup",
+    cost: 0,
+    role: "light" as const,
+    latency: 5000,
+  };
+  const fourth = {
+    ...models[0],
+    provider: "Later",
+    cost: 0,
+    role: "reasoning" as const,
+    latency: 100,
+  };
   expect(
     route([{ ...models[1], remaining: 0 }, alt], { ...draft, preferred }, 60),
-  ).toMatchObject({ fallback: true, model: alt });
+  ).toMatchObject({ fallback: true, reason: "role", model: alt });
+  expect(
+    route(
+      [{ ...models[1], remaining: 0 }, alt, fourth, third],
+      { ...draft, preferred },
+      60,
+      ["text"],
+      undefined,
+      [
+        { provider: third.provider, id: third.id },
+        { provider: fourth.provider, id: fourth.id },
+      ],
+    ),
+  ).toMatchObject({
+    fallback: true,
+    reason: "fallback",
+    model: third,
+    candidates: 3,
+  });
+  expect(
+    route(
+      [alt, third],
+      { ...draft, preferred: undefined },
+      60,
+      ["text"],
+      undefined,
+      [{ provider: third.provider, id: third.id }],
+    ),
+  ).toMatchObject({
+    fallback: true,
+    reason: "fallback",
+    model: third,
+  });
   expect(() => route([{ ...alt, context: 1024 }], draft, 60)).toThrow();
   expect(() => route(models, draft, 60, ["tools"])).toThrow();
   expect(() => route(models, draft, 60, ["text"], 0)).toThrow();
@@ -478,6 +529,11 @@ it("injects only the authorized closure and commits one revision-bound annotatio
   answer = 'Result\n{"node":"audio-clock","note":"Keep units consistent"}';
   const a = await agents.preview(draft, signal),
     b = await agents.preview(draft, signal);
+  expect(a.routeReason).toBe("role");
+  expect(a.contextSavings).toBeDefined();
+  expect(a.contextSavings!.nodes).toBeGreaterThan(0);
+  expect(a.contextSavings!.nodes).toBeLessThan(a.contextSavings!.totalNodes);
+  expect(a.contextSavings!.whole).toBeGreaterThan(0);
   for (const t of [a, b]) {
     await agents.dispatch(t.id, t.digest, signal);
     await vi.waitFor(() => expect(t.status).toBe("completed"));

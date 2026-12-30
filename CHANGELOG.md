@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.39 · 2026-12-31
+
+- Added strictly ordered fallback chain routing (preferred, then fallback index order, then role/score) and routing reason visibility (`preferred`, `fallback`, `role-matched`) in task previews.
+- Added honest ObjectGraph token savings reporting (`selected/whole` tokens and `nodes/totalNodes`) directly in task previews using authorized nodes only.
+- Added intent mode classification (`CHAT`, `PLAN`, `RESEARCH`, `EXECUTE`, `MONITOR`) and deterministic missing-detail checks to local prompt refinement.
+
 ## 0.1.0-alpha.38 · 2026-12-30
 
 - Added local prompt refinement, editable drafts, ObjectGraph previews and reviewed memory notes in Missions.
