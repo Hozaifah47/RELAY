@@ -211,8 +211,7 @@ export function managedTeam(options: Options): AgentAdapter {
         const record: Coordination["calls"][number] = {
           stage,
           requestId,
-          assignment: step?.id,
-          needs: step?.needs,
+          ...(step ? { assignment: step.id, needs: step.needs } : {}),
           model: identity(model),
           status: "running",
           started: Date.now(),

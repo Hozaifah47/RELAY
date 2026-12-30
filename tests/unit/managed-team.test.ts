@@ -988,6 +988,11 @@ it("holds the reviewed plan, pins queued work to an approved worker and resumes 
   expect(peak).toBe(1);
   expect(() => agents.controlQueue(task.id, "resume")).toThrow();
   expect(task.coordination?.queue).toBeUndefined();
+  expect(task.coordination?.calls[0]).not.toHaveProperty("assignment");
+  expect(task.coordination?.calls[0]).not.toHaveProperty("needs");
+  expect(agents.state.history[0].coordination?.calls).toStrictEqual(
+    task.coordination?.calls,
+  );
   delegation.parse(agents.state);
 });
 
