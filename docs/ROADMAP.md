@@ -18,6 +18,8 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 
 ## After Phase 10
 
+- [x] [Alpha.36 direct mission reviews](STATUS.md#30-december-2026--direct-mission-reviews) with keyboard navigation between pending requests, edits and files while preserving drafts and approval boundaries.
+
 - [x] [Alpha.35 mission inbox](STATUS.md#30-december-2026--mission-inbox) with workspace failures, pending reviews and unread results, plus individual dismissal.
 
 - [x] [Alpha.34 mission recovery](STATUS.md#30-december-2026--mission-recovery) for failed and interrupted runs, with delivery checks, protected drafts and fresh approval before sending.
