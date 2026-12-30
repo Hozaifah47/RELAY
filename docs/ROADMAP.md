@@ -28,6 +28,8 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 
 ## Managed orchestration dependency queue
 
+- [x] [Verify alpha.42 on clean main](STATUS.md#31-december-2026--managed-assignments-and-automatic-local-sessions) with local repair, receipt recovery, installed desktop checks and reproducible packaging.
+
 - [x] [Alpha.42 managed assignments](ORCHESTRATOR.md) with isolated local sessions, queue controls, scoped receipts and dependency-aware result collection.
 - [x] Verify independent Git writers and combined validation in disposable repositories. Keep direct writes behind host authority.
 - [x] Persist T3 reservations before launch and reconcile known terminal runs after an explicit reconnect using controlled transports.

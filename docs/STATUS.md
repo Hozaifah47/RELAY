@@ -1,3 +1,43 @@
+# RELAY · alpha.42
+
+## 31 December 2026 · Managed assignments and automatic local sessions
+
+Tested code `1c0f53db531644b42755bbd7a3353b8a0055ffa7` on `main`, including orchestration checkpoint `00b1050`. See [the operating guide](ORCHESTRATOR.md) and [remaining dependencies](ROADMAP.md#managed-orchestration-dependency-queue).
+
+### Delivered
+
+- Core and Missions retain control of a reviewed team. Each call starts a fresh session. Manual mode holds the plan, pause lets active work drain, and the user can reassign queued tasks within the reviewed pair. The one-worker setting overrides the queue.
+- A controlled T3 transport exercises separate account and model selection, launch, waiting, collection and cancellation. RELAY persists a reservation before sending. Reopening the SQLite profile leaves running, unknown and mismatched runs reserved. A matching terminal run releases the account.
+- [Git validation](../tests/unit/orchestrator-worktree.test.ts) exercises two concurrent writers on separate branches, detects conflicts and tests the combined contents without disturbing owner edits. This is a host API. Desktop workers return text and the existing reviewed file flow performs writes.
+- The [World Tree view](../src/shared/orchestration-graph.ts) renders task receipts and dependencies without duplicating prompts and answers. The independent review identified early account release, hidden planning waits, concurrent error attribution, identical-model reassignment and a throttle-sensitive test fixture. The fixes are in the tested commit.
+
+### Evidence
+
+- Pinned Node 24.24.0, Electron 45.8.1. `npm test -- --maxWorkers=1` passed all 550 tests across 40 files. The local MCP contract passed. `npm run bench:team` passed twice with peak two fixture sessions. `npm run bench:og` passed both cases with 3/3 recall and an 8.62 ms warm median for 1,204 nodes.
+- `RELAY_TEST_CLI=1 RELAY_TEST_MISSION=1 RELAY_TEST_MANUAL_QUEUE=1 npm run verify:foundation` on private X11 passed runtime, types, lint, formatting, 24 foundation checks and 46 desktop tests with four conditional skips. The first manual test used an exact text locator for a nested dropdown. Scoping the accessible combobox to the assignment queue fixed it.
+- `SOURCE_DATE_EPOCH=1798662000 npm run dist:linux:repro` produced matching Linux AppImages with SHA-256 `0f7036cfad0da31b13b41ec829ccaa105dd8f32ad293208d065b463ec96c730c`. The installed `release/desktop-alpha.42/relay-ember` passed the private 125% offline launch, SQLite and FTS5 checks. No Chromium network requests or owned TCP/UDP sockets appeared in ten samples.
+- All 22 installed Playwright checks passed with `RELAY_TEST_CLI=1 RELAY_TEST_OPENCODE=1`, including a clean profile, automatic team, OpenCode edit, chat, mission, permission, Yggdrasil and Ember checks. Two installed CLI workers overlapped using simulated replies. The dependent call began after its prerequisite and before the independent call finished.
+- `npm run test:opencode-ollama` passed with local Qwen. The installed [coding mission](../tests/e2e/team-code.spec.ts) passed with `RELAY_TEST_MISSION=1 RELAY_TEST_OLLAMA=1 RELAY_TEST_PLANNER_FIXTURE=1 RELAY_TEST_REVIEWER=dolphin-phi:latest RELAY_TEST_COUNTER_FAULT=1`. OpenCode with Dolphin Phi caught the missing export. Codex with Qwen 2.5 Coder 3B repaired it. Antigravity planning was simulated. The first run exposed undefined optional fields in live receipts that vanished on save. After omitting them at creation, the second review, function checks, Apply, Undo and restart all passed.
+- The trusted desktop shortcut now launches alpha.42. The previous launcher is available alongside it and the shortcut backup is `.RELAY.desktop.alpha41-20261231T022349.bak`.
+
+### Queue interface checks
+
+- R-02, R-15 and R-16 PASS. The controls name their actions and the pause message explains that the time limit continues.
+- R-26 and R-35 PASS. [Playwright](../tests/e2e/managed-team.spec.ts) denied the first run with zero requests, held the approved plan, changed the limit, pinned a worker, paused running work, resumed, collected the result and reopened the mission.
+- R-36 and R-38 PASS. Counts and session IDs come from the current job. The eight CLI session IDs were distinct. Responses in this concurrency test came from the loopback fixture.
+- R-39 PASS. Native labelled selects and buttons worked by accessible name. The test checked keyboard navigation and result layout at 1,366, 1,024 and 360 pixels.
+- Other visual blocks stayed outside this change.
+
+### Remaining boundaries
+
+No authenticated T3 run or simultaneous account count has been verified. Discovery reported three Codex and five Antigravity instances, one with no models. Discovery alone does not establish authentication. The installed T3 0.1.18 path cannot enforce tool isolation. Keep live execution disabled until the [transport and live test requirements](ORCHESTRATOR.md#t3-boundary) pass. A lost launch without thread and run identifiers remains blocked pending supported request lookup. The storage branch stays paused. Physical dual-monitor tests and unsupported cloud login remain outside this phase.
+
+### Clean main verification and branch cleanup
+
+After a fast-forward to `1c0f53d`, the clean checkout passed `npm run verify:foundation` with `RELAY_TEST_CLI=1 RELAY_TEST_MANUAL_QUEUE=1 RELAY_TEST_MISSION=1 RELAY_TEST_OPENCODE=1` on private X11. All 24 foundation tests and 47 desktop tests passed. Three conditional skips covered the separately tested production profile and two multi-display configurations. Both repeat AppImages matched the installed build byte for byte. The subsequent handoff changes documentation only.
+
+The T3 PR service lacked a GitHub credential. Git synchronization succeeded. Removed 127 merged checkpoint branches and the merged orchestration branch locally and remotely at the owner's request. Verified all 128 tips remain reachable from main. Only the paused local `feat/storage-lifecycle` retains unique work. The next dependency is a supported tool-isolated T3 transport with request lookup. Use GPT-6.3 Astra High for that boundary and Low for routine review.
+
 # RELAY · alpha.41
 
 ## 31 December 2026 · Per-task mission fallbacks, governed tool block aliases and alpha.40 review fixes
