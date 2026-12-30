@@ -7,7 +7,11 @@ import { canSend, catalogRestriction, manualCli } from "../shared/delegation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { Controls } from "./Permissions";
-import type { CoreSettings, ChatDuration } from "../shared/conversation";
+import {
+  fallbackChain,
+  type CoreSettings,
+  type ChatDuration,
+} from "../shared/conversation";
 import type { View } from "./terminal";
 import s from "./style.module.css";
 
@@ -149,8 +153,15 @@ export function Core({
       check("");
     }
   }
+  function saveFallbacks(chain: NonNullable<CoreSettings["fallbacks"]>) {
+    void save({
+      fallback: chain[0],
+      fallbacks: chain.length > 1 ? chain : undefined,
+    });
+  }
   function selector(field: "primary" | "fallback") {
-    const chosen = settings[field];
+    const chain = fallbackChain(settings);
+    const chosen = field === "primary" ? settings.primary : chain[0];
     const value = options.findIndex(
       (m) => m.provider === chosen?.provider && m.id === chosen.id,
     );
@@ -161,10 +172,22 @@ export function Core({
           value={chosen && value < 0 ? "missing" : String(value)}
           onChange={(e) => {
             const m = options[Number(e.target.value)];
-            void save({
-              [field]: m ? { provider: m.provider, id: m.id } : undefined,
-              ...(field === "primary" && !m ? { fallback: undefined } : {}),
-            });
+            const ref = m ? { provider: m.provider, id: m.id } : undefined;
+            if (field === "primary") {
+              const nextChain = ref
+                ? chain.filter(
+                    (f) => f.provider !== ref.provider || f.id !== ref.id,
+                  )
+                : [];
+              void save({
+                primary: ref,
+                fallback: nextChain[0],
+                fallbacks: nextChain.length > 1 ? nextChain : undefined,
+              });
+            } else {
+              const rest = chain.slice(1);
+              saveFallbacks(ref ? [ref, ...rest] : rest);
+            }
           }}
         >
           <option value="-1">
@@ -184,6 +207,14 @@ export function Core({
       </label>
     );
   }
+  const chain = fallbackChain(settings);
+  const backupOptions = options.filter(
+    (m) =>
+      !(
+        settings.primary?.provider === m.provider &&
+        settings.primary.id === m.id
+      ) && !chain.some((f) => f.provider === m.provider && f.id === m.id),
+  );
   return (
     <div className={s.dialogue} ref={transcript}>
       <div className={s.chatBar} data-active={!!session}>
@@ -491,6 +522,74 @@ export function Core({
           {selector("primary")}
           {settings.primary && selector("fallback")}
         </div>
+        {settings.primary && (chain.length > 0 || backupOptions.length > 0) && (
+          <details open={chain.length > 1}>
+            <summary>Fallback order ({chain.length}/4)</summary>
+            {chain.map((ref, idx) => (
+              <div className={s.row} key={ref.provider + ":" + ref.id}>
+                <small className={s.fill}>
+                  {idx + 1}. {ref.provider} · {ref.id}
+                </small>
+                <button
+                  type="button"
+                  disabled={idx === 0}
+                  aria-label={"Move " + ref.id + " up"}
+                  onClick={() => {
+                    const next = [...chain];
+                    [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                    saveFallbacks(next);
+                  }}
+                >
+                  Up
+                </button>
+                <button
+                  type="button"
+                  disabled={idx === chain.length - 1}
+                  aria-label={"Move " + ref.id + " down"}
+                  onClick={() => {
+                    const next = [...chain];
+                    [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+                    saveFallbacks(next);
+                  }}
+                >
+                  Down
+                </button>
+                <button
+                  type="button"
+                  aria-label={"Remove " + ref.id + " fallback"}
+                  onClick={() =>
+                    saveFallbacks(chain.filter((_, i) => i !== idx))
+                  }
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+            {chain.length < 4 && backupOptions.length > 0 && (
+              <label>
+                Add backup fallback
+                <select
+                  value="-1"
+                  onChange={(e) => {
+                    const m = backupOptions[Number(e.target.value)];
+                    if (m)
+                      saveFallbacks([
+                        ...chain,
+                        { provider: m.provider, id: m.id },
+                      ]);
+                  }}
+                >
+                  <option value="-1">Select model…</option>
+                  {backupOptions.map((m, i) => (
+                    <option key={m.provider + ":" + m.id} value={i}>
+                      {m.provider} · {m.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </details>
+        )}
         <CliPanel data={data} run={run} />
         {chat.previousSettings && (
           <details>

@@ -9,7 +9,9 @@ import {
 import type { z } from "zod";
 import type { Failure } from "../shared/gateway";
 import {
+  contextSavingsLabel,
   deliveryNote,
+  routeLabel,
   type taskReceipt,
   type MissionChat,
   type Task,
@@ -274,8 +276,14 @@ export function MissionTranscript({
                 <details>
                   <summary>Run details</summary>
                   <small>
-                    {live.role} · {live.estimate} estimated input tokens
+                    {live.role}
+                    {live.routeReason &&
+                      " · " + routeLabel(live.routeReason)} · {live.estimate}{" "}
+                    estimated input tokens
                   </small>
+                  {live.contextSavings && (
+                    <small>{contextSavingsLabel(live.contextSavings)}</small>
+                  )}
                   {live.log.map((line, n) => (
                     <small key={n}>{line}</small>
                   ))}

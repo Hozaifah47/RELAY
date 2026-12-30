@@ -124,6 +124,9 @@ test("review a local prompt, send authorized graph context once and review the r
       .fill("timing-contract");
     await button("Preview agent task").click();
     await expect(button("Approve & run")).toBeEnabled();
+    await expect(
+      desk.page.getByText(/graph \d+\/\d+ tokens.*budget \d+\/\d+/),
+    ).toBeVisible();
     await consent(0);
     await button("Approve & run").click();
     await expect(

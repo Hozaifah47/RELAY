@@ -16,6 +16,8 @@ import {
   teamLimits,
   canSend,
   catalogRestriction,
+  contextSavingsLabel,
+  routeLabel,
   type Catalog,
   type Coordination,
   type MissionChat,
@@ -489,40 +491,16 @@ export function ProviderTasks({
       </h3>
       <small>
         {t.id.slice(0, 8)} · {t.role}
-        {t.routeReason &&
-          " · " +
-            (t.routeReason === "preferred"
-              ? "preferred"
-              : t.routeReason === "fallback"
-                ? "fallback"
-                : "role-matched")}{" "}
-        ·{" "}
+        {t.routeReason && " · " + routeLabel(t.routeReason)} ·{" "}
         {t.coordination
           ? t.coordination.calls.reduce((sum, c) => sum + c.input, 0)
           : t.estimate}{" "}
         estimated input tokens
         {t.tokens !== undefined && " · reported total " + t.tokens}
-        {t.contextSavings &&
-          " · graph " +
-            t.contextSavings.selected +
-            "/" +
-            t.contextSavings.whole +
-            " tokens (" +
-            t.contextSavings.nodes +
-            "/" +
-            t.contextSavings.totalNodes +
-            " nodes" +
-            (t.contextSavings.whole > t.contextSavings.selected
-              ? ", " +
-                Math.round(
-                  ((t.contextSavings.whole - t.contextSavings.selected) /
-                    t.contextSavings.whole) *
-                    100,
-                ) +
-                "% smaller"
-              : "") +
-            ")"}
       </small>
+      {t.contextSavings && (
+        <small>{contextSavingsLabel(t.contextSavings)}</small>
+      )}
       {t.threadId && (
         <small>
           T3 thread · {t.threadId} · Run {t.runId} · Review provider requests in

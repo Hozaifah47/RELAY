@@ -41,6 +41,7 @@ import {
   type TaskDraft,
   type Catalog,
 } from "../shared/delegation";
+import { fallbackChain } from "../shared/conversation";
 import { containsSecret } from "../shared/privacy";
 import { assemble, tokenizer } from "./memory/packet";
 import { renderNode } from "./memory/resolve";
@@ -474,14 +475,7 @@ export class Delegation {
     const graph = draft.graph;
     let context: unknown,
       nodes: string[] = [],
-      contextSavings:
-        | {
-            whole: number;
-            selected: number;
-            nodes: number;
-            totalNodes: number;
-          }
-        | undefined;
+      contextSavings: Task["contextSavings"];
     if (draft.missionId) {
       context = this.missions.context(
         draft.missionId,
@@ -504,30 +498,42 @@ export class Delegation {
       if (!assembly.nodes.length || assembly.missing || assembly.cycle)
         throw Error("Review missing nodes or cyclic dependencies.");
       nodes = assembly.nodes.map((n) => n.id);
-      const notes = this.core
+      const allNotes = this.core
         .rows(
           "SELECT node,note FROM agent_notes WHERE document=?",
           graph.documentId,
         )
-        .filter((n) => nodes.includes(String(n.node)));
+        .filter((n) => doc.view.nodes.has(String(n.node)));
+      const notes = allNotes.filter((n) => nodes.includes(String(n.node)));
+      context = { evidence: JSON.parse(assembly.payload), notes };
+      const selected = count(JSON.stringify(context));
       const whole = count(
-        JSON.stringify(
-          [...doc.view.nodes.values()].map((n) =>
-            renderNode(n, doc.view.links.get(n.id) ?? [], "full", draft.goal),
-          ),
-        ),
+        JSON.stringify({
+          evidence: {
+            document: [...doc.view.nodes.values()].map((n) => ({
+              id: n.id,
+              type: n.type,
+              title: n.title,
+              text: renderNode(
+                n,
+                doc.view.links.get(n.id) ?? [],
+                "full",
+                draft.goal,
+              ),
+            })),
+          },
+          notes: allNotes,
+        }),
       );
+      const budget = this.core.view().layout?.budget ?? 2000;
       contextSavings = {
         whole,
-        selected: count(assembly.payload),
+        selected,
         nodes: nodes.length,
         totalNodes: doc.view.nodes.size,
+        budget,
       };
-      context = { evidence: JSON.parse(assembly.payload), notes };
-      if (
-        count(JSON.stringify(context)) >
-        (this.core.view().layout?.budget ?? 2000)
-      )
+      if (selected > budget)
         throw Error("Context exceeds the workspace budget.");
     }
     signal.throwIfAborted();
@@ -781,17 +787,21 @@ export class Delegation {
           "In Agents, check Codex, OpenCode or Local models before preparing a team.",
         );
     }
+    const fallbacks =
+      turn && !session ? fallbackChain(this.chat.state.settings) : [];
     if (session) {
       pool = pool.filter(
         (m) =>
           m.provider === session.model.provider && m.id === session.model.id,
       );
     } else if (turn) {
-      const { primary, fallback } = this.chat.state.settings;
+      const { primary } = this.chat.state.settings;
       const matches = (m: (typeof pool)[number], p: typeof primary) =>
         p?.provider === m.provider && p.id === m.id;
-      if (primary || fallback) {
-        pool = pool.filter((m) => matches(m, primary) || matches(m, fallback));
+      if (primary || fallbacks.length) {
+        pool = pool.filter(
+          (m) => matches(m, primary) || fallbacks.some((f) => matches(m, f)),
+        );
       } else {
         const first = pool.find((m) => canHandle(m, estimate))?.provider;
         pool = pool.filter((m) => m.provider === first);
@@ -814,10 +824,6 @@ export class Delegation {
         pool = pool.filter((m) => m.provider.startsWith("T3:"));
       } else pool = pool.filter((m) => !m.provider.startsWith("T3:"));
     }
-    const fallbacks =
-      turn && !session && this.chat.state.settings.fallback
-        ? [this.chat.state.settings.fallback]
-        : [];
     const { model, role, fallback, reason } = route(
       pool,
       draft,

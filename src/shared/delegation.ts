@@ -257,7 +257,12 @@ export const task = z.strictObject({
       selected: z.int().nonnegative(),
       nodes: z.int().nonnegative(),
       totalNodes: z.int().nonnegative(),
+      budget: z.int().positive().optional(),
     })
+    .refine(
+      (v) => v.nodes <= v.totalNodes,
+      "Selected nodes cannot exceed total nodes.",
+    )
     .optional(),
   turn: z.uuid().optional(),
   created: z.number(),
@@ -438,4 +443,35 @@ export function modelAccessAllowed(
         (t) => t.id === command.args.id && t.turn && t.project === "local",
       ));
   return personal ? !!chat?.personalEnabled && !chat.linked : workspaceEnabled;
+}
+
+export function routeLabel(reason: NonNullable<Task["routeReason"]>) {
+  return reason === "preferred"
+    ? "preferred"
+    : reason === "fallback"
+      ? "fallback"
+      : "role-matched";
+}
+export function contextSavingsLabel(s: NonNullable<Task["contextSavings"]>) {
+  const saved =
+    s.whole > s.selected
+      ? ", " +
+        Math.round(((s.whole - s.selected) / s.whole) * 100) +
+        "% smaller"
+      : "";
+  const budget = s.budget ? " · budget " + s.selected + "/" + s.budget : "";
+  return (
+    "graph " +
+    s.selected +
+    "/" +
+    s.whole +
+    " tokens (" +
+    s.nodes +
+    "/" +
+    s.totalNodes +
+    " nodes" +
+    saved +
+    ")" +
+    budget
+  );
 }

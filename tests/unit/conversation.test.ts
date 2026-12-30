@@ -6,7 +6,7 @@ import { Relay } from "../../src/core/relay";
 import { intent } from "../../src/core/conversation";
 import { Delegation } from "../../src/core/delegation";
 import { CompatibleProvider } from "../../src/core/adapters/compatible";
-import { settings } from "../../src/shared/conversation";
+import { fallbackChain, settings } from "../../src/shared/conversation";
 import { modelAccessAllowed } from "../../src/shared/delegation";
 import { request } from "../../src/shared/protocol";
 import { randomUUID } from "node:crypto";
@@ -349,4 +349,33 @@ it("keeps a local chat until close without persisting it", async () => {
   await restarted.restoreChat();
   expect(restarted.chat.session).toBeUndefined();
   expect(restarted.chat.remembered).toBeUndefined();
+});
+it("preserves legacy hash shape and routes ordered fallback chains", async () => {
+  const legacy = settings.parse({});
+  expect("fallbacks" in legacy).toBe(false);
+  expect(
+    fallbackChain(settings.parse({ primary: local, fallback: remote })),
+  ).toEqual([remote]);
+  expect(
+    fallbackChain(
+      settings.parse({
+        primary: local,
+        fallback: remote,
+        fallbacks: [local, remote, remote],
+      }),
+    ),
+  ).toEqual([remote]);
+  available = false;
+  await agents.discover("Local", signal);
+  agents.chat.personalEnabled = true;
+  agents.chat.save(
+    settings.parse({
+      primary: local,
+      fallback: remote,
+      fallbacks: [remote],
+    }),
+  );
+  const turn = await agents.converse(agents.chat.post("Hello backup"), signal);
+  expect(turn.model).toMatchObject(remote);
+  expect(turn.routeReason).toBe("fallback");
 });

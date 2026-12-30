@@ -2,9 +2,15 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.40 · 2026-12-31
+
+- Added end-to-end ordered fallback chain settings (`fallbacks`, up to 4 backups) in Core with Add/Up/Down/Remove controls while keeping single-fallback profiles hash-compatible with existing `Always connected` grants.
+- Updated ObjectGraph `contextSavings` accounting to compare identical `{ evidence, notes }` wrappers across authorized worker nodes only, enforce `nodes <= totalNodes`, include workspace `budget`, and surface routing/context metadata in both `ProviderTasks` and Mission `Run details`.
+- Tightened `MONITOR` prompt classification so mutating follow-up verbs are not treated as read-only monitoring.
+
 ## 0.1.0-alpha.39 · 2026-12-31
 
-- Added strictly ordered fallback chain routing (preferred, then fallback index order, then role/score) and routing reason visibility (`preferred`, `fallback`, `role-matched`) in task previews.
+- Added strictly ordered fallback chain routing (preferred, then fallback index order, then role/score) and routing reason visibility (`preferred`, `fallback`, `role` displayed as `role-matched`) in task previews.
 - Added honest ObjectGraph token savings reporting (`selected/whole` tokens and `nodes/totalNodes`) directly in task previews using authorized nodes only.
 - Added intent mode classification (`CHAT`, `PLAN`, `RESEARCH`, `EXECUTE`, `MONITOR`) and deterministic missing-detail checks to local prompt refinement.
 

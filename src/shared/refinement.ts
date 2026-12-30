@@ -15,6 +15,9 @@ function intent(text: string) {
   if (
     /^\s*(?:\/monitor|(?:please )?(?:monitor|show|check) (?:my |the )?(?:active |running |background )?(?:missions|mission status|agent progress))\b/i.test(
       text,
+    ) &&
+    !/\b(?:delete|remove|fix|implement|edit|update|create|run|stop|cancel|kill|send|apply|refactor|build|change|write)\b/i.test(
+      text,
     )
   )
     return "monitor";

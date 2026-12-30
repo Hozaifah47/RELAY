@@ -32,7 +32,11 @@ import {
   parseModels,
   responses,
 } from "../../src/core/adapters/antigravity";
-import type { Catalog, TaskDraft } from "../../src/shared/delegation";
+import {
+  task,
+  type Catalog,
+  type TaskDraft,
+} from "../../src/shared/delegation";
 import type { AgentEvent } from "../../src/core/adapters/agent";
 const models = parseModels(
   "Fetching available models...\ngemini-helium-high\tGemini Helium (High)\ngemini-4-hydrogen-low\tGemini Hydrogen (Low)\nnot-real\tOther",
@@ -227,7 +231,11 @@ it("uses only listed IDs and checks quota, capability, price, capacity, manual p
       60,
       ["text"],
       undefined,
-      [{ provider: third.provider, id: third.id }],
+      [
+        { provider: third.provider, id: third.id },
+        { provider: alt.provider, id: alt.id },
+        { provider: third.provider, id: third.id },
+      ],
     ),
   ).toMatchObject({
     fallback: true,
@@ -546,6 +554,22 @@ it("injects only the authorized closure and commits one revision-bound annotatio
   await expect(agents.remember(b.id, signal)).rejects.toThrow("changed");
   const c = await agents.preview(draft, signal);
   expect(c.wire).toContain("Keep units consistent");
+  expect(c.contextSavings).toBeDefined();
+  expect(c.contextSavings!.selected).toBeGreaterThan(
+    a.contextSavings!.selected,
+  );
+  expect(c.contextSavings!.budget).toBe(2000);
+  expect(c.contextSavings!.nodes).toBeLessThanOrEqual(
+    c.contextSavings!.totalNodes,
+  );
+  expect(
+    task.shape.contextSavings.safeParse({
+      whole: 10,
+      selected: 5,
+      nodes: 4,
+      totalNodes: 2,
+    }).success,
+  ).toBe(false);
   writeFileSync(file, "Changed");
   await expect(agents.dispatch(c.id, c.digest, signal)).rejects.toThrow();
   expect(core.rows("SELECT * FROM agent_notes")).toHaveLength(0);

@@ -1,3 +1,41 @@
+# RELAY · alpha.40
+
+## 31 December 2026 · Fallback chain settings, apples-to-apples context savings and alpha.39 review fixes
+
+Integrated `feat/context-and-routing` (`a9aee0b4`, `alpha.39`) into `main` after an independent read-only review found no blockers. Resolved all 7 review follow-ups and completed end-to-end ordered fallback chain settings on `feat/fallback-chain-and-context`.
+
+### Completed work
+
+- **End-to-end ordered fallback chains**: Added optional `fallbacks: z.array(preference).max(4).optional()` and deduplicating `fallbackChain()` helper in [conversation.ts](../src/shared/conversation.ts) (omitted when 0–1 fallbacks exist so existing `Always connected` `chat:always` settings hashes remain unchanged). Wired `fallbackChain()` into pool filtering and `route()` in [delegation.ts](../src/core/delegation.ts) and added keyboard-accessible Backup fallbacks controls (Add, Up, Down, Remove) in [Core.tsx](../src/renderer/Core.tsx).
+- **Apples-to-apples ObjectGraph context savings & budget**: Updated [delegation.ts](../src/core/delegation.ts) so `contextSavings.selected` and `whole` compare identical `{ evidence, notes }` JSON wrappers across authorized worker-visible nodes/notes only (`doc.view.nodes`), included workspace `budget`, reused the single tokenization pass for the budget check, and enforced `nodes <= totalNodes` in [delegation.ts (shared)](../src/shared/delegation.ts).
+- **Shared metadata labels & Mission Run details parity**: Extracted `routeLabel()` and `contextSavingsLabel()` in [delegation.ts (shared)](../src/shared/delegation.ts) and rendered `contextSavings` on its own `<small>` line in both [ProviderTasks.tsx](../src/renderer/ProviderTasks.tsx) and [MissionChat.tsx](../src/renderer/MissionChat.tsx).
+- **Prompt refinement & review fixes**: Tightened the `MONITOR` regex in [refinement.ts](../src/shared/refinement.ts) so mutating follow-up verbs (e.g. `"show my running missions and delete them"`) do not classify as read-only monitoring. Aligned `role` vs `role-matched` wording in [CHANGELOG.md](../CHANGELOG.md).
+- **Expanded tests**: Added tests for duplicate fallbacks, `fallbackChain()` ordering, legacy `chat:always` hash preservation, `converse()` routing through `fallbacks`, `contextSavings` with attached `agent_notes`, `nodes <= totalNodes` schema validation, `MONITOR` mutating-verb guard, and `graph ... budget` E2E visibility in [conversation.test.ts](../tests/unit/conversation.test.ts), [delegation.test.ts](../tests/unit/delegation.test.ts), [refinement.test.ts](../tests/unit/refinement.test.ts) and [refinement.spec.ts](../tests/e2e/refinement.spec.ts).
+
+### Verification
+
+- Toolchain: cached Node 24.24.0 under `.cache/relay-storage/`, Electron 45.8.1, SQLite 3.54.1 (`npm run check:runtime` passed for both runtimes).
+- `npm run typecheck && npm run lint && npm run format:check`: **all passed**.
+- `npm test -- --maxWorkers=1`: **38 files, 493 passed (0 failed)**.
+- `tests/contract/t3-mcp.test.ts`: **1/1 passed** (244 ms).
+- `npm run bench:team`: **2/2 passed** (`same` 253 ms, `mixed` 206 ms, peak child RSS ~99 MiB).
+- `npm run bench:og`: **2/2 passed** (tiny 1/1 recall, 2.45 ms warm median; large 1,204 nodes, 3/3 recall, 10/11 cache hits, 6.74 ms warm median).
+- Production & acceptance builds + `tests/unit/foundation tests/unit/offline`: **4 files, 24 passed (0 failed)**.
+- Acceptance E2E on active desktop (`DISPLAY=:0 WAYLAND_DISPLAY=wayland-0`, hardlinked temp Electron with `/usr/lib/stagetimerio/chrome-sandbox` symlinked, excluding `yggdrasil.spec.ts` which checks `RELAY_BINARY` as production): **30 passed, 0 failed, 18 skipped** (`PROFILE`: first 1726 ms, repeat 1715 ms, idle 867728 KiB, two-worker 1084940 KiB, index 57 ms, search 41 ms).
+- Reproducible Linux packaging (`SOURCE_DATE_EPOCH=1798660000 npm run dist:linux:repro`): **both builds matched**, SHA-256 `63a46226b701531d4bdd173f1a830d2a6c5ee0f7b96a0cc8ac662d1e439f3ca1`.
+- Installed launcher `release/desktop-alpha.40/relay-ember` (extracted alongside `alpha.39`, checksum OK, `/usr/lib/stagetimerio/chrome-sandbox` symlinked):
+  - Standalone 125% offline check (`scripts/check-offline.mjs` over active Xwayland): **passed** (zero Chromium web requests, zero owned TCP/UDP sockets in 10 samples).
+  - Production Playwright (`clean`, `provider`, `refinement`, `yggdrasil`, `core`, `mission-chat`): **14 passed, 0 failed, 3 conditional CLI skips** (13 passed on first pass + `refinement.spec.ts` test 1 confirmed passing in 4.9 s after live-desktop focus/keyboard interference on `DISPLAY=:0`; `yggdrasil.spec.ts` confirmed `agentStart` absent in production; `Yggdrasil 1000 nodes`: open 286 ms, search/focus 107 ms, focus frames median 16.7 ms).
+- Desktop shortcut `/home/hozaifah/Desktop/RELAY.desktop` backed up to `.RELAY.desktop.alpha39-20261231T012425.bak`, updated to `release/desktop-alpha.40/relay-ember` and verified `metadata::trusted: true`. Disk: 76 GiB free on `/`, 3.1 GiB free on `/tmp`, `.cache/` 900 MiB, `release/` 12 GiB.
+
+### Limitations and next step
+
+- `Xvfb`, `fluxbox` and `xcompmgr` are not installed in this shell, so private-X11-only Ember specs remain skipped until run on a host with those packages.
+- All checks used local fixtures and loopback servers; no live provider prompt ran. Live RELAY-to-T3 prompt dispatch remains blocked pending enforceable text-only tool isolation. Native OpenCode cloud execution remains disabled and automated storage cleanup remains paused.
+- Non-turn/mission delegation still passes `[]` for `fallbacks` (configured fallback chains currently apply to personal chat turns without an active continuous session); extending ordered fallback chains to mission previews is the next feasible Phase 2–6 item.
+
+---
+
 # RELAY · alpha.39
 
 ## 31 December 2026 · Fallback chain ordering, context savings and prompt modes

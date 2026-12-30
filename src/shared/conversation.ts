@@ -8,9 +8,27 @@ export const settings = z.strictObject({
   context: z.union([z.literal(""), prompt]).default(""),
   primary: preference.optional(),
   fallback: preference.optional(),
+  fallbacks: z.array(preference).max(4).optional(),
   memory: z.boolean().default(true),
 });
 export type CoreSettings = z.infer<typeof settings>;
+export function fallbackChain(value: CoreSettings) {
+  const source = value.fallbacks?.length
+    ? value.fallbacks
+    : value.fallback
+      ? [value.fallback]
+      : [];
+  const seen = new Set<string>();
+  const key = (ref: { provider: string; id: string }) =>
+    JSON.stringify([ref.provider, ref.id]);
+  if (value.primary) seen.add(key(value.primary));
+  return source.filter((ref) => {
+    const id = key(ref);
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
 export function chatModel(c: Catalog | undefined, id: string) {
   if (
     !c ||

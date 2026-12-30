@@ -28,6 +28,8 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 
 ## After Phase 10
 
+- [x] [Alpha.40 fallback chain settings, context savings and review fixes](STATUS.md#31-december-2026--fallback-chain-settings-apples-to-apples-context-savings-and-alpha39-review-fixes) with end-to-end ordered `fallbacks` UI (preserving `Always connected` hashes), apples-to-apples `{ evidence, notes }` savings + budget reporting, Mission Run details parity, hardened `MONITOR` classification and installed launcher.
+
 - [x] [Alpha.39 fallback chain ordering, context savings and prompt modes](STATUS.md#31-december-2026--fallback-chain-ordering-context-savings-and-prompt-modes) with strict tier routing, honest authorized ObjectGraph savings, intent mode classification, missing-detail checks and installed launcher.
 
 - [x] [Alpha.38 T3 diagnostics, prompt refinement and Yggdrasil relationships](STATUS.md#30-december-2026--t3-diagnostics-and-prompt-refinement) with local ObjectGraph plans, reviewed permission commands, Antigravity 1.6.6 strict-mode verification and installed launcher.
@@ -152,7 +154,9 @@ Use high GPT-6.3 Astra effort for orchestration and permission changes and mediu
 | COMPLETED | Permission commands, mission monitoring and reasoning model selection checks | Existing Authority |
 | COMPLETED | Installed `alpha.38` offline, core, mission-chat, Ember, Yggdrasil and refinement verification | Desktop launcher updated |
 | COMPLETED | Integrate `feat/t3-execution` into `main` | Integrated at `295133a` |
-| COMPLETED | Phase 2–6 follow-ups: strict fallback model chains, honest ObjectGraph context savings reporting, prompt intent modes and alpha.39 package | Verified on `feat/context-and-routing` |
-| READY | Review/integrate `feat/context-and-routing` into `main` and repeat clean-checkout verification | Branch review |
+| COMPLETED | Integrate `feat/context-and-routing` (`alpha.39`) into `main` | Independent review cleared; merged at `a9aee0b` |
+| COMPLETED | `alpha.40`: fallback chain UI, apples-to-apples context savings + budget, Mission Run details parity, review fixes and package | Verified on `feat/fallback-chain-and-context` |
+| READY | Integrate `feat/fallback-chain-and-context` (`alpha.40`) into `main` | Branch check |
+| READY | Extend ordered fallback chains to mission/delegation previews and review Phase 7–8 tool governance | Existing routing and Authority |
 | READY | Private X11 Ember spec rerun (`companion.spec.ts`, `ember-display.spec.ts`) | Host with `Xvfb`, `fluxbox`, `xcompmgr` |
 | BLOCKED | Live RELAY to T3 prompt dispatch | Local endpoint and enforceable native text-only tool isolation |
