@@ -1,5 +1,11 @@
+import { missionReviews } from "./missionItems";
 import { useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowUpRight, MessagesSquare } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  MessagesSquare,
+  ListChecks,
+} from "lucide-react";
 import type { z } from "zod";
 import type { Failure } from "../shared/gateway";
 import {
@@ -42,24 +48,39 @@ export function MissionList({
 }: {
   chats: MissionChat[];
   tasks: Task[];
-  open: (id: string) => void;
+  open: (id: string, reviewId?: string) => void;
 }) {
   if (!chats.length) return null;
   return (
     <section aria-label="Mission chats">
       <h2 className={s.caption}>Mission chats</h2>
-      {chats.map((chat) => (
-        <button
-          key={chat.id}
-          className={s.missionLink}
-          onClick={() => open(chat.id)}
-        >
-          <MessagesSquare />
-          <span>{chat.goal}</span>
-          <small>{stateOf(chat, tasks)}</small>
-          <ArrowUpRight />
-        </button>
-      ))}
+      {chats.map((chat) => {
+        const pending = missionReviews(chat, tasks);
+        const title = "mission-title-" + chat.id;
+        return (
+          <div key={chat.id} className={s.missionRow}>
+            <button className={s.missionLink} onClick={() => open(chat.id)}>
+              <MessagesSquare />
+              <span id={title} title={chat.goal}>
+                {chat.goal}
+              </span>
+              <small>{stateOf(chat, tasks)}</small>
+              <ArrowUpRight />
+            </button>
+            {pending.length > 0 && (
+              <button
+                className={s.pendingReviews}
+                aria-describedby={title}
+                onClick={() => open(chat.id, pending[0].id)}
+              >
+                <ListChecks />
+                {pending.length} pending{" "}
+                {pending.length === 1 ? "review" : "reviews"}
+              </button>
+            )}
+          </div>
+        );
+      })}
     </section>
   );
 }

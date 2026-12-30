@@ -403,12 +403,16 @@ test((external ? "Strict planner fixture · " : "") + title, async () => {
         await expect(target).toBeFocused();
         await expect(target).toBeInViewport({ ratio: 1 });
         await expect(composer).toHaveValue(draft);
+        await button("All missions").click();
+        await button("1 pending review").press("Enter");
+        await expect(target).toBeFocused();
+        await expect(composer).toHaveValue(draft);
         await target.press("Enter");
         if (simulated) {
           await composer.press("Enter");
           await expect(button("Next review · 1/2")).toBeVisible();
-          await button("Relay home").click();
-          await button("Review mission").click();
+          await button("All missions").click();
+          await button("2 pending reviews").press("Enter");
           const request = main.getByRole("heading", {
             name: "Request awaiting review",
           });

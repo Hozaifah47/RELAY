@@ -1206,6 +1206,24 @@ footer button {
   padding-top: 10px;
 }
 
+.missionRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.missionRow .missionLink {
+  flex: 1 1 320px;
+  min-width: 0;
+  border: 0;
+}
+.pendingReviews {
+  color: var(--gold);
+  font-size: 13px;
+  min-height: 36px;
+  margin-block: 2px;
+}
 .missionLink {
   width: 100%;
   padding: 12px 6px;

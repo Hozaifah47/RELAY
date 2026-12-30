@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.37 · 2026-12-30
+
+- Open pending reviews directly from the Missions list. Each conversation has its own live count and a separate shortcut to the chat.
+
 ## 0.1.0-alpha.36 · 2026-12-30
 
 - Jump from Core or the mission inbox to the pending request, file or edit. Move between reviews without losing draft text or approving work.

@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launchDesktop } from "./harness";
@@ -321,6 +321,153 @@ test("mission chat runs only after review, follows up privately and survives res
   } finally {
     releaseReply();
     await desk.app.close();
+    server.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("Missions keeps a staged file pending until its exact contents are approved", async ({}, info) => {
+  const home = await mkdtemp(join(tmpdir(), "relay-list-"));
+  const root = join(home, "notes");
+  const content = "# Parser notes\n\nKeep empty lists intact.";
+  let sends = 0;
+  const server = createServer((req, res) => {
+    if (req.method === "GET" && req.url === "/v1/models")
+      return res.end(JSON.stringify({ data: [{ id: "local-writer" }] }));
+    if (req.method !== "POST" || req.url !== "/v1/chat/completions")
+      return res.writeHead(403).end();
+    req.resume();
+    sends++;
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.end(
+      "data: " +
+        JSON.stringify({
+          choices: [{ delta: { content }, finish_reason: "stop" }],
+        }) +
+        "\n\ndata: [DONE]\n\n",
+    );
+  });
+  try {
+    await mkdir(root);
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const addr = server.address();
+    if (!addr || typeof addr === "string") throw Error();
+    const { app, page, errors } = await launchDesktop(
+      home,
+      root,
+      false,
+      addr.port,
+    );
+    try {
+      page.setDefaultTimeout(7000);
+      const button = (name: string) =>
+        page.getByRole("button", { name, exact: true }).first();
+      const input = page.locator("#relay-prompt");
+      const title = "Summarize the parser changes for the next release";
+      await button("New mission").click();
+      await button("Choose folder").click();
+      await expect(button("notes")).toBeVisible();
+      await button("Relay home").click();
+      await input.fill("/mission " + title);
+      await input.press("Enter");
+      await button("Open model gateway").click();
+      await page.getByText("Model gateway · Local only").click();
+      await button("Enable external requests").click();
+      await button("Missions").click();
+      const list = page.getByRole("region", { name: "Mission chats" });
+      const chat = list.getByRole("button", { name: new RegExp(title) });
+      const pending = list.getByRole("button", {
+        name: "1 pending review",
+        exact: true,
+      });
+      await chat.click();
+      await app.evaluate(
+        ({ dialog }, { root, content }) => {
+          let declined = false;
+          dialog.showMessageBox = async (
+            _w,
+            o?: Electron.MessageBoxOptions,
+          ) => {
+            const detail = o?.detail ?? "";
+            let allow =
+              detail.startsWith(
+                "Check the model catalog at http://127.0.0.1:",
+              ) || detail.startsWith("Stage a Markdown draft");
+            if (
+              o?.message === "Create the reviewed file?" &&
+              detail.includes(root + "/relay-") &&
+              detail.endsWith(content)
+            ) {
+              allow = declined;
+              declined = true;
+            }
+            return { response: allow ? 1 : 0, checkboxChecked: false };
+          };
+        },
+        { root, content },
+      );
+      await button("Check Local models").click();
+      await page.getByLabel("Task output").selectOption("review");
+      await input.press("Enter");
+      await button("Review send").click();
+      await expect(button("Review file")).toBeVisible();
+      const draft = "Keep my next question";
+      await input.fill(draft);
+      await button("All missions").click();
+      await expect(pending).toHaveAccessibleDescription(title);
+      await chat.press("Enter");
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue(draft);
+      await button("All missions").click();
+      for (const width of [1366, 1024, 360]) {
+        await app.evaluate(
+          ({ BrowserWindow }, w) =>
+            BrowserWindow.getAllWindows()[0].setContentSize(w, 768),
+          width,
+        );
+        await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+        await chat.focus();
+        await page.keyboard.press("Tab");
+        await expect(pending).toBeFocused();
+        await expect(pending).toBeInViewport({ ratio: 1 });
+        expect(
+          await list.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+        ).toBe(true);
+        await page.screenshot({
+          path: info.outputPath("list-" + width + ".png"),
+        });
+      }
+      const heading = page.getByRole("heading", {
+        name: "File awaiting review",
+      });
+      await pending.press("Enter");
+      await expect(heading).toBeFocused();
+      await expect(heading).toBeInViewport({ ratio: 1 });
+      await expect(input).toHaveValue(draft);
+      expect(await readdir(root)).toEqual([]);
+      await button("Review file").click();
+      await expect(page.getByText(/Permission denied/).first()).toBeVisible();
+      expect(await readdir(root)).toEqual([]);
+      await button("All missions").click();
+      await pending.click();
+      await expect(heading).toBeFocused();
+      await button("Review file").click();
+      await expect(
+        page.getByText(/New file created and verified/).first(),
+      ).toBeVisible();
+      const files = await readdir(root);
+      expect(files).toHaveLength(1);
+      expect(await readFile(join(root, files[0]), "utf8")).toBe(content);
+      await button("All missions").click();
+      await expect(chat).toBeVisible();
+      await expect(pending).toHaveCount(0);
+      expect(sends).toBe(1);
+      expect(errors).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  } finally {
     server.close();
     await rm(home, { recursive: true, force: true });
   }
