@@ -1,4 +1,14 @@
-# RELAY · alpha.36
+# RELAY · alpha.37
+
+## 30 December 2026 · Mission list reviews
+
+Tested main `72088b3baf32bc2808c0469758a136672dcfa835`. [Missions](../src/renderer/MissionChat.tsx) opens a conversation from the title and a pending task from its live count. [Staged file coverage](../tests/e2e/mission-chat.spec.ts) checked keyboard access at 360, 1024 and 1366 pixels, denial with no write, then one verified file after approval. Corrected the test to recognize the loopback catalog prompt.
+
+Clean exports with Node 24.24.0 passed `npm test -- --maxWorkers=1` (459), `npm run verify:foundation` (24 focused checks, 31 desktop cases, 15 conditional skips), `npm run bench:team` (two concurrent fixtures, 199 and 173 ms), `npm run bench:og` (3/3, 6.2 ms warm), command and mission team checks. `SOURCE_DATE_EPOCH=1798591248 npm run dist:linux:repro` with the pinned Electron archive produced matching SHA-256 `b0af7b5c2bfff34f155040d8948f28f6c3fa71ac0813cfa2c9aebbf1c1b002ed`. Standalone and installed offline checks passed, with 18 packaged and five installed scripted cases.
+
+The first installed [coding run](../tests/e2e/team-code.spec.ts) closed during second review. On a fresh private display the same installed build passed with `RELAY_TEST_MISSION=1 RELAY_TEST_OLLAMA=1 RELAY_TEST_PLANNER_FIXTURE=1 RELAY_TEST_REVIEWER=dolphin-phi:latest RELAY_TEST_COUNTER_FAULT=1`. Real local OpenCode and Dolphin Phi caught the missing export. Codex and Qwen 2.5 Coder 3B repaired it. Review navigation, draft retention, Apply, Undo and restart passed. Antigravity was simulated. No live account prompt. Trusted launcher now points to alpha.37 with backup `.RELAY.desktop.alpha36-20261230T221324.bak`. Older releases remain pending activity checks.
+
+Next is the owner’s T3 integration request. Keep RELAY responsible for memory, approvals and assistant identity. Keep storage automation paused.
 
 ## 30 December 2026 · Direct mission reviews
 
