@@ -644,7 +644,10 @@ function Diff({ data }: { data: Snapshot }) {
   );
 }
 export function App() {
-  const [missionId, selectMission] = useState<string>();
+  const [selection, selectMission] = useState<{
+    id: string;
+    reviewId?: string;
+  }>();
   const [drafts, saveDrafts] = useState<Record<string, string>>({});
   const missionButton = useRef<HTMLButtonElement>(null);
   const [plain, setPlain] = useState(false);
@@ -680,7 +683,9 @@ export function App() {
     data?.delegation?.tasks.some((t) => t.turn && t.status === "running");
   const missions = data?.delegation?.missions ?? [];
   const chat =
-    page === "Missions" ? missions.find((m) => m.id === missionId) : undefined;
+    page === "Missions"
+      ? missions.find((m) => m.id === selection?.id)
+      : undefined;
   const currentText = (all: Record<string, string>) =>
     chat ? (all[chat.id] ?? (chat.turns.length ? "" : chat.goal)) : "";
   const goal = chat ? currentText(drafts) : personal ? personalDraft : workGoal;
@@ -938,15 +943,15 @@ export function App() {
   const options = commands.filter(
     (c) => !goal.startsWith("/") || c.startsWith(goal.trim().toLowerCase()),
   );
-  function openMission(id: string) {
+  function openMission(id: string, reviewId?: string) {
     const turn = missions.find((chat) => chat.id === id)?.turns.at(-1);
     if (data && turn && data.delegation?.readyTurns?.includes(turn.id))
       void run(
         api.agentReadMission({ project: data.project, id, turn: turn.id }),
       );
     go("Missions");
-    selectMission(id);
-    focus();
+    selectMission({ id, reviewId });
+    if (!reviewId) focus();
   }
   async function startMission(text: string, clear = false) {
     if (!data || busy || !text.trim()) return;
@@ -1418,6 +1423,7 @@ export function App() {
               open
               mission={{
                 chat,
+                reviewId: selection?.reviewId,
                 text: goal,
                 button: missionButton,
                 restore: (request) => {

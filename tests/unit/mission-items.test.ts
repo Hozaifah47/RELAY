@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { missionInbox } from "../../src/renderer/missionItems";
+import { missionInbox, missionReviews } from "../../src/renderer/missionItems";
 import type { MissionChat } from "../../src/shared/delegation";
 
 function chat(
@@ -68,4 +68,31 @@ it("keeps actionable reviews after dismissal and drops applied or unavailable ed
   tasks[0].edit!.state = "applied";
   tasks[1].file!.state = "created";
   expect(missionInbox(chats, [], tasks)).toEqual([]);
+});
+
+it("targets a preview before older reviews and keeps separate IDs for repeated edits", () => {
+  const mission = chat("a");
+  mission.turns.push({ ...mission.turns[0], id: "a2" });
+  const edits: Parameters<typeof missionReviews>[1] = mission.turns.map(
+    ({ id }) => ({
+      id,
+      missionId: "a",
+      status: "completed",
+      edit: { state: "checked", digest: "a".repeat(64), path: id },
+    }),
+  );
+  const tasks: typeof edits = [
+    ...edits,
+    { id: "a3", missionId: "a", status: "preview" },
+  ];
+  expect(missionReviews(mission, tasks).map((r) => r.id)).toEqual([
+    "a3",
+    "a2",
+    "a1",
+  ]);
+  expect(missionInbox([mission], ["a2"], tasks)[0]).toMatchObject({
+    turn: "a2",
+    reviewId: "a3",
+  });
+  expect(missionInbox([mission], [], edits)[0].reviewId).toBe("a2");
 });

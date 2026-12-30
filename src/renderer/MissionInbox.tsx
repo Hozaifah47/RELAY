@@ -11,7 +11,7 @@ export function MissionInbox({
   close,
 }: {
   items: Item[];
-  open: (id: string) => void;
+  open: (id: string, reviewId?: string) => void;
   dismiss: (id: string, turn: string) => void;
   close: () => void;
 }) {
@@ -34,7 +34,7 @@ export function MissionInbox({
         <button onClick={() => dialog.current?.close()}>Close</button>
       </div>
       {!items.length && <p>No missions need attention.</p>}
-      {items.map(({ id, goal, turn, failed, reviews }) => (
+      {items.map(({ id, goal, turn, failed, reviews, reviewId }) => (
         <article key={id}>
           <small data-failed={failed}>
             {[
@@ -46,7 +46,7 @@ export function MissionInbox({
           </small>
           <p>{goal}</p>
           <div className={s.row}>
-            <button className={s.primary} onClick={() => open(id)}>
+            <button className={s.primary} onClick={() => open(id, reviewId)}>
               {failed || reviews.length ? "Review mission" : "Open mission"}
             </button>
             {turn && (

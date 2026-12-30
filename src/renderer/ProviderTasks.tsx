@@ -1,3 +1,4 @@
+import { missionReviews } from "./missionItems";
 import { MissionRecovery, MissionTranscript } from "./MissionChat";
 import { useLayoutEffect, useRef, useState } from "react";
 import { checkLines } from "../shared/source-check";
@@ -354,6 +355,7 @@ export function ProviderTasks({
   open?: boolean;
   mission?: {
     chat: MissionChat;
+    reviewId?: string;
     text: string;
     button: React.RefObject<HTMLButtonElement | null>;
     restore: (request: string) => void;
@@ -388,11 +390,23 @@ export function ProviderTasks({
     (t) => !t.turn && (!mission || mission.chat.id === t.missionId),
   );
   const review = useRef<HTMLElement>(null);
+  const pendingReviews = mission
+    ? missionReviews(mission.chat, state?.tasks ?? [])
+    : [];
+  const requestedReview = useRef(mission?.reviewId);
+  function jumpToReview(id: string) {
+    const heading = window.document.getElementById("mission-review-" + id);
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: "start" });
+  }
   const preview = latest?.status === "preview" ? latest.id : undefined;
   const fromChat = !!draft;
   const hasModels = !!state?.catalogs.some((c) => c.models.length > 0);
   useLayoutEffect(() => {
-    if (fromChat && expanded) {
+    if (requestedReview.current) {
+      jumpToReview(requestedReview.current);
+      requestedReview.current = undefined;
+    } else if (fromChat && expanded) {
       editor.current?.focus({ preventScroll: true });
       editor.current?.parentElement?.scrollIntoView({ block: "nearest" });
     } else if (preview && expanded && review.current) {
@@ -431,6 +445,27 @@ export function ProviderTasks({
   const tasks = state.tasks
     .filter((t) => !t.turn && (!mission || mission.chat.id === t.missionId))
     .reverse();
+  function reviewHeading(id: string) {
+    const index = pendingReviews.findIndex((item) => item.id === id);
+    if (index === -1) return null;
+    const next = pendingReviews[(index + 1) % pendingReviews.length];
+    return (
+      <div className={s.row}>
+        <h4
+          id={"mission-review-" + id}
+          tabIndex={-1}
+          className={s.reviewHeading}
+        >
+          {pendingReviews[index].kind} awaiting review
+        </h4>
+        {pendingReviews.length > 1 && (
+          <button onClick={() => jumpToReview(next.id)}>
+            Next review · {index + 1}/{pendingReviews.length}
+          </button>
+        )}
+      </div>
+    );
+  }
   const renderTask = (t: Task) => (
     <section
       key={t.id}
@@ -440,6 +475,7 @@ export function ProviderTasks({
       className={s.taskRun}
       data-state={t.status}
     >
+      {t.status === "preview" && reviewHeading(t.id)}
       <h3 id={"task-" + t.id}>
         {state.catalogs.some((c) => c.provider === t.model.provider && c.cli)
           ? t.model.provider + " · "
@@ -460,6 +496,7 @@ export function ProviderTasks({
         {t.tokens !== undefined && " · reported total " + t.tokens}
       </small>
       <RunLog task={t} />
+      {t.status === "completed" && t.file && reviewHeading(t.id)}
       {t.file && (
         <p>
           {t.file.state === "created"
@@ -510,9 +547,11 @@ export function ProviderTasks({
       )}
       {t.wire && (
         <>
-          <small className={s.requestLabel}>
-            {t.handoff ? "Exact handoff request" : "Request preview"}
-          </small>
+          {(!mission || t.handoff || t.status !== "preview") && (
+            <small className={s.requestLabel}>
+              {t.handoff ? "Exact handoff request" : "Request preview"}
+            </small>
+          )}
           <pre>{t.wire}</pre>
         </>
       )}
@@ -522,6 +561,7 @@ export function ProviderTasks({
         run={run}
         disabled={local || !!checking || active}
       />
+      {t.status === "completed" && !t.file && reviewHeading(t.id)}
       {t.edit && (
         <>
           <p>

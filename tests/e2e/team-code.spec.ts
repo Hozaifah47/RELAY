@@ -391,6 +391,43 @@ test((external ? "Strict planner fixture · " : "") + title, async () => {
         else expect(call.model).toEqual(call.stage === "review" ? peer : coder);
       }
       expect(await readFile(file, "utf8")).toBe(original);
+      if (mission) {
+        const composer = page.locator("#relay-prompt");
+        const draft = "Keep this follow-up for later";
+        await composer.fill(draft);
+        await button("Relay home").click();
+        await button("Review mission").press("Enter");
+        const target = main.getByRole("heading", {
+          name: "Edit awaiting review",
+        });
+        await expect(target).toBeFocused();
+        await expect(target).toBeInViewport({ ratio: 1 });
+        await expect(composer).toHaveValue(draft);
+        await target.press("Enter");
+        if (simulated) {
+          await composer.press("Enter");
+          await expect(button("Next review · 1/2")).toBeVisible();
+          await button("Relay home").click();
+          await button("Review mission").click();
+          const request = main.getByRole("heading", {
+            name: "Request awaiting review",
+          });
+          await expect(request).toBeFocused();
+          await button("Next review · 1/2").press("Enter");
+          await expect(target).toBeFocused();
+          await expect(target).toBeInViewport({ ratio: 1 });
+          await button("Next review · 2/2").press("Enter");
+          await expect(request).toBeFocused();
+          await main
+            .getByRole("region", { name: /preview/ })
+            .getByRole("button", { name: "Dismiss task" })
+            .click();
+          await expect(request).toHaveCount(0);
+          await expect(target).toBeVisible();
+        }
+        await expect(button("Review edit")).toBeVisible();
+        expect(await readFile(file, "utf8")).toBe(original);
+      }
       await button("Review edit").click();
       await expect(button("Review undo")).toBeVisible();
       expect(await readFile(file, "utf8")).toBe(t!.output);

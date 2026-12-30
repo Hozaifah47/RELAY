@@ -24,7 +24,7 @@ export function Core({
   compose: (text: string, mission: boolean) => void;
   draftTask: (text: string) => void;
   hasDraft: boolean;
-  openMission: (id: string) => void;
+  openMission: (id: string, reviewId?: string) => void;
   startMission: (text: string) => void;
 }) {
   const chat = data.conversation,
@@ -231,7 +231,7 @@ export function Core({
                 </button>
               ) : (
                 <>
-                  <button onClick={() => openMission(first.id)}>
+                  <button onClick={() => openMission(first.id, first.reviewId)}>
                     {first.failed || first.reviews.length
                       ? "Review mission"
                       : "Open mission"}

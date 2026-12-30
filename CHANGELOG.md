@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.36 · 2026-12-30
+
+- Jump from Core or the mission inbox to the pending request, file or edit. Move between reviews without losing draft text or approving work.
+
 ## 0.1.0-alpha.35 · 2026-12-30
 
 - Review failures, pending approvals and results together in the mission inbox. Dismiss one outcome without clearing another mission or approving work.

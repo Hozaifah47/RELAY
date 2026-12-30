@@ -257,6 +257,31 @@ test("mission chat runs only after review, follows up privately and survives res
     await expect(inbox).toBeFocused();
     await inbox.click();
     await rows.last().getByRole("button", { name: "Review mission" }).click();
+    const request = desk.page.getByRole("heading", {
+      name: "Request awaiting review",
+    });
+    await expect(request).toBeFocused();
+    await request.press("Enter");
+    await expect(button("Review send")).toBeVisible();
+    for (const width of [1366, 1024, 360]) {
+      await desk.app.evaluate(
+        ({ BrowserWindow }, width) =>
+          BrowserWindow.getAllWindows()[0].setContentSize(width, 700),
+        width,
+      );
+      await expect.poll(() => desk.page.evaluate(() => innerWidth)).toBe(width);
+      await button("Relay home").click();
+      await inbox.press("Enter");
+      await rows
+        .last()
+        .getByRole("button", { name: "Review mission" })
+        .press("Enter");
+      await expect(request).toBeFocused();
+      await expect(request).toBeInViewport({ ratio: 1 });
+      await desk.page.screenshot({
+        path: info.outputPath("review-" + width + ".png"),
+      });
+    }
     expect(requests).toHaveLength(4);
     await button("Review send").click();
     await expect(desk.page.getByText(answer, { exact: true })).toBeVisible();

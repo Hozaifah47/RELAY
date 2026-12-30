@@ -1005,6 +1005,16 @@ footer button {
 .taskRun[data-state="failed"] {
   border-color: var(--clay);
 }
+.reviewHeading {
+  margin: 10px 0 4px;
+  scroll-margin-block-start: 18px;
+  font-size: 1em;
+  color: var(--gold);
+}
+.reviewHeading:focus {
+  outline: 1px solid var(--gold);
+  outline-offset: 4px;
+}
 .taskRun > h3 {
   font:
     600 1.14em/1.4 Jet,

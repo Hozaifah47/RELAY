@@ -1,12 +1,31 @@
 import type { MissionChat, Task } from "../shared/delegation";
 
+type ReviewTask = Pick<Task, "id" | "missionId" | "status" | "edit" | "file">;
+
+export function missionReviews(chat: MissionChat, tasks: ReviewTask[]) {
+  const live = tasks.filter((task) => task.missionId === chat.id);
+  const reviews: { id: string; kind: "Request" | "Edit" | "File" }[] = [];
+  const preview = live.find((task) => task.status === "preview");
+  if (preview) reviews.push({ id: preview.id, kind: "Request" });
+  for (const { id } of chat.turns.toReversed()) {
+    const task = live.find((task) => task.id === id);
+    if (task?.status !== "completed") continue;
+    if (task.edit?.state === "checked" && task.edit.digest)
+      reviews.push({ id, kind: "Edit" });
+    else if (task.file?.state === "staged" && task.file.mode === "review")
+      reviews.push({ id, kind: "File" });
+  }
+  return reviews;
+}
+
 export function missionInbox(
   chats: MissionChat[],
   ready: string[],
-  tasks: Pick<Task, "id" | "missionId" | "status" | "edit" | "file">[],
+  tasks: ReviewTask[],
 ) {
   return chats
-    .flatMap(({ id, goal, turns }) => {
+    .flatMap((chat) => {
+      const { id, goal, turns } = chat;
       const last = turns.at(-1);
       const notice =
         last &&
@@ -14,20 +33,8 @@ export function missionInbox(
         (last.status === "failed" || last.status === "completed")
           ? last
           : undefined;
-      const reviews = new Set<string>();
-      for (const task of tasks) {
-        if (task.missionId !== id) continue;
-        if (task.status === "preview") reviews.add("Request");
-        if (
-          task.status !== "completed" ||
-          !turns.some((turn) => turn.id === task.id)
-        )
-          continue;
-        if (task.edit?.state === "checked" && task.edit.digest)
-          reviews.add("Edit");
-        if (task.file?.state === "staged" && task.file.mode === "review")
-          reviews.add("File");
-      }
+      const pending = missionReviews(chat, tasks);
+      const reviews = new Set(pending.map((item) => item.kind));
       if (!notice && !reviews.size) return [];
       const failed = notice?.status === "failed";
       return [
@@ -36,6 +43,7 @@ export function missionInbox(
           goal,
           turn: notice?.id,
           failed,
+          reviewId: pending[0]?.id,
           reviews: [...reviews],
           priority: failed ? 0 : reviews.size ? 1 : 2,
         },
