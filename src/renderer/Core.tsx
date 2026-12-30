@@ -526,14 +526,17 @@ export function Core({
           <details open={chain.length > 1}>
             <summary>Fallback order ({chain.length}/4)</summary>
             {chain.map((ref, idx) => (
-              <div className={s.row} key={ref.provider + ":" + ref.id}>
+              <div
+                className={s.row}
+                key={JSON.stringify([ref.provider, ref.id])}
+              >
                 <small className={s.fill}>
                   {idx + 1}. {ref.provider} · {ref.id}
                 </small>
                 <button
                   type="button"
                   disabled={idx === 0}
-                  aria-label={"Move " + ref.id + " up"}
+                  aria-label={"Move " + ref.provider + " " + ref.id + " up"}
                   onClick={() => {
                     const next = [...chain];
                     [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
@@ -545,7 +548,7 @@ export function Core({
                 <button
                   type="button"
                   disabled={idx === chain.length - 1}
-                  aria-label={"Move " + ref.id + " down"}
+                  aria-label={"Move " + ref.provider + " " + ref.id + " down"}
                   onClick={() => {
                     const next = [...chain];
                     [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
@@ -556,7 +559,9 @@ export function Core({
                 </button>
                 <button
                   type="button"
-                  aria-label={"Remove " + ref.id + " fallback"}
+                  aria-label={
+                    "Remove " + ref.provider + " " + ref.id + " fallback"
+                  }
                   onClick={() =>
                     saveFallbacks(chain.filter((_, i) => i !== idx))
                   }
@@ -581,7 +586,7 @@ export function Core({
                 >
                   <option value="-1">Select model…</option>
                   {backupOptions.map((m, i) => (
-                    <option key={m.provider + ":" + m.id} value={i}>
+                    <option key={JSON.stringify([m.provider, m.id])} value={i}>
                       {m.provider} · {m.label}
                     </option>
                   ))}

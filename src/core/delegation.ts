@@ -788,7 +788,22 @@ export class Delegation {
         );
     }
     const fallbacks =
-      turn && !session ? fallbackChain(this.chat.state.settings) : [];
+      turn && !session
+        ? fallbackChain(this.chat.state.settings)
+        : !turn &&
+            !session &&
+            !pinned &&
+            !manual &&
+            !draft.teamOnly &&
+            draft.fallbacks?.length
+          ? fallbackChain({
+              instructions: "x",
+              context: "",
+              memory: false,
+              primary: draft.preferred,
+              fallbacks: draft.fallbacks,
+            })
+          : [];
     if (session) {
       pool = pool.filter(
         (m) =>

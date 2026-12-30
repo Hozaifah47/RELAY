@@ -69,6 +69,12 @@ describe("offline refinement", () => {
       refinePrompt("show my running missions and delete them").mode,
     ).not.toBe("MONITOR");
     expect(
+      refinePrompt("check my active missions and restart failed ones").mode,
+    ).not.toBe("MONITOR");
+    expect(
+      refinePrompt("monitor mission status and approve pending edits").mode,
+    ).not.toBe("MONITOR");
+    expect(
       refinePrompt("Fix src/core/routing.ts to handle empty fallbacks").missing,
     ).toEqual([]);
   });

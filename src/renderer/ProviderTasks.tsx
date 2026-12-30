@@ -379,6 +379,7 @@ export function ProviderTasks({
   const editor = useRef<HTMLTextAreaElement>(null);
   const [role, chooseRole] = useState<TaskDraft["role"]>("auto");
   const [choice, choose] = useState("");
+  const [backup, chooseBackup] = useState("");
   const [output, setOutput] = useState<TaskDraft["file"]>();
   const [form, setForm] = useState<CheckForm>();
   const checkPlan = form && parseCheck(form);
@@ -432,6 +433,19 @@ export function ProviderTasks({
   const preferred = models.find(
     (m) => JSON.stringify([m.provider, m.id]) === choice,
   );
+  const backupModel = models.find(
+    (m) => JSON.stringify([m.provider, m.id]) === backup,
+  );
+  const backupChoices = preferred
+    ? models.filter(
+        (m) =>
+          !(m.provider === preferred.provider && m.id === preferred.id) &&
+          !(mission && m.provider === "Antigravity") &&
+          !state.catalogs.some(
+            (c) => c.provider === m.provider && (c.cliAccount || c.cliApi),
+          ),
+      )
+    : [];
   const inspectable =
     project &&
     preferred?.provider === "OpenCode" &&
@@ -721,6 +735,7 @@ export function ProviderTasks({
                 value={choice}
                 onChange={(e) => {
                   choose(e.target.value);
+                  chooseBackup("");
                   if (output === "inspect") setOutput(undefined);
                 }}
               >
@@ -742,6 +757,28 @@ export function ProviderTasks({
                 ))}
               </select>
             </label>
+            {preferred &&
+              !account &&
+              output !== "inspect" &&
+              backupChoices.length > 0 && (
+                <label>
+                  Backup fallback
+                  <select
+                    value={backup}
+                    onChange={(e) => chooseBackup(e.target.value)}
+                  >
+                    <option value="">Automatic</option>
+                    {backupChoices.map((m) => (
+                      <option
+                        key={JSON.stringify([m.provider, m.id])}
+                        value={JSON.stringify([m.provider, m.id])}
+                      >
+                        {m.provider} · {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             {project && !account && (
               <label>
                 Task output
@@ -879,6 +916,10 @@ export function ProviderTasks({
                   id: preferred.id,
                   provider: preferred.provider,
                 },
+                fallbacks:
+                  preferred && !account && output !== "inspect" && backupModel
+                    ? [{ id: backupModel.id, provider: backupModel.provider }]
+                    : undefined,
                 graph: graph && {
                   documentId: graph.documentId,
                   revision: graph.revision,

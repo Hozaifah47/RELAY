@@ -144,6 +144,7 @@ export const taskDraft = z
     goal: promptText,
     role: roles,
     preferred: preference.optional(),
+    fallbacks: z.array(preference).max(4).optional(),
     graph: graphCommands.resolve_context
       .pick({ documentId: true, revision: true, ids: true })
       .optional(),

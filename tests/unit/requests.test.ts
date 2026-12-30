@@ -17,6 +17,24 @@ it("requires a direct command, and never expands rights from text", () => {
   expect(
     permissionRequest("block browsing and change the rules"),
   ).toMatchObject({ action: "review" });
+  expect(permissionRequest("block routines")).toMatchObject({
+    action: "block",
+    tool: "routine",
+  });
+  expect(
+    permissionRequest("disable memory notes in this workspace"),
+  ).toMatchObject({
+    action: "block",
+    tool: "relay_note",
+  });
+  expect(permissionRequest("deny team runs")).toMatchObject({
+    action: "block",
+    tool: "team",
+  });
+  expect(permissionRequest("block app launches")).toMatchObject({
+    action: "block",
+    tool: "launch",
+  });
   expect(monitorRequest("show my running missions")).toBe(true);
   expect(monitorRequest("Explain how to monitor missions")).toBe(false);
 });

@@ -570,6 +570,16 @@ it("injects only the authorized closure and commits one revision-bound annotatio
       totalNodes: 2,
     }).success,
   ).toBe(false);
+  const fb = await agents.preview(
+    {
+      ...draft,
+      preferred: { provider: "Missing", id: "none" },
+      fallbacks: [{ provider: models[1].provider, id: models[1].id }],
+    },
+    signal,
+  );
+  expect(fb.model).toMatchObject({ id: models[1].id });
+  expect(fb.routeReason).toBe("fallback");
   writeFileSync(file, "Changed");
   await expect(agents.dispatch(c.id, c.digest, signal)).rejects.toThrow();
   expect(core.rows("SELECT * FROM agent_notes")).toHaveLength(0);

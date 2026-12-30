@@ -28,6 +28,8 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 
 ## After Phase 10
 
+- [x] [Alpha.41 per-task mission fallbacks, tool block aliases and review fixes](STATUS.md#31-december-2026--per-task-mission-fallbacks-governed-tool-block-aliases-and-alpha40-review-fixes) with explicit `TaskDraft.fallbacks`, `Backup fallback` UI, remaining block-only `Tool` aliases, tightened `MONITOR` guard, disambiguated fallback keys/labels and installed launcher.
+
 - [x] [Alpha.40 fallback chain settings, context savings and review fixes](STATUS.md#31-december-2026--fallback-chain-settings-apples-to-apples-context-savings-and-alpha39-review-fixes) with end-to-end ordered `fallbacks` UI (preserving `Always connected` hashes), apples-to-apples `{ evidence, notes }` savings + budget reporting, Mission Run details parity, hardened `MONITOR` classification and installed launcher.
 
 - [x] [Alpha.39 fallback chain ordering, context savings and prompt modes](STATUS.md#31-december-2026--fallback-chain-ordering-context-savings-and-prompt-modes) with strict tier routing, honest authorized ObjectGraph savings, intent mode classification, missing-detail checks and installed launcher.
@@ -156,7 +158,8 @@ Use high GPT-6.3 Astra effort for orchestration and permission changes and mediu
 | COMPLETED | Integrate `feat/t3-execution` into `main` | Integrated at `295133a` |
 | COMPLETED | Integrate `feat/context-and-routing` (`alpha.39`) into `main` | Independent review cleared; merged at `a9aee0b` |
 | COMPLETED | `alpha.40`: fallback chain UI, apples-to-apples context savings + budget, Mission Run details parity, review fixes and package | Verified on `feat/fallback-chain-and-context` |
-| READY | Integrate `feat/fallback-chain-and-context` (`alpha.40`) into `main` | Branch check |
-| READY | Extend ordered fallback chains to mission/delegation previews and review Phase 7–8 tool governance | Existing routing and Authority |
-| READY | Private X11 Ember spec rerun (`companion.spec.ts`, `ember-display.spec.ts`) | Host with `Xvfb`, `fluxbox`, `xcompmgr` |
+| COMPLETED | Integrate `feat/fallback-chain-and-context` (`alpha.40`) into `main` | Independent review cleared; merged at `e02977e` |
+| COMPLETED | `alpha.41`: per-task mission fallbacks, remaining block-only tool aliases, `alpha.40` minor/nit fixes and package | Verified on `feat/mission-fallbacks-and-blocks` |
+| READY | Review/integrate `feat/mission-fallbacks-and-blocks` (`alpha.41`) into `main` | Independent review |
+| READY | Full acceptance & private X11 Ember spec rerun (`companion.spec.ts`, `ember-display.spec.ts`) | Host with `Xvfb`, `fluxbox`, `xcompmgr` |
 | BLOCKED | Live RELAY to T3 prompt dispatch | Local endpoint and enforceable native text-only tool isolation |

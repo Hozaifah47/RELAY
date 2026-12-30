@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.41 · 2026-12-31
+
+- Added explicit per-task ordered fallback support (`fallbacks` on `TaskDraft`) and a **Backup fallback** selector in Missions/Team without borrowing personal chat models or bypassing strict Antigravity, local CLI inspection, handoff, API, or account pins.
+- Added block-only permission command aliases for the remaining governed tools (`routine`, `relay_note`, `digest`, `launch`, `compare`, `document`, `team`) in `permissionRequest()`.
+- Tightened `MONITOR` prompt classification against additional mutating follow-up verbs (`restart`, `retry`, `pause`, `resume`, `approve`, `reject`, `deploy`, `merge`, `push`) and disambiguated Core fallback list keys and ARIA labels with provider names.
+
 ## 0.1.0-alpha.40 · 2026-12-31
 
 - Added end-to-end ordered fallback chain settings (`fallbacks`, up to 4 backups) in Core with Add/Up/Down/Remove controls while keeping single-fallback profiles hash-compatible with existing `Always connected` grants.

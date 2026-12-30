@@ -16,6 +16,16 @@ const targets = new Map<string, Tool>([
   ["scripts", "script"],
   ["codex", "codex"],
   ["opencode", "opencode"],
+  ["routines", "routine"],
+  ["scheduled tasks", "routine"],
+  ["notes", "relay_note"],
+  ["memory notes", "relay_note"],
+  ["digest", "digest"],
+  ["app launches", "launch"],
+  ["comparisons", "compare"],
+  ["documents", "document"],
+  ["teams", "team"],
+  ["team runs", "team"],
 ]);
 
 export function permissionRequest(text: string): PermissionRequest | undefined {

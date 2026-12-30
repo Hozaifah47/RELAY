@@ -16,7 +16,7 @@ function intent(text: string) {
     /^\s*(?:\/monitor|(?:please )?(?:monitor|show|check) (?:my |the )?(?:active |running |background )?(?:missions|mission status|agent progress))\b/i.test(
       text,
     ) &&
-    !/\b(?:delete|remove|fix|implement|edit|update|create|run|stop|cancel|kill|send|apply|refactor|build|change|write)\b/i.test(
+    !/\b(?:delete|remove|fix|implement|edit|update|create|run|stop|cancel|kill|send|apply|refactor|build|change|write|restart|retry|pause|resume|approve|reject|deploy|merge|push)\b/i.test(
       text,
     )
   )

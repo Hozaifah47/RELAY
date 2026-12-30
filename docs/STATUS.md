@@ -1,3 +1,39 @@
+# RELAY · alpha.41
+
+## 31 December 2026 · Per-task mission fallbacks, governed tool block aliases and alpha.40 review fixes
+
+Integrated `feat/fallback-chain-and-context` (`e02977e7`, `alpha.40`) into `main` after an independent read-only review found no blockers or medium issues. Implemented explicit per-task mission fallbacks, remaining block-only permission aliases and all 5 minor/nit review follow-ups on `feat/mission-fallbacks-and-blocks`.
+
+### Completed work
+
+- **Per-task mission/delegation fallbacks**: Added optional `fallbacks: z.array(preference).max(4).optional()` to `taskDraft` in [delegation.ts (shared)](../src/shared/delegation.ts). Wired it through `fallbackChain()` in [delegation.ts](../src/core/delegation.ts) for non-pinned, non-manual, non-teamOnly tasks only (keeping personal chat settings isolated from project missions and leaving strict Antigravity, local CLI inspection, handoff, API, and account pins single-model). Added an optional **Backup fallback** selector in [ProviderTasks.tsx](../src/renderer/ProviderTasks.tsx).
+- **Phase 7–8 block-only permission aliases**: Added block-only command targets in [requests.ts](../src/shared/requests.ts) for `routines`/`scheduled tasks` (`routine`), `notes`/`memory notes` (`relay_note`), `digest` (`digest`), `app launches` (`launch`), `comparisons` (`compare`), `documents` (`document`), and `teams`/`team runs` (`team`). No command expands permissions.
+- **alpha.40 review follow-ups**: Added `restart`, `retry`, `pause`, `resume`, `approve`, `reject`, `deploy`, `merge`, and `push` to the `MONITOR` deny-list in [refinement.ts](../src/shared/refinement.ts); switched Core fallback React keys to `JSON.stringify([provider, id])` and included `ref.provider` in `aria-label`s in [Core.tsx](../src/renderer/Core.tsx).
+- **Expanded tests**: Added 2-item ordered fallback routing through `converse()` in [conversation.test.ts](../tests/unit/conversation.test.ts), per-task `draft.fallbacks` preview routing in [delegation.test.ts](../tests/unit/delegation.test.ts), new block-only aliases in [requests.test.ts](../tests/unit/requests.test.ts), and additional `MONITOR` verb guards in [refinement.test.ts](../tests/unit/refinement.test.ts).
+
+### Verification
+
+- Toolchain: cached Node 24.24.0 under `.cache/relay-storage/`, Electron 45.8.1, SQLite 3.54.1 (`npm run check:runtime` passed for both runtimes).
+- `npm run typecheck && npm run lint && npm run format:check`: **all passed**.
+- `npm test -- --maxWorkers=1`: **38 files, 493 passed (0 failed)**.
+- `tests/contract/t3-mcp.test.ts`: **1/1 passed** (208 ms).
+- `npm run bench:team`: **2/2 passed** (`same` 238 ms, `mixed` 216 ms, peak child RSS ~97.9 MiB).
+- `npm run bench:og`: **2/2 passed** (tiny 1/1 recall, 5.36 ms warm median; large 1,204 nodes, 3/3 recall, 10/11 cache hits, 12.76 ms warm median).
+- Production & acceptance builds + `tests/unit/foundation tests/unit/offline`: **4 files, 24 passed (0 failed)**.
+- Reproducible Linux packaging (`SOURCE_DATE_EPOCH=1798661000 npm run dist:linux:repro`): **both builds matched**, SHA-256 `28696a48c2d234d59528f75f6f518e8d93022600e05669c9dd58b786273667b4`.
+- Installed launcher `release/desktop-alpha.41/relay-ember` (extracted alongside `alpha.40`, checksum OK, `/usr/lib/stagetimerio/chrome-sandbox` symlinked):
+  - Standalone 125% offline check (`scripts/check-offline.mjs` over active Xwayland): **passed** (zero Chromium web requests, zero owned TCP/UDP sockets in 10 samples).
+  - Production Playwright (`clean`, `provider`, `refinement`, `yggdrasil`, `core`, `mission-chat`): **14 passed, 0 failed, 3 conditional CLI skips** (13 passed on first pass + `mission-chat.spec.ts` confirmed passing in 9.4 s after a stray live-desktop keystroke `"l"` on `DISPLAY=:0`; `yggdrasil.spec.ts` confirmed `agentStart` absent in production; `Yggdrasil 1000 nodes`: open 269 ms, search/focus 132 ms, focus frames median 16.7 ms).
+- Desktop shortcut `/home/hozaifah/Desktop/RELAY.desktop` backed up to `.RELAY.desktop.alpha40-20261231T013151.bak`, updated to `release/desktop-alpha.41/relay-ember` and verified `metadata::trusted: true`. Disk: 76 GiB free on `/`, 3.1 GiB free on `/tmp`, `.cache/` 900 MiB, `release/` 12 GiB.
+
+### Limitations and next step
+
+- `Xvfb`, `fluxbox` and `xcompmgr` are not installed in this shell, so private-X11-only Ember specs remain skipped and GUI Playwright runs share the live desktop (`DISPLAY=:0`).
+- All checks used local fixtures and loopback servers; no live provider prompt ran. Live RELAY-to-T3 prompt dispatch remains blocked pending enforceable text-only tool isolation. Native OpenCode cloud execution remains disabled and automated storage cleanup remains paused.
+- Next: review/integrate `feat/mission-fallbacks-and-blocks` (`alpha.41`) into `main`, then rerun full acceptance and private-X11 Ember specs on a host with `Xvfb`/`fluxbox`/`xcompmgr`.
+
+---
+
 # RELAY · alpha.40
 
 ## 31 December 2026 · Fallback chain settings, apples-to-apples context savings and alpha.39 review fixes

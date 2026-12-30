@@ -378,4 +378,41 @@ it("preserves legacy hash shape and routes ordered fallback chains", async () =>
   const turn = await agents.converse(agents.chat.post("Hello backup"), signal);
   expect(turn.model).toMatchObject(remote);
   expect(turn.routeReason).toBe("fallback");
+  const chained = new Delegation(core, [
+    new CompatibleProvider("http://127.0.0.1:8080/v1", undefined, async () => {
+      return new Response(null, { status: 429 });
+    }),
+    new CompatibleProvider(
+      "https://example.invalid/v1",
+      undefined,
+      async (url) =>
+        String(url).endsWith("/models")
+          ? Response.json({
+              data: [
+                { id: "large", context_length: 8192 },
+                { id: "second", context_length: 8192 },
+              ],
+            })
+          : new Response(null, { status: 500 }),
+    ),
+  ]);
+  await chained.discover("Compatible", signal);
+  chained.chat.personalEnabled = true;
+  chained.chat.save(
+    settings.parse({
+      primary: local,
+      fallback: { provider: "Compatible", id: "second" },
+      fallbacks: [
+        { provider: "Compatible", id: "second" },
+        { provider: "Compatible", id: "large" },
+      ],
+    }),
+  );
+  const ordered = await chained.converse(
+    chained.chat.post("Hello ordered"),
+    signal,
+  );
+  expect(ordered.model).toMatchObject({ provider: "Compatible", id: "second" });
+  expect(ordered.routeReason).toBe("fallback");
+  chained.clear();
 });
