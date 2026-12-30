@@ -1,3 +1,9 @@
+import { teamReceiptGraph } from "../shared/orchestration-graph";
+import { OrchestratorPanel } from "./OrchestratorPanel";
+import {
+  executionPreference,
+  type ExecutionPreference,
+} from "../shared/orchestrator";
 import { missionReviews } from "./missionItems";
 import { MissionRecovery, MissionTranscript } from "./MissionChat";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -8,7 +14,7 @@ import {
   codexBase,
   codexInstructions,
   deliveryNote,
-  localPartners,
+  teamPartners,
   missionChatModel,
   localCli,
   planningModels,
@@ -50,6 +56,8 @@ function LocalTeam({
 }: Controls & { task: Task; disabled: boolean }) {
   const [choice, choose] = useState("");
   const [head, setHead] = useState("");
+  const [manual, setManual] = useState(false);
+  const [preference, setPreference] = useState<ExecutionPreference>("balanced");
   const team = task.coordination;
   if (team) {
     const current = team.calls.filter((c) => c.status === "running");
@@ -69,6 +77,7 @@ function LocalTeam({
             )
             .join("")}
         </p>
+        <OrchestratorPanel task={task} data={data} run={run} />
         {team.steps.map((step) => (
           <details className={s.assignment} key={step.id}>
             <summary>
@@ -89,7 +98,7 @@ function LocalTeam({
     );
   }
   if (task.status !== "preview") return null;
-  const choices = localPartners(task, data.delegation!.catalogs);
+  const choices = teamPartners(task, data.delegation!.catalogs);
   if (!choices.length) return null;
   if (data.permissions?.mode !== "Autopilot")
     return (
@@ -100,7 +109,8 @@ function LocalTeam({
     );
   const key = (m: Task["model"]) => JSON.stringify([m.provider, m.id]);
   const selected = choice ? choices.find((m) => key(m) === choice) : choices[0];
-  const planners = planningModels(data.delegation!.catalogs);
+  const threaded = task.model.provider.startsWith("T3:");
+  const planners = threaded ? [] : planningModels(data.delegation!.catalogs);
   const planner = planners.find((m) => key(m) === head);
   return (
     <details open={task.teamOnly}>
@@ -109,7 +119,8 @@ function LocalTeam({
         Team lead
         <select value={head} onChange={(e) => setHead(e.target.value)}>
           <option value="">
-            Local · {task.model.provider} / {task.model.id}
+            {threaded ? "T3" : "Local"} · {task.model.provider} /{" "}
+            {task.model.id}
           </option>
           {planners.map((m) => (
             <option key={key(m)} value={key(m)}>
@@ -148,13 +159,42 @@ function LocalTeam({
           ))}
         </select>
       </label>
+      <div className={s.row}>
+        <label>
+          Assignment mode
+          <select
+            value={manual ? "manual" : "automatic"}
+            onChange={(e) => setManual(e.target.value === "manual")}
+          >
+            <option value="automatic">Automatic</option>
+            <option value="manual">Manual · review plan first</option>
+          </select>
+        </label>
+        <label>
+          Worker selection
+          <select
+            value={preference}
+            onChange={(e) =>
+              setPreference(executionPreference.parse(e.target.value))
+            }
+          >
+            <option value="balanced">Balanced</option>
+            <option value="fastest">Fastest</option>
+            <option value="quality">Highest quality</option>
+            <option value="min-resource">Minimum resources · one worker</option>
+            <option value="max-parallel">Maximum safe parallelism</option>
+          </select>
+        </label>
+      </div>
       {selected && selected.id === task.model.id && (
         <p>The same model works in separate sessions.</p>
       )}
       <p>
-        If a worker is unavailable, RELAY can switch one assignment to the other
-        local model. Up to {teamLimits.calls} calls and {teamLimits.repairs}{" "}
-        repairs. Stop task ends the run. Saving changes needs a separate review.
+        {threaded
+          ? "Each call opens a separate scratch thread on the selected account. No project files are mounted."
+          : "If a worker is unavailable before replying, RELAY can switch one assignment to the other local model."}{" "}
+        Up to {teamLimits.calls} calls and {teamLimits.repairs} repairs. Stop
+        task ends the run. Saving changes needs a separate review.
       </p>
       <button
         disabled={disabled || !selected || (!!head && !planner)}
@@ -165,6 +205,11 @@ function LocalTeam({
               project: data.project,
               id: task.id,
               digest: task.digest,
+              scheduling: {
+                manual,
+                preference,
+                limit: data.resources?.singleWorker ? 1 : 2,
+              },
               partner: { provider: selected.provider, id: selected.id },
               planner: planner && {
                 provider: planner.provider,
@@ -174,7 +219,11 @@ function LocalTeam({
           )
         }
       >
-        {planner ? "Review team run" : "Run local team"}
+        {threaded
+          ? "Review T3 team"
+          : planner
+            ? "Review team run"
+            : "Run local team"}
       </button>
     </details>
   );
@@ -1176,12 +1225,22 @@ export function ProviderTasks({
               {r.coordination && (
                 <details>
                   <summary>{teamSummary(r.coordination)}</summary>
+                  {!!r.coordination.calls.length && (
+                    <details>
+                      <summary>World Tree · run metadata (.og)</summary>
+                      <pre>{teamReceiptGraph(r.id, r.coordination)}</pre>
+                    </details>
+                  )}
                   {r.coordination.calls.map((call, i) => (
                     <p key={i}>
                       {i + 1}. {call.stage} · {call.model.provider} /{" "}
                       {call.model.id} ·{" "}
                       {call.status === "running" ? "interrupted" : call.status}{" "}
                       · {call.input} estimated input tokens
+                      {call.assignment && " · " + call.assignment}
+                      {call.threadId
+                        ? " · Thread " + call.threadId + " · Run " + call.runId
+                        : call.sessionId && " · Session " + call.sessionId}
                     </p>
                   ))}
                 </details>

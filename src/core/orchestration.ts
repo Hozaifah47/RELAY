@@ -153,6 +153,12 @@ export async function schedule(
   execute: (s: Step, lease: string) => Promise<void>,
   maximum: Team["limit"] = 2,
   dispatch: "batch" | "continuous" = "batch",
+  queue?: {
+    wait: () => Promise<void>;
+    capacity: () => number;
+    eligible: (step: Step) => boolean;
+    onFailure: () => void;
+  },
 ) {
   const deadline = Date.now() + t.limits.seconds * 1000 - t.usage.elapsed;
   const capacity = Math.min(t.limit, maximum);
@@ -210,6 +216,7 @@ export async function schedule(
   try {
     while (running.size || t.steps.some((s) => s.status !== "succeeded")) {
       if (failure) throw failure.reason;
+      if (queue) await queue.wait();
       signal.throwIfAborted();
       if (Date.now() >= deadline) throw new Blocked("Time limit reached.");
       for (const s of t.steps)
@@ -220,16 +227,25 @@ export async function schedule(
           )
         )
           s.status = "ready";
-      const ready = t.steps
-        .filter((s) => s.status === "ready")
-        .slice(0, capacity - running.size);
-      if (!running.size && !ready.length)
+      const slots =
+        Math.min(capacity, queue?.capacity() ?? capacity) - running.size;
+      const ready: Step[] = [];
+      for (const step of t.steps) {
+        if (ready.length >= slots) break;
+        if (step.status === "ready" && (!queue || queue.eligible(step)))
+          ready.push(step);
+      }
+      if (!running.size && !ready.length) {
+        // The last active workers can drain while the queue waits for resume.
+        if (t.steps.every((step) => step.status === "succeeded")) break;
         throw new Blocked("Blocked dependency.");
+      }
       if (ready.length) save();
       for (const step of ready) {
         const job = run(step)
           .catch((reason: unknown) => {
             failure ??= { reason };
+            queue?.onFailure();
           })
           .finally(() => running.delete(job));
         running.add(job);

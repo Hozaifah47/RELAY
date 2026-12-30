@@ -439,3 +439,37 @@ it("persists cancellation even when shutdown interrupts the stop request", async
   expect(restart().status).toBe("cancelled");
   expect(() => runner.resume(t.id)).toThrow();
 });
+
+it("resumes after both final workers finish while the queue is paused", async () => {
+  await runner.start("mixed", 2, { plan, hold: true });
+  const t = runner.state!;
+  t.steps = t.steps.slice(0, 2);
+  let resume!: () => void;
+  const second = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  let waits = 0;
+  await schedule(
+    t,
+    AbortSignal.timeout(3000),
+    () => {},
+    async (step) => {
+      if (step.id === "Two") await second;
+    },
+    2,
+    "continuous",
+    {
+      wait: async () => {
+        if (++waits === 2) {
+          resume();
+          await new Promise<void>((resolve) => setImmediate(resolve));
+        }
+      },
+      capacity: () => 2,
+      eligible: () => true,
+      onFailure: () => {},
+    },
+  );
+  expect(waits).toBe(2);
+  expect(t.steps.every((step) => step.status === "succeeded")).toBe(true);
+});

@@ -1,6 +1,6 @@
 import {
   canSend,
-  localPartners,
+  teamPartners,
   planningModels,
   planningPrompt,
   teamLimits,
@@ -400,7 +400,8 @@ async function openWindow() {
           throw Error("Workspace changed.");
         let detail: string;
         let automaticFile = false;
-        let coordinate = false;
+        let coordinate = false,
+          threaded = false;
         let externalPlan = false;
         let chatRequest = false;
         let editQuestion: string | undefined;
@@ -541,21 +542,31 @@ async function openWindow() {
             if (partner) {
               if (
                 state.permissions?.mode !== "Autopilot" ||
-                !localPartners(t, state.delegation.catalogs).some(
+                !teamPartners(t, state.delegation.catalogs).some(
                   (m) => m.provider === partner.provider && m.id === partner.id,
                 )
               )
                 throw Error("Review a local team in Autopilot first.");
               coordinate = true;
+              threaded = catalog?.backend === "t3";
+              if (threaded && planner)
+                throw Error("Use the reviewed T3 pair only.");
               detail = [
                 (planner ? "Coder · " : "Lead · ") +
                   t.model.provider +
                   " / " +
                   t.model.id,
                 "Reviewer · " + partner.provider + " / " + partner.id,
-                "Local endpoint · " + endpoint,
-                "Allow these local models to share the brief and results, plan, combine and review. RELAY assigns ready tasks automatically. If a worker is unavailable before replying, RELAY can send one assignment to the other approved local model. Each call starts a fresh session. No CLI login, project mount or agent tools.",
-                `Up to ${teamLimits.calls} calls and ${teamLimits.repairs} repairs in ${teamLimits.seconds / 60} minutes. Only use a trusted, unbilled local service. It may retain or forward data and receive configured credentials. Stop cannot recall text.`,
+                threaded
+                  ? "T3 scratch threads · Both account instances will receive the reviewed brief, selected context and relevant results. No project mount or tools."
+                  : "Local endpoint · " + endpoint,
+                cmd.op === "agentDispatch" && cmd.args.scheduling
+                  ? `Queue · ${cmd.args.scheduling.manual ? "Review plan before work" : "Automatic"} · ${cmd.args.scheduling.preference} · initial limit ${state.resources?.singleWorker ? 1 : cmd.args.scheduling.limit}. You can pause and reassign queued work within this pair.`
+                  : "Automatic queue",
+                threaded
+                  ? "Allow planning, parallel assignments, combination, review and repairs. Each call starts a new thread. Providers may retain text and use quota. Only proceed with spending disabled."
+                  : "Allow these local models to share the brief and results, plan, combine and review. RELAY assigns ready tasks automatically. If a worker is unavailable before replying, RELAY can send one assignment to the other approved local model. Each call starts a fresh session. No CLI login, project mount or agent tools.",
+                `Up to ${teamLimits.calls} calls and ${teamLimits.repairs} repairs in ${teamLimits.seconds / 60} minutes. ${threaded ? "" : "Only use a trusted, unbilled local service. It may retain or forward data and receive configured credentials. "}Stop cannot recall text.`,
                 t.wire,
               ].join("\n\n");
               if (planner) {
@@ -718,7 +729,9 @@ ${t.wire}`
             message: externalPlan
               ? "Send one external plan request and run the local team?"
               : coordinate
-                ? "Run this local team once?"
+                ? threaded
+                  ? "Run this T3 team once?"
+                  : "Run this local team once?"
                 : cmd.op === "agentCatalog"
                   ? cmd.args.personal
                     ? "Check account for personal chat?"

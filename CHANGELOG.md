@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.42 · 2026-12-31
+
+- Added [managed assignment controls](docs/ORCHESTRATOR.md) to team missions, including a manual hold, worker selection, live limits, pause, resume and reassignment.
+- Recorded per-call execution identities and dependencies. Added a World Tree view of team receipts, account reservations and controlled T3 thread lifecycle tests. Live T3 dispatch stays disabled.
+- Added a host API for isolated Git writers, combined validation and focused repair. Protected interrupted work from automatic replay.
+
 ## 0.1.0-alpha.41 · 2026-12-31
 
 - Added explicit per-task ordered fallback support (`fallbacks` on `TaskDraft`) and a **Backup fallback** selector in Missions/Team without borrowing personal chat models or bypassing strict Antigravity, local CLI inspection, handoff, API, or account pins.

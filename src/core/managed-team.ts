@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { modelName } from "../shared/connections";
+import { managedQueue } from "./orchestrator/managed-queue";
 import type { reviewExports } from "./export-review";
 import { z } from "zod";
 import {
@@ -7,6 +10,8 @@ import {
   type Assignment,
   type Candidate,
   type Coordination,
+  type QueueAction,
+  type TeamScheduling,
 } from "../shared/delegation";
 import { containsSecret } from "../shared/privacy";
 import { note, order, type Step } from "../shared/team";
@@ -46,7 +51,15 @@ function sourceContent(answer: string) {
     throw new ModelError("invalid response");
   return block[1];
 }
-class UnavailableWorker extends ModelError {}
+export class TeamCallFailure extends ModelError {
+  constructor(
+    error: ModelError,
+    readonly call: Coordination["calls"][number],
+  ) {
+    super(error.kind, error.retryAfter);
+  }
+}
+class UnavailableWorker extends TeamCallFailure {}
 
 type Stage = Coordination["calls"][number]["stage"];
 const instructions: Record<Stage, string> = {
@@ -63,6 +76,8 @@ function identity({ provider, id }: Assignment) {
   return { provider, id };
 }
 type Options = {
+  scheduling?: TeamScheduling;
+  bind: (control?: (action: QueueAction) => void) => void;
   id: string;
   lead: Candidate;
   partner: Candidate;
@@ -76,6 +91,7 @@ type Options = {
     wire: string,
     tokens: number,
     signal: AbortSignal,
+    requestId: string,
   ) => Promise<AgentAdapter>;
   verify: (
     text: string,
@@ -89,7 +105,9 @@ type Options = {
 // One parent task owns the entire run. Only the host constructs requests and
 // selects recipients. Model responses cannot create permissions or new teams.
 export function managedTeam(options: Options): AgentAdapter {
-  const { state, lead, partner, limit, checkpoint } = options;
+  const { state, lead, limit, checkpoint } = options;
+  const partner =
+    options.partner === lead ? { ...options.partner } : options.partner;
   const control = new AbortController();
   const { signal } = control;
   const active = new Set<AgentAdapter>();
@@ -97,6 +115,8 @@ export function managedTeam(options: Options): AgentAdapter {
   function close() {
     if (signal.aborted) return;
     control.abort();
+    options.bind();
+    delete state.queue;
     for (const call of state.calls)
       if (call.status === "running") {
         call.status = "cancelled";
@@ -145,6 +165,7 @@ export function managedTeam(options: Options): AgentAdapter {
         model: Candidate,
         input: object = {},
         exportsInAnswer?: ReturnType<typeof reviewExports>,
+        step?: Step,
       ) {
         signal.throwIfAborted();
         const external = stage === "plan" && !!options.planner;
@@ -186,8 +207,12 @@ export function managedTeam(options: Options): AgentAdapter {
           containsSecret(wire)
         )
           throw new ModelError("policy");
+        const requestId = randomUUID();
         const record: Coordination["calls"][number] = {
           stage,
+          requestId,
+          assignment: step?.id,
+          needs: step?.needs,
           model: identity(model),
           status: "running",
           started: Date.now(),
@@ -198,14 +223,30 @@ export function managedTeam(options: Options): AgentAdapter {
         let received = false;
         try {
           checkpoint();
-          agent = await options.prepare(model, wire, tokens, signal);
+          agent = await options.prepare(model, wire, tokens, signal, requestId);
           if (signal.aborted) {
             agent.close();
             signal.throwIfAborted();
           }
           active.add(agent);
-          await agent.open();
+          const session = await agent.open();
           signal.throwIfAborted();
+          if (
+            !model.provider.startsWith("T3:") &&
+            modelName.safeParse(session).success &&
+            !containsSecret(session)
+          ) {
+            if (
+              state.calls.some(
+                (c) =>
+                  c.model.provider === model.provider &&
+                  c.sessionId === session,
+              )
+            )
+              throw new ModelError("invalid response");
+            record.sessionId = session;
+            checkpoint();
+          }
           options.check();
           let answer = "",
             total: number | undefined;
@@ -224,6 +265,21 @@ export function managedTeam(options: Options): AgentAdapter {
             external ? undefined : { schema },
           )) {
             signal.throwIfAborted();
+            if (event.kind === "thread" || event.kind === "waiting") {
+              if (
+                !model.provider.startsWith("T3:") ||
+                containsSecret(event) ||
+                (event.kind === "thread"
+                  ? state.calls.some((c) => c.threadId === event.id)
+                  : record.threadId !== event.id ||
+                    record.runId !== event.runId)
+              )
+                throw new ModelError("invalid response");
+              record.threadId = modelName.parse(event.id);
+              record.runId = modelName.parse(event.runId);
+              record.waiting = event.kind === "waiting";
+              checkpoint();
+            }
             if (event.kind === "approval") throw new ModelError("policy");
             if (event.kind === "usage") total = event.tokens;
             if (event.kind === "message") {
@@ -233,7 +289,11 @@ export function managedTeam(options: Options): AgentAdapter {
                 throw new ModelError("sensitive content");
             }
             if (event.kind === "end") {
-              if (event.status !== "completed" || !answer.trim())
+              if (
+                (model.provider.startsWith("T3:") && !record.threadId) ||
+                event.status !== "completed" ||
+                !answer.trim()
+              )
                 throw new ModelError("invalid response");
               if (total !== undefined) {
                 usage += total;
@@ -243,6 +303,7 @@ export function managedTeam(options: Options): AgentAdapter {
               const result = editing ? sourceContent(answer) : answer;
               if (containsSecret(result))
                 throw new ModelError("sensitive content");
+              delete record.waiting;
               record.status = "completed";
               return result;
             }
@@ -258,7 +319,9 @@ export function managedTeam(options: Options): AgentAdapter {
             error instanceof ModelError &&
             error.kind === "unavailable"
           )
-            throw new UnavailableWorker("unavailable");
+            throw new UnavailableWorker(error, record);
+          if (error instanceof ModelError)
+            throw new TeamCallFailure(error, record);
           throw error;
         } finally {
           record.finished ??= Date.now();
@@ -292,6 +355,7 @@ export function managedTeam(options: Options): AgentAdapter {
           needs,
           text,
           model: identity(assigned[i]),
+          slot: assigned[i] === lead ? "coder" : "reviewer",
           status: "queued",
         }));
         const sync = () => {
@@ -304,9 +368,18 @@ export function managedTeam(options: Options): AgentAdapter {
           return { id, result: step.result };
         };
         let reassigned = false;
-        const busy = new Map<Step, Candidate>();
-        const occupied = (model: Candidate) =>
-          [...busy.values()].includes(model);
+        const queue = managedQueue(
+          state,
+          [lead, partner],
+          limit,
+          options.scheduling,
+          briefTokens,
+          signal,
+          options.check,
+          checkpoint,
+        );
+        options.bind(queue.control);
+        sync();
         await schedule(
           {
             steps,
@@ -318,32 +391,30 @@ export function managedTeam(options: Options): AgentAdapter {
           sync,
           async (step) => {
             const i = steps.indexOf(step);
-            const preferred = assigned[i];
-            const alternate = preferred === lead ? partner : lead;
-            const worker =
-              occupied(preferred) &&
-              !occupied(alternate) &&
-              canHandle(alternate, briefTokens)
-                ? alternate
-                : preferred;
+            const worker = queue.reserved.get(step.id)!;
             const input = {
               assignment: tasks[i].text,
               prerequisites: step.needs.map(contribution),
             };
             const attempt = (model: Candidate) => {
               state.steps[i].model = identity(model);
-              busy.set(step, model);
-              return call("work", model, input);
+              state.steps[i].slot = model === lead ? "coder" : "reviewer";
+              return queue.execute(step, model, () =>
+                call("work", model, input, undefined, step),
+              );
             };
             try {
               state.steps[i].result = await attempt(worker);
             } catch (error) {
               const other = worker === lead ? partner : lead;
               if (
+                worker.provider.startsWith("T3:") ||
                 !(error instanceof UnavailableWorker) ||
                 reassigned ||
                 worker.id === other.id ||
-                occupied(other) ||
+                queue.pinned.has(step.id) ||
+                [...queue.reserved.values()].includes(other) ||
+                state.queue?.paused ||
                 !canHandle(other, briefTokens)
               )
                 throw error;
@@ -351,13 +422,20 @@ export function managedTeam(options: Options): AgentAdapter {
               options.check();
               reassigned = true;
               state.steps[i].result = await attempt(other);
-            } finally {
-              busy.delete(step);
             }
           },
           limit,
           "continuous",
+          {
+            ...queue,
+            onFailure: close,
+            eligible: (step) =>
+              queue.eligible(step, assigned[steps.indexOf(step)]),
+          },
         );
+        await queue.wait();
+        options.bind();
+        delete state.queue;
         let answer = await call("combine", lead, {
           contributions: tasks.map((t) => contribution(t.id)),
         });
@@ -404,6 +482,8 @@ export function managedTeam(options: Options): AgentAdapter {
         yield { kind: "message", text: answer };
         yield { kind: "end", status: "completed" };
       } finally {
+        options.bind();
+        delete state.queue;
         close();
       }
     },

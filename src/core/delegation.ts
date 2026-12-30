@@ -20,7 +20,7 @@ import { randomUUID } from "node:crypto";
 import {
   catalog,
   canSend,
-  localPartners,
+  teamPartners,
   missionChatModel,
   localCli,
   planningModels,
@@ -28,6 +28,8 @@ import {
   teamLimits,
   type Assignment,
   type Coordination,
+  type TeamScheduling,
+  type QueueAction,
   type Candidate,
   manualCli,
   supportsStrictChat,
@@ -50,9 +52,10 @@ import { ModelError } from "./adapters/model";
 import { canHandle, route, type AgentProvider } from "./routing";
 import type { AgentAdapter } from "./adapters/agent";
 import type { Relay } from "./relay";
-import { managedTeam } from "./managed-team";
+import { managedTeam, TeamCallFailure } from "./managed-team";
 
 type Job = {
+  queue?: (action: QueueAction) => void;
   missionProfile?: string;
   delivery?: AccountDelivery;
   checking?: AbortController;
@@ -690,7 +693,7 @@ export class Delegation {
     const requested = draft.preferred;
     if (
       requested?.provider.startsWith("T3:") &&
-      (draft.file || draft.handoffFrom || draft.teamOnly || turn)
+      (draft.file || draft.handoffFrom || turn)
     )
       throw Error("T3 is available for reviewed text tasks only.");
     const target = requested && this.providers.get(requested.provider)?.initial;
@@ -725,7 +728,7 @@ export class Delegation {
     const available = [...this.catalogs.values()]
       .filter(
         (c) =>
-          ((!turn && !draft.file && !draft.handoffFrom && !draft.teamOnly) ||
+          ((!turn && !draft.file && !draft.handoffFrom) ||
             c.backend !== "t3") &&
           c.status === "ready" &&
           c.checked &&
@@ -777,11 +780,32 @@ export class Delegation {
       )
         throw Error("Choose Autopilot and a local team.");
       const priority = ["Codex", "OpenCode", "Local"];
-      pool = enabled
-        .filter((m) => priority.includes(m.provider))
-        .sort(
-          (a, b) => priority.indexOf(a.provider) - priority.indexOf(b.provider),
-        );
+      const threaded = enabled.filter(
+        (m) =>
+          m.provider.startsWith("T3:") &&
+          (m.remaining ?? 0) >= 0.1 &&
+          canHandle(m, estimate),
+      );
+      const preferT3 =
+        requested?.provider.startsWith("T3:") ||
+        (!requested && new Set(threaded.map((m) => m.provider)).size > 1);
+      pool = preferT3
+        ? threaded.filter(
+            (m) =>
+              !requested ||
+              (m.provider === requested.provider && m.id === requested.id),
+          )
+        : enabled
+            .filter((m) => priority.includes(m.provider))
+            .sort(
+              (a, b) =>
+                priority.indexOf(a.provider) - priority.indexOf(b.provider),
+            );
+      if (
+        preferT3 &&
+        (!pool.length || !threaded.some((m) => m.provider !== pool[0].provider))
+      )
+        throw Error("Two eligible T3 accounts are required.");
       if (!pool.length)
         throw Error(
           "In Agents, check Codex, OpenCode or Local models before preparing a team.",
@@ -915,6 +939,7 @@ export class Delegation {
     session?: string,
     partner?: Assignment,
     planner?: Assignment,
+    scheduling?: TeamScheduling,
   ) {
     const job = this.jobs.get(id);
     if (
@@ -929,7 +954,7 @@ export class Delegation {
       provider = this.providers.get(m.provider)!;
     const peer =
       partner &&
-      localPartners(t, [...this.catalogs.values()]).find(
+      teamPartners(t, [...this.catalogs.values()]).find(
         (candidate) =>
           candidate.provider === partner.provider &&
           candidate.id === partner.id,
@@ -940,14 +965,21 @@ export class Delegation {
         (model) =>
           model.id === planner.id && model.provider === planner.provider,
       );
-    if (t.teamOnly && !peer) throw Error("Review the team run.");
-    if (planner && (!head || !peer))
+    if ((t.teamOnly || scheduling) && !peer)
+      throw Error("Review the team run.");
+    if (
+      peer &&
+      m.provider.startsWith("T3:") &&
+      (draft.file || draft.handoffFrom || t.turn)
+    )
+      throw Error("T3 teams accept text only.");
+    if (planner && (!head || !peer || m.provider.startsWith("T3:")))
       throw Error("Review the team planner again.");
     if (
       partner &&
       (!peer || session || this.core.authority.mode !== "Autopilot")
     )
-      throw Error("Choose a checked local team in Autopilot.");
+      throw Error("Choose a checked team in Autopilot.");
     const strictMission = !!job.missionProfile;
     const chatMode = !!t.turn || strictMission;
     const checkAccess = () => {
@@ -1003,6 +1035,13 @@ export class Delegation {
         Date.now() - t.created >= 120000
       )
         throw Error("Review expired. Prepare a new task.");
+      if (
+        m.provider.startsWith("T3:") &&
+        [...this.jobs.values()].some(
+          (j) => j.agent && j.task.model.provider === m.provider,
+        )
+      )
+        throw Error("This T3 account is busy.");
       if (this.running >= (partner || this.core.singleWorker ? 1 : 2))
         throw Error("Worker limit reached.");
       checkAccess();
@@ -1142,7 +1181,7 @@ export class Delegation {
       if (head) this.guardPlanner(job, head);
     }
     job.agent = peer
-      ? this.coordinate(job, peer, wire, head)
+      ? this.coordinate(job, peer, wire, head, scheduling)
       : provider.create(
           m,
           (stage) => {
@@ -1217,7 +1256,13 @@ export class Delegation {
       throw new ModelError("policy");
     if (policy.mode !== "Autopilot" || policy.project !== t.project)
       throw new ModelError("policy");
-    for (const principal of ["owner", model.provider])
+    for (const principal of [
+      "owner",
+      model.provider,
+      ...(catalog.backend === "t3"
+        ? ["T3", model.provider.slice(3), ...(provider.principals ?? [])]
+        : []),
+    ])
       policy.guard("team", "coordinate", t.project, principal);
     this.guard(model.provider, "probe");
     this.guard(model.provider, "send", true);
@@ -1240,6 +1285,7 @@ export class Delegation {
       !canSend(fresh) ||
       manualCli(fresh) ||
       fresh.provider !== model.provider ||
+      fresh.backend !== current.backend ||
       fresh.cli !== current.cli ||
       fresh.version !== current.version ||
       fresh.endpoint !== current.endpoint ||
@@ -1268,6 +1314,7 @@ export class Delegation {
     partner: Candidate,
     wire: string,
     planner?: Candidate,
+    scheduling?: TeamScheduling,
   ) {
     const { task: t, draft } = job;
     const strict = planner?.provider === "Antigravity";
@@ -1307,6 +1354,10 @@ export class Delegation {
       }
     };
     return managedTeam({
+      scheduling,
+      bind: (handle) => {
+        job.queue = handle;
+      },
       id: t.id,
       lead: t.model,
       planner,
@@ -1317,6 +1368,7 @@ export class Delegation {
       checkpoint: () => {
         check();
         if (
+          !t.model.provider.startsWith("T3:") &&
           job.delivery === "unconfirmed" &&
           state.calls[0]?.status === "completed"
         )
@@ -1327,7 +1379,7 @@ export class Delegation {
           throw new ModelError("interrupted");
         }
       },
-      prepare: async (model, body, tokens, signal) => {
+      prepare: async (model, body, tokens, signal, requestId) => {
         check();
         const provider = this.providers.get(model.provider)!;
         const external = planner && model === planner;
@@ -1401,6 +1453,26 @@ export class Delegation {
             },
             signal,
           );
+        if (fresh.backend === "t3") {
+          if (
+            external ||
+            !requestId ||
+            !fresh.models.some(
+              (m) => m.id === model.id && (m.remaining ?? 0) >= 0.1,
+            )
+          )
+            throw new ModelError("policy");
+          return provider.create(
+            model,
+            (stage) => {
+              check();
+              if (stage === "submit" && job.delivery === "not-sent")
+                this.markSubmission(job);
+            },
+            undefined,
+            requestId,
+          );
+        }
         if (!external) return provider.create(model, check);
         return provider.create(
           model,
@@ -1617,7 +1689,11 @@ export class Delegation {
     } catch (e) {
       if (!job.agent) return;
       const failure = e instanceof ModelError ? e.kind : "invalid response";
-      this.finish(job, failure);
+      this.finish(
+        job,
+        failure,
+        e instanceof TeamCallFailure ? e.call : undefined,
+      );
       if (
         !t.coordination &&
         job.delivery !== "unconfirmed" &&
@@ -1645,7 +1721,11 @@ export class Delegation {
       }
     }
   }
-  private finish(job: Job, failure?: string) {
+  private finish(
+    job: Job,
+    failure?: string,
+    origin?: Coordination["calls"][number],
+  ) {
     const { task: t, agent } = job;
     if (!agent) return;
     job.agent = undefined;
@@ -1666,9 +1746,16 @@ export class Delegation {
     t.status =
       failure === "cancelled" ? "cancelled" : failure ? "failed" : "completed";
     if (failure) t.output = "";
-    const failedCall = t.coordination?.calls.findLast(
-      (c) => c.status === "failed",
-    );
+    if (
+      failure &&
+      job.delivery === "unconfirmed" &&
+      t.model.provider.startsWith("T3:")
+    )
+      t.log.push(
+        "Check T3 for active runs. RELAY holds each account until it confirms the run ended.",
+      );
+    const failedCall =
+      origin ?? t.coordination?.calls.findLast((c) => c.status === "failed");
     if (failure && t.coordination) {
       if (failedCall)
         t.log.push(
@@ -1811,6 +1898,21 @@ export class Delegation {
     )
       throw Error("This node already has a note.");
     job.task.saved = true;
+  }
+  controlQueue(id: string, action: QueueAction) {
+    const job = this.jobs.get(id);
+    if (
+      !job?.agent ||
+      !job.queue ||
+      job.task.status !== "running" ||
+      job.task.project !== this.core.authority.project ||
+      (this.core.singleWorker &&
+        typeof action === "object" &&
+        "limit" in action &&
+        action.limit > 1)
+    )
+      throw Error("Team queue unavailable.");
+    job.queue(action);
   }
   cancel(id: string) {
     const job = this.jobs.get(id);

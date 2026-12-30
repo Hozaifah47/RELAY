@@ -26,6 +26,17 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 - [x] 8. Reviewed files, page reads, comparisons and restricted local tools
 - [x] 9. Scheduled reminders, memory checks, inbox and restart recovery
 
+## Managed orchestration dependency queue
+
+- [x] [Alpha.42 managed assignments](ORCHESTRATOR.md) with isolated local sessions, queue controls, scoped receipts and dependency-aware result collection.
+- [x] Verify independent Git writers and combined validation in disposable repositories. Keep direct writes behind host authority.
+- [x] Persist T3 reservations before launch and reconcile known terminal runs after an explicit reconnect using controlled transports.
+- [ ] Require a supported T3 transport with enforced text-only tools and request ID lookup for lost launch receipts.
+- [ ] After that boundary is verified, run two authenticated T3 accounts from Core through collection, dependent validation and cancellation. Record observed concurrency and provider identity.
+- [ ] Connect a sandboxed multi-file executor and reviewed application of validated branches before offering direct workspace assignments in the desktop.
+
+Use GPT-6.3 Astra High for provider isolation and recovery. Use Low for routine review.
+
 ## After Phase 10
 
 - [x] [Alpha.41 per-task mission fallbacks, tool block aliases and review fixes](STATUS.md#31-december-2026--per-task-mission-fallbacks-governed-tool-block-aliases-and-alpha40-review-fixes) with explicit `TaskDraft.fallbacks`, `Backup fallback` UI, remaining block-only `Tool` aliases, tightened `MONITOR` guard, disambiguated fallback keys/labels and installed launcher.

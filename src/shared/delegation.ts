@@ -1,3 +1,4 @@
+import { executionPreference } from "./orchestrator";
 import { z } from "zod";
 import { modelName, cliName } from "./connections";
 import { failures, prompt, promptText } from "./gateway";
@@ -209,6 +210,13 @@ export function planningModels(catalogs: Catalog[]) {
     );
 }
 const teamCall = z.strictObject({
+  sessionId: modelName.optional(),
+  requestId: z.uuid().optional(),
+  threadId: modelName.optional(),
+  runId: modelName.optional(),
+  waiting: z.boolean().optional(),
+  assignment: z.string().max(24).optional(),
+  needs: z.array(z.string().max(24)).max(3).optional(),
   stage: z.enum(["plan", "work", "combine", "review", "repair"]),
   model: preference,
   status: z.enum(["running", "completed", "failed", "cancelled"]),
@@ -222,13 +230,36 @@ const teamRecord = z.strictObject({
   repairs: z.int().min(0).max(teamLimits.repairs),
   verdict: z.enum(["pending", "accepted", "changes requested"]),
 });
+export const teamScheduling = z.strictObject({
+  manual: z.boolean(),
+  preference: executionPreference,
+  limit: z.union([z.literal(1), z.literal(2)]),
+});
+export type TeamScheduling = z.infer<typeof teamScheduling>;
+export const queueAction = z.union([
+  z.enum(["pause", "resume"]),
+  z.strictObject({ limit: teamScheduling.shape.limit }),
+  z.strictObject({
+    step: z.string().max(24),
+    worker: z.enum(["coder", "reviewer"]),
+  }),
+]);
+export type QueueAction = z.infer<typeof queueAction>;
 const coordination = teamRecord.extend({
+  queue: teamScheduling
+    .extend({
+      paused: z.boolean(),
+      workers: z.tuple([preference, preference]),
+      capacity: teamScheduling.shape.limit,
+    })
+    .optional(),
   steps: z
     .array(
       z.strictObject({
         id: z.string().max(24),
         needs: z.array(z.string().max(24)).max(3),
         text: z.string().max(500),
+        slot: z.enum(["coder", "reviewer"]).optional(),
         model: preference,
         status: z.string().max(20),
         result: z.string().max(8192).optional(),
@@ -295,8 +326,37 @@ export function localCli(c: Catalog | undefined, name: "opencode" | "codex") {
     loopback.test(c.endpoint)
   );
 }
-export function localPartners(t: Task, catalogs: Catalog[]) {
+export function teamPartners(t: Task, catalogs: Catalog[]) {
   const lead = catalogs.find((c) => c.provider === t.model.provider);
+  if (lead?.backend === "t3") {
+    if (
+      t.turn ||
+      t.handoff ||
+      t.inspection ||
+      t.file ||
+      t.edit ||
+      !canSend(lead) ||
+      !lead.models.some(
+        (m) =>
+          m.id === t.model.id &&
+          m.provider === lead.provider &&
+          (m.remaining ?? 0) >= 0.1,
+      )
+    )
+      return [];
+    return catalogs
+      .filter(
+        (c) => c.backend === "t3" && canSend(c) && c.provider !== lead.provider,
+      )
+      .flatMap((c) =>
+        c.models.filter(
+          (m) =>
+            m.provider === c.provider &&
+            (m.remaining ?? 0) >= 0.1 &&
+            m.capabilities.includes("text"),
+        ),
+      );
+  }
   if (
     t.turn ||
     t.handoff ||
@@ -408,11 +468,13 @@ export const delegationCommands = {
   agentPreview: taskDraft,
   agentDispatch: z.strictObject({
     ...scope,
+    scheduling: teamScheduling.optional(),
     partner: preference.optional(),
     planner: preference.optional(),
     id: z.uuid(),
     digest: z.string().regex(/^[0-9a-f]{64}$/),
   }),
+  agentQueue: z.strictObject({ ...scope, id: z.uuid(), action: queueAction }),
   agentDismiss: z.strictObject({ ...scope, id: z.uuid() }),
   agentRemember: z.strictObject({ ...scope, id: z.uuid() }),
   agentPublish: z.strictObject({

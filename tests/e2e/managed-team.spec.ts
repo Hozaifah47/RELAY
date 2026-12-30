@@ -16,6 +16,11 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
   await mkdir(cache, { recursive: true });
   const home = await mkdtemp(join(cache, "relay-managed-"));
   const requests: string[] = [];
+  const manual = process.env.RELAY_TEST_MANUAL_QUEUE === "1";
+  let finishContent!: () => void;
+  const paused = new Promise<void>((resolve) => {
+    finishContent = resolve;
+  });
   let releaseLayout!: () => void, releaseContent!: () => void;
   const layoutStarted = new Promise<void>((resolve) => {
     releaseContent = resolve;
@@ -42,9 +47,18 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
     // Keep the first worker busy. Content must unblock Labels without waiting for Layout.
     if (assignment === "Propose the layout") {
       releaseContent();
-      await labelsStarted;
+      // A real resource throttle must fail the overlap assertion without hanging the fixture.
+      const timer = setTimeout(releaseLayout, 15000);
+      try {
+        await labelsStarted;
+      } finally {
+        clearTimeout(timer);
+      }
     }
-    if (assignment === "Draft the content") await layoutStarted;
+    if (assignment === "Draft the content") {
+      await layoutStarted;
+      if (manual) await paused;
+    }
     if (assignment === "Review labels") releaseLayout();
     const content =
       stage === "plan"
@@ -205,10 +219,62 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
       await click("Run local team");
       await expect(page.getByText(/Permission denied/).first()).toBeVisible();
       expect(requests).toHaveLength(0);
+      if (manual) {
+        await main.getByLabel("Assignment mode").selectOption("manual");
+        const preference = main.getByLabel("Worker selection");
+        await preference.selectOption("min-resource");
+        await expect(preference).toHaveValue("min-resource");
+        await preference.selectOption("balanced");
+      }
       await click("Run local team");
+      if (manual) {
+        await expect(main.getByText(/Queue paused/)).toBeVisible({
+          timeout: 20000,
+        });
+        expect(requests).toHaveLength(1);
+        await main.getByLabel("Assign Labels").selectOption("reviewer");
+        const limit = main
+          .getByRole("region", { name: "Assignment queue" })
+          .getByRole("combobox", { name: "Worker limit" });
+        await limit.selectOption("1");
+        await expect(limit).toHaveValue("1");
+        await limit.selectOption("2");
+        await expect(limit).toHaveValue("2");
+        await click("Resume queue");
+        await expect.poll(() => requests.length, { timeout: 12000 }).toBe(3);
+        await click("Pause queue");
+        await expect(
+          main.getByText(/New assignments are on hold/),
+        ).toBeVisible();
+        finishContent();
+        await expect(
+          main.getByText(/1 of 3 assignments complete/),
+        ).toBeVisible();
+        expect(requests).toHaveLength(3);
+        await click("Resume queue");
+      }
       await expect(
         main.getByText("Revised outline", { exact: true }),
       ).toBeVisible({ timeout: 75000 });
+      const calls = await page.evaluate(
+        async () =>
+          (await window.relay.agentStatus({})).delegation?.history[0]
+            ?.coordination?.calls,
+      );
+      expect(calls).toHaveLength(8);
+      expect(new Set(calls!.map((c) => c.sessionId)).size).toBe(8);
+      for (const call of calls!)
+        expect(call.sessionId).toMatch(
+          call.model.provider === "Codex" ? /^[a-f0-9-]{36}$/ : /^ses_/,
+        );
+      const [layout, content, labels] = calls!.filter(
+        (c) => c.stage === "work",
+      );
+      expect(Math.max(layout.started, content.started)).toBeLessThan(
+        Math.min(layout.finished!, content.finished!),
+      );
+      expect(labels.started).toBeGreaterThanOrEqual(content.finished!);
+      expect(labels.started).toBeLessThan(layout.finished!);
       expect(requests.slice(1, 3).sort()).toEqual([
         "work worker-a",
         "work worker-b",
@@ -315,6 +381,7 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
       await reopened.app.close();
     }
   } finally {
+    finishContent();
     releaseContent();
     releaseLayout();
     server.close();

@@ -33,11 +33,13 @@ function fixture({
   connect = false,
   textOnly = true,
   providers = [provider],
+  store,
 }: {
   url?: string;
   connect?: boolean;
   textOnly?: boolean;
   providers?: unknown[];
+  store?: import("../../src/core/adapters/t3-leases").LeaseStore;
 } = {}) {
   const signal = new AbortController().signal;
   const cli: Cli = async (args) => {
@@ -106,7 +108,7 @@ function fixture({
   };
   const open = vi.fn();
   const connectSession = vi.fn(async () => session);
-  const backend = new T3CodeBackend("", open, cli, connectSession);
+  const backend = new T3CodeBackend("", open, cli, connectSession, store);
   return { backend, signal, open, connectSession, session, call, close };
 }
 
@@ -355,4 +357,315 @@ describe("T3 supervised execution", () => {
     await expect(backend.cancelExecution(threadId)).rejects.toThrow(/Unowned/);
     expect(call).toHaveBeenCalledTimes(2);
   });
+});
+
+describe("automatic team threads with a controlled T3 transport", () => {
+  it.each(["finish", "stop"] as const)(
+    "owns concurrent runs and follows dependencies on %s",
+    async (action) => {
+      const { mkdtempSync, rmSync } = await import("node:fs");
+      const { tmpdir } = await import("node:os");
+      const { join } = await import("node:path");
+      const { Relay } = await import("../../src/core/relay");
+      const { Delegation } = await import("../../src/core/delegation");
+      const { ResourceGovernor } =
+        await import("../../src/core/orchestrator/resources");
+      const capacity = vi
+        .spyOn(ResourceGovernor.prototype, "sample")
+        .mockReturnValue({
+          totalMemoryMB: 8192,
+          availableMemoryMB: 4096,
+          cpuCount: 8,
+          loadPerCore: 0.2,
+        });
+      const home = mkdtempSync(join(tmpdir(), "relay-t3-team-"));
+      const core = new Relay(home, "migrations");
+      const providers = ["account-a", "account-b"].map(
+        (providerInstanceId, i) => ({
+          ...provider,
+          providerInstanceId,
+          driverKind: i ? "antigravity" : "codex",
+          remaining: 0.75,
+          models: ["model-" + i],
+        }),
+      );
+      const { backend, call, signal } = fixture({ providers });
+      const threads = new Map<
+        string,
+        {
+          instanceId: string;
+          model: string;
+          runId: string;
+          input: Record<string, unknown>;
+        }
+      >();
+      const requests = new Set<string>();
+      const interrupts = new Set<string>();
+      const active = new Set<string>();
+      let release!: () => void;
+      const barrier = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const completed = new Set<string>();
+      let peak = 0;
+      call.mockImplementation(async (name, args, control) => {
+        if (name === "orchestrator_capabilities") return { providers };
+        if (name === "t3_thread_launch") {
+          const choice = args.modelSelection as typeof modelSelection;
+          expect(args).toMatchObject({
+            scratch: true,
+            runtimeMode: "approval-required",
+          });
+          expect(requests.has(String(args.clientRequestId))).toBe(false);
+          requests.add(String(args.clientRequestId));
+          const threadId = "thread-" + requests.size;
+          const runId = "run-" + requests.size;
+          const input = JSON.parse(String(args.message));
+          threads.set(threadId, { ...choice, runId, input });
+          if (input.stage === "work") {
+            expect(active.has(choice.instanceId)).toBe(false);
+            active.add(choice.instanceId);
+            peak = Math.max(peak, active.size);
+            if (active.size === 2 && action === "finish") release();
+          }
+          return { threadId, runId, modelSelection: choice };
+        }
+        const threadId = String(args.threadId);
+        const { instanceId, model, runId, input } = threads.get(threadId)!;
+        if (name === "t3_thread_interrupt") {
+          expect(args.runId).toBe(runId);
+          interrupts.add(threadId);
+          return { threadId, runId, status: "interrupted" };
+        }
+        expect(name).toBe("t3_thread_read");
+        let text = "";
+        switch (input.stage) {
+          case "plan":
+            text = JSON.stringify({
+              tasks: [
+                { id: "A", text: "First", needs: [], role: "reasoning" },
+                { id: "B", text: "Second", needs: [], role: "reasoning" },
+                {
+                  id: "C",
+                  text: "Check first",
+                  needs: ["A"],
+                  role: "reasoning",
+                },
+              ],
+            });
+            break;
+          case "work":
+            await Promise.race([
+              barrier,
+              new Promise<void>((resolve) =>
+                control.addEventListener("abort", () => resolve(), {
+                  once: true,
+                }),
+              ),
+            ]);
+            control.throwIfAborted();
+            if (input.assignment === "Check first") {
+              expect(completed.has("First")).toBe(true);
+              expect(input.prerequisites).toEqual([
+                { id: "A", result: "First done" },
+              ]);
+            }
+            active.delete(instanceId);
+            completed.add(String(input.assignment));
+            text = input.assignment + " done";
+            break;
+          case "combine":
+            expect(input.contributions).toHaveLength(3);
+            text = "Merged answer";
+            break;
+          case "review":
+            expect(input.answer).toBe("Merged answer");
+            text = '{"defects":[]}';
+            break;
+          default:
+            throw Error("Unexpected stage");
+        }
+        return {
+          thread: { threadId },
+          recentRuns: [
+            {
+              runId,
+              status: "completed",
+              providerInstanceId: instanceId,
+              model,
+            },
+          ],
+          items: [{ runId, createdBy: "agent", text }],
+        };
+      });
+      const agents = new Delegation(core, []);
+      try {
+        core.authority.setMode("Autopilot");
+        await backend.connect(signal);
+        agents.replaceBackend(backend.providers());
+        const mission = agents.missions.create("Compare two alternatives");
+        const task = await agents.preview(
+          {
+            goal: mission.goal,
+            project: null,
+            missionId: mission.id,
+            role: "auto",
+            teamOnly: true,
+          },
+          signal,
+        );
+        expect(threads.size).toBe(0);
+        await agents.dispatch(task.id, task.digest, signal, undefined, {
+          provider: "T3:account-b",
+          id: "model-1",
+        });
+        await vi.waitFor(() => expect(peak).toBe(2), { timeout: 4000 });
+        if (action === "stop") {
+          agents.cancel(task.id);
+          await vi.waitFor(() =>
+            expect([...interrupts].sort()).toEqual(["thread-2", "thread-3"]),
+          );
+          expect(threads.size).toBe(3);
+          expect(task.status).toBe("cancelled");
+        } else {
+          await vi.waitFor(() => expect(task.status).toBe("completed"));
+          expect(task.output).toBe("Merged answer");
+          expect(threads.size).toBe(6);
+          expect(interrupts.size).toBe(0);
+          const calls = agents.state.history[0].coordination!.calls;
+          expect(calls.map((c) => c.threadId)).toEqual([...threads.keys()]);
+          expect(calls.map((c) => c.model.provider)).toEqual(
+            [...threads.values()].map((t) => "T3:" + t.instanceId),
+          );
+          expect(calls[3].needs).toEqual(["A"]);
+          const { teamReceiptGraph } =
+            await import("../../src/shared/orchestration-graph");
+          const { parseObjectGraph } =
+            await import("../../src/core/memory/parser");
+          const graph = teamReceiptGraph(
+            task.id,
+            agents.state.history[0].coordination!,
+          );
+          expect(parseObjectGraph(graph).diagnostics).toEqual([]);
+          expect(graph).toContain("->[:requires] task-Call2");
+          expect(graph).not.toMatch(/Merged answer|Check first|Compare two/);
+          expect(agents.state.missions[0].turns).toHaveLength(1);
+        }
+      } finally {
+        release();
+        capacity.mockRestore();
+        agents.clear();
+        await backend.dispose();
+        core.db.close();
+        rmSync(home, { recursive: true, force: true });
+      }
+    },
+  );
+});
+
+it("confirms a pending interrupt against the owned run before retiring it", async () => {
+  const { backend, call } = await launched();
+  call.mockResolvedValueOnce({
+    threadId,
+    runId,
+    status: "interrupt_requested",
+  });
+  call.mockResolvedValueOnce({
+    thread: { threadId },
+    recentRuns: [{ ...run, status: "interrupted" }],
+  });
+  await backend.cancelExecution(threadId);
+  await expect(backend.cancelExecution(threadId)).rejects.toThrow("Unowned");
+});
+
+it("keeps the account reserved through uncertain cancellation and releases it only on confirmation", async () => {
+  const { backend, signal, call } = await launched();
+  const next = {
+    ...request,
+    requestId: "86fe0c8b-0bc4-4c95-a5b9-6fafbade22dc",
+  };
+  call.mockRejectedValueOnce(Error("lost interrupt"));
+  await expect(backend.cancelExecution(threadId)).rejects.toThrow(
+    "lost interrupt",
+  );
+  await expect(backend.createThread(next, signal)).rejects.toThrow(
+    "Unsupported",
+  );
+  call.mockResolvedValueOnce({ threadId, runId, status: "interrupted" });
+  await backend.cancelExecution(threadId);
+  call.mockResolvedValueOnce({
+    threadId: "thread-2",
+    runId: "run-2",
+    modelSelection,
+  });
+  await expect(backend.createThread(next, signal)).resolves.toBe("thread-2");
+});
+
+it("reconciles only a matching terminal run after reopening the profile and never repeats an uncertain launch", async () => {
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { Relay } = await import("../../src/core/relay");
+  const home = mkdtempSync(join(tmpdir(), "relay-t3-recovery-"));
+  let store = new Relay(home, "migrations");
+  try {
+    const first = fixture({ store });
+    await first.backend.connect(first.signal);
+    await first.backend.createThread(request, first.signal);
+    expect(
+      JSON.stringify(
+        store.rows(
+          "SELECT value FROM settings WHERE key LIKE 'execution:t3:%'",
+        ),
+      ),
+    ).not.toContain("Summarize");
+    await first.backend.dispose();
+    store.db.close();
+    store = new Relay(home, "migrations");
+    const second = fixture({ store });
+    const next = {
+      ...request,
+      requestId: "86fe0c8b-0bc4-4c95-a5b9-6fafbade22dc",
+    };
+    for (const candidate of [
+      { ...run, runId: "wrong" },
+      { ...run, status: ["completed"] },
+      { ...run, status: "running" },
+      run,
+    ]) {
+      second.call
+        .mockResolvedValueOnce({ providers: [provider] })
+        .mockResolvedValueOnce({
+          thread: { threadId },
+          recentRuns: [candidate],
+        });
+      await second.backend.connect(second.signal);
+      if (candidate !== run) {
+        expect(second.backend.providers()).toHaveLength(0);
+        await expect(
+          second.backend.createThread(next, second.signal),
+        ).rejects.toThrow();
+      }
+    }
+    expect(second.backend.providers()).toHaveLength(1);
+    expect(
+      second.call.mock.calls.every(([name]) => !name.includes("launch")),
+    ).toBe(true);
+    second.call.mockRejectedValueOnce(Error("lost reply"));
+    await expect(
+      second.backend.createThread(next, second.signal),
+    ).rejects.toThrow("lost reply");
+    await second.backend.dispose();
+    const third = fixture({ store });
+    await third.backend.connect(third.signal);
+    expect(third.backend.providers()).toHaveLength(0);
+    await expect(
+      third.backend.createThread(request, third.signal),
+    ).rejects.toThrow();
+    expect(third.call).toHaveBeenCalledTimes(1);
+    await third.backend.dispose();
+  } finally {
+    store.db.close();
+    rmSync(home, { recursive: true, force: true });
+  }
 });

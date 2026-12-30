@@ -4,6 +4,7 @@ Start with [the latest checkpoint](docs/STATUS.md) and [the ten-phase roadmap](d
 
 ## Working agreement
 
+- Keep Core in control of automatic worker sessions. Require a RELAY end-to-end test with overlapping live T3 threads and collected results before claiming authenticated T3 orchestration. Preserve the tool isolation boundary and never automate the T3 UI or edit its database.
 - Prioritize the AI manager and personal assistant. Let RELAY run independent assignments concurrently and choose between the approved local models. Preserve the one-worker setting and explicit permissions. Physical dual-monitor testing and native OpenCode cloud login verification are outside the current release scope. Keep the unsupported cloud route disabled. Local CLI review remains in scope.
 
 - For the owner's multi-phase completion directive, continue across feasible phases with tested checkpoints. Keep a dependency queue in docs/ROADMAP.md. Start with two active development agents including the lead. Allow three only after checking CPU, RAM, swap and storage. Use T3 delegation, disjoint file ownership, isolated worktrees for conflicts and independent review. Serialize heavy builds. Leave T3 Connect unchanged. These instructions supersede the single-phase stop for this directive.

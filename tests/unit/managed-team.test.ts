@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ResourceGovernor } from "../../src/core/orchestrator/resources";
 import { Delegation } from "../../src/core/delegation";
 import { ModelError } from "../../src/core/adapters/model";
 import { Relay } from "../../src/core/relay";
@@ -105,6 +106,12 @@ const normal = (input: Input) => {
   return input.stage === "repair" ? "fixed" : "first draft";
 };
 beforeEach(() => {
+  vi.spyOn(ResourceGovernor.prototype, "sample").mockReturnValue({
+    totalMemoryMB: 8192,
+    availableMemoryMB: 4096,
+    cpuCount: 8,
+    loadPerCore: 0.2,
+  });
   home = mkdtempSync(join(tmpdir(), "relay-team-run-"));
   core = new Relay(home, "migrations");
   core.authority.setMode("Autopilot");
@@ -131,6 +138,7 @@ beforeEach(() => {
   agents = new Delegation(core, catalogs.map(adapter));
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   agents.clear();
   core.db.close();
   rmSync(home, { recursive: true, force: true });
@@ -955,3 +963,86 @@ it.each([
     );
   },
 );
+
+it("holds the reviewed plan, pins queued work to an approved worker and resumes within the new limit", async () => {
+  const task = await agents.preview(draft, signal);
+  await agents.dispatch(
+    task.id,
+    task.digest,
+    signal,
+    undefined,
+    peer,
+    undefined,
+    { manual: true, limit: 2, preference: "balanced" },
+  );
+  await vi.waitFor(() => expect(task.coordination?.queue?.paused).toBe(true));
+  expect(sent.map((c) => c.stage)).toEqual(["plan"]);
+  agents.controlQueue(task.id, { step: "Design", worker: "reviewer" });
+  agents.controlQueue(task.id, { limit: 1 });
+  agents.controlQueue(task.id, "resume");
+  expect(() =>
+    agents.controlQueue(task.id, { step: "Edge", worker: "coder" }),
+  ).toThrow();
+  await vi.waitFor(() => expect(task.status).toBe("completed"));
+  expect(sent[1].provider).toBe("OpenCode");
+  expect(peak).toBe(1);
+  expect(() => agents.controlQueue(task.id, "resume")).toThrow();
+  expect(task.coordination?.queue).toBeUndefined();
+  delegation.parse(agents.state);
+});
+
+it("stops a held queue without sending any assignments", async () => {
+  const task = await agents.preview(draft, signal);
+  await agents.dispatch(
+    task.id,
+    task.digest,
+    signal,
+    undefined,
+    peer,
+    undefined,
+    { manual: true, limit: 2, preference: "balanced" },
+  );
+  await vi.waitFor(() => expect(task.coordination?.queue?.paused).toBe(true));
+  agents.cancel(task.id);
+  await vi.waitFor(() => expect(task.coordination?.queue).toBeUndefined());
+  expect(task.status).toBe("cancelled");
+  expect(sent).toHaveLength(1);
+});
+
+it("keeps independent slots for the same local model", async () => {
+  const task = await agents.preview(draft, signal);
+  await agents.dispatch(task.id, task.digest, signal, undefined, lead);
+  await vi.waitFor(() => expect(task.status).toBe("completed"));
+  expect(peak).toBe(2);
+  expect(task.coordination?.steps.slice(0, 2).map((s) => s.slot)).toEqual([
+    "coder",
+    "reviewer",
+  ]);
+});
+it("runs serially when available memory drops", async () => {
+  vi.mocked(ResourceGovernor.prototype.sample).mockReturnValue({
+    totalMemoryMB: 8192,
+    availableMemoryMB: 1200,
+    cpuCount: 8,
+    loadPerCore: 0.2,
+  });
+  const task = await agents.preview(draft, signal);
+  await run(task);
+  expect(task.status).toBe("completed");
+  expect(peak).toBe(1);
+});
+it("stops a blocked sibling and attributes the first failure to its provider", async () => {
+  respond = (i) => {
+    if (i.assignment === jobs[0].text) throw new ModelError("quota");
+    if (i.assignment === jobs[1].text) return "hold";
+    return normal(i);
+  };
+  const task = await agents.preview(draft, signal);
+  await run(task);
+  expect(task.failure).toBe("quota");
+  expect(agents.state.catalogs.map((c) => c.status)).toEqual([
+    "quota",
+    "ready",
+  ]);
+  expect(active).toBe(0);
+});

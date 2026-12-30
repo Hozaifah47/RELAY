@@ -54,8 +54,12 @@ function start() {
     ...cliProviders(installed, models, process.env.RELAY_CLI_API === "1"),
     ...codexAccounts(process.argv[6], runtime),
   ]);
-  const backend = new T3CodeBackend(process.argv[6], (url) =>
-    port.postMessage({ t3Authorize: url }),
+  const backend = new T3CodeBackend(
+    process.argv[6],
+    (url) => port.postMessage({ t3Authorize: url }),
+    undefined,
+    undefined,
+    core,
   );
   const disabled = process.env.RELAY_DISABLE_T3 === "1";
   if (
@@ -449,6 +453,7 @@ function start() {
           }
           if (
             cmd.op === "agentCatalog" ||
+            cmd.op === "agentQueue" ||
             cmd.op === "agentPreview" ||
             cmd.op === "agentDispatch" ||
             cmd.op === "agentPublish" ||
@@ -465,7 +470,9 @@ function start() {
               throw Error("Local only is enabled.");
             if (cmd.args.project !== (core.active?.id ?? null))
               throw Error("Workspace changed.");
-            if (cmd.op === "agentPreview")
+            if (cmd.op === "agentQueue")
+              agents.controlQueue(cmd.args.id, cmd.args.action);
+            else if (cmd.op === "agentPreview")
               await agents.preview(
                 cmd.args,
                 controller.signal,
@@ -510,6 +517,7 @@ function start() {
                   undefined,
                   cmd.args.partner,
                   cmd.args.planner,
+                  cmd.args.scheduling,
                 );
               }
             }
