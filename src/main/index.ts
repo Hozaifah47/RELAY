@@ -20,6 +20,7 @@ import {
   Notification,
   dialog,
   ipcMain,
+  shell,
   utilityProcess,
   session,
   protocol,
@@ -83,6 +84,7 @@ function launch() {
             "RELAY_COMPATIBLE_URL",
             "RELAY_COMPATIBLE_KEY",
             "RELAY_CLI_API",
+            "RELAY_DISABLE_T3",
             "DISPLAY",
             "XAUTHORITY",
             "WAYLAND_DISPLAY",
@@ -210,7 +212,8 @@ async function openWindow() {
     }
   }
   const contents = window.webContents;
-  let toolGeneration = 0;
+  let toolGeneration = 0,
+    connecting = false;
   let probeConsent: { key: string; expires: number } | undefined;
   let navigation = 0;
   contents.on("did-start-navigation", () => {
@@ -239,6 +242,56 @@ async function openWindow() {
       }
       checkCaller();
       const cmd = validate(op, args);
+      if (
+        cmd.op === "agentBackend" &&
+        (cmd.args.action === "disconnect" || cmd.args.action === "direct")
+      ) {
+        toolGeneration++;
+        supervisor.onAuthorization = undefined;
+      }
+      if (cmd.op === "agentBackend" && cmd.args.action === "connect") {
+        if (connecting) throw Error("Sign-in already in progress.");
+        connecting = true;
+        const revision = toolGeneration;
+        try {
+          const pending = await supervisor.invoke({
+            op: "agentStatus",
+            args: {},
+          });
+          checkCaller();
+          if (
+            pending.gateway?.localOnly !== false ||
+            pending.project !== cmd.args.project
+          )
+            throw Error("Enable workspace model requests in Agents first.");
+          const approval = await ask({
+            type: "question",
+            message: "Connect RELAY to local T3 Code?",
+            detail:
+              "Check the provider catalog. Choose read access in the browser. No task will be sent. RELAY keeps this login in memory until you disconnect or quit.",
+            buttons: ["Cancel", "Connect through T3"],
+            cancelId: 0,
+            defaultId: 0,
+          });
+          checkCaller();
+          if (approval.response !== 1 || revision !== toolGeneration)
+            throw Error("Connection cancelled.");
+          supervisor.onAuthorization = (login) => {
+            supervisor.onAuthorization = undefined;
+            try {
+              checkCaller();
+            } catch {
+              return;
+            }
+            if (revision === toolGeneration)
+              void shell.openExternal(login).catch(() => {});
+          };
+          return await supervisor.invoke({ ...cmd, grant: "once" });
+        } finally {
+          supervisor.onAuthorization = undefined;
+          connecting = false;
+        }
+      }
       const pickingSource =
         cmd.op === "agentPreview" &&
         (cmd.args.file === "edit" || cmd.args.file === "inspect");
@@ -368,19 +421,22 @@ async function openWindow() {
           repeatable = !manualCli(catalog);
           if (manualCli(catalog) && cmd.args.personal)
             throw Error("This CLI connection is available in Team only.");
-          detail = catalog?.cliAccount
-            ? `Check models and usage limits with Codex ${catalog.version} and your dedicated ChatGPT login? This contacts OpenAI. No task or project data will be sent.`
-            : catalog?.cliApi
-              ? `Read models from ${endpoint} for ${name} ${catalog.version}? RELAY will send the configured API key to this service. No prompt or project data will be sent.`
-              : catalog?.cli
-                ? `Read the local model catalog at ${endpoint} for ${name} ${catalog.version}? No CLI account or task will be sent. Each task needs a separate review.`
-                : endpoint
-                  ? "Check the model catalog at " +
-                    endpoint +
-                    " with its configured credentials? No prompt will be sent."
-                  : "Check " +
-                    name +
-                    " CLI sign-in, models and quota using its configured account. This contacts the provider. No project or task is sent.";
+          detail =
+            catalog?.backend === "t3"
+              ? "Refresh provider and model availability through your local T3 connection? No task will be sent."
+              : catalog?.cliAccount
+                ? `Check models and usage limits with Codex ${catalog.version} and your dedicated ChatGPT login? This contacts OpenAI. No task or project data will be sent.`
+                : catalog?.cliApi
+                  ? `Read models from ${endpoint} for ${name} ${catalog.version}? RELAY will send the configured API key to this service. No prompt or project data will be sent.`
+                  : catalog?.cli
+                    ? `Read the local model catalog at ${endpoint} for ${name} ${catalog.version}? No CLI account or task will be sent. Each task needs a separate review.`
+                    : endpoint
+                      ? "Check the model catalog at " +
+                        endpoint +
+                        " with its configured credentials? No prompt will be sent."
+                      : "Check " +
+                        name +
+                        " CLI sign-in, models and quota using its configured account. This contacts the provider. No project or task is sent.";
         } else {
           const id = cmd.args.id;
           const t = state.delegation.tasks.find((t) => t.id === id);
@@ -533,6 +589,15 @@ async function openWindow() {
                   detail,
                 ].join("\n\n");
               }
+            } else if (catalog?.backend === "t3") {
+              detail = [
+                "T3 Code · Supervised · " +
+                  t.model.provider +
+                  " / " +
+                  t.model.id,
+                "One fresh scratch thread. The provider may retain the prompt and use paid quota. No RELAY folder is attached. Review any tool requests in T3. Stop cannot recall submitted text.",
+                t.wire,
+              ].join("\n\n");
             } else
               detail = catalog?.cliAccount
                 ? `Send one text task to OpenAI through Codex ${catalog.version} with your dedicated ChatGPT login?

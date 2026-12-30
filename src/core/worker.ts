@@ -1,3 +1,4 @@
+import { T3CodeBackend } from "./adapters/t3-backend";
 import { codexAccounts } from "./adapters/codex-account";
 import { cliProviders } from "./adapters/cli-provider";
 import { modelAccessAllowed } from "../shared/delegation";
@@ -53,6 +54,16 @@ function start() {
     ...cliProviders(installed, models, process.env.RELAY_CLI_API === "1"),
     ...codexAccounts(process.argv[6], runtime),
   ]);
+  const backend = new T3CodeBackend(process.argv[6], (url) =>
+    port.postMessage({ t3Authorize: url }),
+  );
+  const disabled = process.env.RELAY_DISABLE_T3 === "1";
+  if (
+    disabled ||
+    core.rows("SELECT value FROM settings WHERE key='execution-backend'")[0]
+      ?.value === "direct"
+  )
+    void backend.setPreference("direct");
   const personal = new PersonalTools(core);
   const team = exercises
     ? new TeamRunner(
@@ -97,6 +108,7 @@ function start() {
     }, delay);
   }
   arm();
+  const backendJobs = new Set<AbortController>();
   const toolJobs = new Set<AbortController>();
   async function observe() {
     const root = core.active?.root ?? "";
@@ -166,6 +178,14 @@ function start() {
     const r = checked.data,
       controller = new AbortController();
     const cmd = validate(r.op, r.args);
+    const disconnectT3 =
+      cmd.op === "agentBackend" &&
+      cmd.args.project === (core.active?.id ?? null) &&
+      (cmd.args.action === "disconnect" || cmd.args.action === "direct");
+    if (disconnectT3) {
+      for (const pending of backendJobs) pending.abort();
+      agents.stopBackend();
+    } else if (cmd.op === "agentBackend") backendJobs.add(controller);
     const toolOperation = Object.hasOwn(toolCommands, cmd.op);
     if (cmd.op === "clearTool") for (const job of toolJobs) job.abort();
     const switching = ["revoke", "pick", "select", "localWorkspace"].includes(
@@ -224,6 +244,7 @@ function start() {
         : undefined;
     // Cancellation and revocations must survive a second Stop in the queue.
     const urgent =
+      disconnectT3 ||
       halt ||
       resetModel ||
       [
@@ -275,6 +296,47 @@ function start() {
           }
           const previous = policy.project;
           if (
+            halt ||
+            (cmd.op === "modelPrivacy" &&
+              cmd.args.localOnly &&
+              !cmd.args.personal)
+          ) {
+            await backend.dispose();
+            agents.replaceBackend([]);
+          }
+          if (cmd.op === "agentBackend") {
+            if (cmd.args.project !== (core.active?.id ?? null))
+              throw Error("Workspace changed.");
+            if (disabled) throw Error("T3 disabled by environment.");
+            const { action } = cmd.args;
+            if (!disconnectT3 && agents.running)
+              throw Error(
+                "Finish or stop agent work before changing connections.",
+              );
+            if (action === "connect") {
+              if (gateway.state.localOnly || r.grant !== "once")
+                throw Error("Workspace access required.");
+              for (const worker of ["owner", "T3"])
+                policy.guard("model", "probe", policy.project, worker);
+              const timeout = setTimeout(() => controller.abort(), 90000);
+              try {
+                await backend.connect(controller.signal);
+              } finally {
+                clearTimeout(timeout);
+              }
+            } else if (action === "diagnose")
+              await backend.detectInstallation(controller.signal);
+            else if (action === "disconnect") await backend.dispose();
+            else {
+              await backend.setPreference(action);
+              core.run(
+                "INSERT OR REPLACE INTO settings VALUES('execution-backend',?)",
+                action,
+              );
+            }
+            agents.replaceBackend(backend.providers());
+          }
+          if (
             cmd.op === "agentMission" ||
             cmd.op === "agentForgetMission" ||
             cmd.op === "agentReadMission"
@@ -282,7 +344,7 @@ function start() {
             if (cmd.args.project !== (core.active?.id ?? null))
               throw Error("Workspace changed.");
             if (cmd.op === "agentMission")
-              agents.missions.create(cmd.args.goal);
+              agents.missions.create(cmd.args.goal, cmd.args.original);
             else if (cmd.op === "agentReadMission")
               agents.missions.read(cmd.args.id, cmd.args.turn);
             else agents.forgetMission(cmd.args.id);
@@ -466,6 +528,11 @@ function start() {
             throw Error("Stop active provider tasks first.");
           if (halt || cmd.op === "forget") personal.clear();
           controller.signal.throwIfAborted();
+          if (cmd.op === "policyWithdraw") {
+            policy.withdrawAll(cmd.args.project);
+            agents.chat.personalEnabled = false;
+            gateway.privacy(true);
+          }
           if (cmd.op === "policyMode") policy.setMode(cmd.args.mode);
           if (cmd.op === "policyBlock")
             policy.block(cmd.args.project, cmd.args.tool, cmd.args.principal);
@@ -662,6 +729,14 @@ function start() {
           }
           result.workflows = workflows;
           result.companion = companion;
+          result.execution = disabled
+            ? {
+                preference: "direct",
+                status: "disabled",
+                providers: [],
+                capabilities: [],
+              }
+            : backend.getHealth();
           if (
             cmd.op === "plan" ||
             (cmd.op === "decide" && cmd.args.decision !== "reopen")
@@ -727,6 +802,7 @@ function start() {
         } finally {
           jobs.delete(controller);
           toolJobs.delete(controller);
+          backendJobs.delete(controller);
         }
       })
       .catch(() => {

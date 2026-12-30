@@ -1,10 +1,11 @@
+import { personalReasoning } from "../shared/reasoning";
 import { MissionInbox } from "./MissionInbox";
 import { missionInbox } from "./missionItems";
 import { stateOf } from "./MissionChat";
 import { CliPanel } from "./CliPanel";
 import { canSend, catalogRestriction, manualCli } from "../shared/delegation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { chatModel } from "../shared/conversation";
+
 import type { Controls } from "./Permissions";
 import type { CoreSettings, ChatDuration } from "../shared/conversation";
 import type { View } from "./terminal";
@@ -77,7 +78,7 @@ export function Core({
   if (!chat) return null;
   const { settings, turns, linked } = chat;
   const providers =
-    data.delegation?.catalogs.filter((c) => !manualCli(c)) ?? [];
+    data.delegation?.catalogs.filter((c) => !manualCli(c) && !c.backend) ?? [];
   const tasks = data.delegation?.tasks ?? [];
   const ready = data.delegation?.readyTurns ?? [];
   const items = missionInbox(data.delegation?.missions ?? [], ready, tasks);
@@ -87,26 +88,12 @@ export function Core({
   const options = providers.flatMap((c) => (canSend(c, true) ? c.models : []));
   const workspaceOffline = data.gateway?.localOnly !== false;
   const local = linked ? workspaceOffline : !chat.personalEnabled;
-  const available =
-    local || linked
-      ? []
-      : options.filter((m) =>
-          chatModel(
-            providers.find((c) => c.provider === m.provider),
-            m.id,
-          ),
-        );
+  const available = local || linked ? [] : personalReasoning.models(providers);
   const modelKey = (m: { provider: string; id: string }) =>
     JSON.stringify([m.provider, m.id]);
   const selected =
     available.find((m) => modelKey(m) === selection) ??
-    available.find(
-      (m) => settings.primary && modelKey(m) === modelKey(settings.primary),
-    ) ??
-    available.find(
-      (m) => m.provider === "Antigravity" && m.id === "gemini-4-hydrogen-high",
-    ) ??
-    available[0];
+    personalReasoning.select(available, settings.primary);
   const direct = providers.find((c) => c.provider === "Local");
   const disconnect = () =>
     run(api.modelPrivacy({ project, personal: true, localOnly: true }));

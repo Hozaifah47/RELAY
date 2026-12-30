@@ -495,6 +495,12 @@ export function ProviderTasks({
         estimated input tokens
         {t.tokens !== undefined && " · reported total " + t.tokens}
       </small>
+      {t.threadId && (
+        <small>
+          T3 thread · {t.threadId} · Run {t.runId} · Review provider requests in
+          T3 Code
+        </small>
+      )}
       <RunLog task={t} />
       {t.status === "completed" && t.file && reviewHeading(t.id)}
       {t.file && (
@@ -667,7 +673,9 @@ export function ProviderTasks({
           >
             {t.file?.mode === "automatic"
               ? "Review send and file"
-              : "Review send"}
+              : mission?.chat.original
+                ? "Approve & run"
+                : "Review send"}
           </button>
         )}
         {t.suggestion && (
@@ -794,27 +802,30 @@ export function ProviderTasks({
               with Codex.
             </p>
           )}
-          {!mission && output !== "inspect" && !!data.graphs?.length && (
-            <label>
-              World Tree context
-              <select
-                value={document}
-                onChange={(e) => {
-                  select(e.target.value);
-                  edit("");
-                }}
-              >
-                <option value="">No context</option>
-                {data.graphs
-                  .filter((d) => d.role === "worker")
-                  .map((d) => (
-                    <option value={d.documentId} key={d.documentId}>
-                      {d.path}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          )}
+          {(!mission ||
+            (mission.chat.original && !mission.chat.turns.length)) &&
+            output !== "inspect" &&
+            !!data.graphs?.length && (
+              <label>
+                World Tree context
+                <select
+                  value={document}
+                  onChange={(e) => {
+                    select(e.target.value);
+                    edit("");
+                  }}
+                >
+                  <option value="">No context</option>
+                  {data.graphs
+                    .filter((d) => d.role === "worker")
+                    .map((d) => (
+                      <option value={d.documentId} key={d.documentId}>
+                        {d.path}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
           {document && (
             <label>
               Node IDs from Yggdrasil, separated by commas
@@ -870,7 +881,11 @@ export function ProviderTasks({
               });
               if (mission)
                 void run(job).then((ok) => {
-                  if (ok) mission.previewed();
+                  if (ok) {
+                    mission.previewed();
+                    select("");
+                    edit("");
+                  }
                 });
               else void (draft?.preview ?? run)(job);
             }}
@@ -1101,6 +1116,8 @@ export function ProviderTasks({
                 {new Date(r.started).toLocaleString()} · {r.role} ·{" "}
                 {r.id.slice(0, 8)}
                 {r.tokens !== undefined && ` · ${r.tokens} tokens`}
+                {r.threadId &&
+                  " · T3 thread " + r.threadId + " · Run " + r.runId}
                 {r.file &&
                   ` · ${r.file.name} · ${r.file.state === "staged" ? "draft only" : r.file.state}`}
                 {r.edit && ` · Source edit · ${r.edit.state}`}

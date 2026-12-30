@@ -61,9 +61,9 @@ test("Yggdrasil follows the selected reader, never lights an unconfirmed turn an
       await click("Choose folder");
       await expect(page.getByText(/1 ObjectGraph/)).toBeVisible();
       await page.keyboard.press("F3");
-      await click("List");
+      await click("Explorer");
       await expect(map).toHaveCount(0);
-      await click("Yggdrasil");
+      await click("World Tree");
       const title = page.getByRole("heading", {
         name: "Yggdrasil",
         exact: true,
@@ -144,10 +144,10 @@ test("Yggdrasil follows the selected reader, never lights an unconfirmed turn an
       await click("Zoom out");
       await expect(page.getByText("80%", { exact: true })).toBeVisible();
       await click("Fit");
-      await click("List");
+      await click("Explorer");
       await expect(page.locator("canvas")).toHaveCount(0);
       await expect(page.locator('[data-confirmed="true"]')).toHaveCount(1);
-      await click("Yggdrasil");
+      await click("World Tree");
       if (exercise) {
         await page.evaluate(async () => {
           const { project } = await window.relay.snapshot({});

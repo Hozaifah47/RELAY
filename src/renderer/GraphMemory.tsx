@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import type { Snapshot, Layout } from "../shared/protocol";
+import { Relationships } from "./Relationships";
 import { Yggdrasil, moveFocus } from "./Yggdrasil";
 import { delivery, hierarchy } from "./yggdrasil-layout";
 import type { GraphDocument, GraphResult, Receipt } from "../shared/graph";
@@ -339,13 +340,17 @@ export function GraphMemory({
         <div className={g.top}>
           <h1>{list ? "Memory list" : "Yggdrasil"}</h1>
           <div className={g.modes}>
-            {(["Yggdrasil", "List"] as const).map((mode) => (
+            {(["Yggdrasil", "Relationships", "List"] as const).map((mode) => (
               <button
                 key={mode}
-                aria-pressed={(list ? "List" : "Yggdrasil") === mode}
+                aria-pressed={(prefs.memoryMode ?? "Yggdrasil") === mode}
                 onClick={() => change({ memoryMode: mode })}
               >
-                {mode}
+                {mode === "List"
+                  ? "Explorer"
+                  : mode === "Yggdrasil"
+                    ? "World Tree"
+                    : mode}
               </button>
             ))}
             <button
@@ -425,6 +430,17 @@ export function GraphMemory({
         )}
         {list ? (
           <div className={g.full}>{directory}</div>
+        ) : prefs.memoryMode === "Relationships" ? (
+          <Relationships
+            key={JSON.stringify([filter, scopeFilter, active?.turn])}
+            nodes={rows}
+            focus={current}
+            marks={marks}
+            pick={(id) => {
+              focusPoint(id);
+              if (window.innerWidth < 1000) openDrawer(true);
+            }}
+          />
         ) : rows.length ? (
           <Yggdrasil
             key={JSON.stringify([

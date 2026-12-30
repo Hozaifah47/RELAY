@@ -116,6 +116,13 @@ export class Authority {
       );
     });
   }
+  withdrawAll(project: string) {
+    this.assertScope(project);
+    this.db.transaction(() => {
+      this.db.run("DELETE FROM permissions WHERE kind!='deny'");
+      this.db.run("INSERT OR REPLACE INTO settings VALUES('mode','Observe')");
+    });
+  }
   revoke(project: string, id: string) {
     this.assertScope(project);
     if (

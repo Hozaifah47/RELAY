@@ -53,6 +53,17 @@ test("shows only authorized nodes and verified local turns, invalidates live vie
     ).toBeVisible();
     await page.keyboard.press("F3");
     await doc.click();
+    await click("Relationships");
+    const relations = page.getByRole("group", { name: "Relationship graph" });
+    await expect(
+      relations.getByRole("button", { name: "Inspect timing-contract" }),
+    ).toBeVisible();
+    await click("Follow audio-clock");
+    await expect(
+      relations.getByRole("button", { name: "Inspect audio-clock" }),
+    ).toBeVisible();
+    await expect(relations).not.toContainText("review-note");
+    await click("World Tree");
     await expect(body).toContainText("Nothing sent yet");
     await hidden();
     const find = page.getByLabel("Find a node");

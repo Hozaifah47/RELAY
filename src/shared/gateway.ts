@@ -4,10 +4,9 @@ import { sensitive } from "./privacy";
 
 export const provider = z.enum(["fixture", "chat", "translate"]);
 export type Provider = z.infer<typeof provider>;
-export const prompt = z
+export const promptText = z
   .string()
-  .trim()
-  .min(1)
+  .refine((text) => !!text.trim())
   .max(1600)
   .refine(
     (text) =>
@@ -16,6 +15,7 @@ export const prompt = z
         text,
       ),
   );
+export const prompt = z.string().trim().pipe(promptText);
 const count = z.number().int().nonnegative();
 export const usage = z.strictObject({
   input: count.optional(),

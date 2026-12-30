@@ -7,6 +7,7 @@ export type TeamOutput = {
   };
 };
 export type AgentEvent =
+  | { kind: "thread" | "waiting"; id: string; runId: string }
   | { kind: "message"; text: string; replace?: boolean }
   | { kind: "usage"; tokens: number }
   | { kind: "approval"; request: string | number; name: string; text: string }

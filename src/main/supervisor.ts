@@ -1,3 +1,4 @@
+import { t3Authorization } from "../shared/execution";
 import { randomUUID } from "node:crypto";
 import { activity, type Activity } from "../shared/companion";
 import type { ToolReview } from "../shared/tools";
@@ -41,6 +42,7 @@ const lost = "Relay Core stopped. Refresh to reconcile any interrupted action.";
 export class CoreSupervisor {
   onWorkflows?: (update: ReturnType<typeof workflowUpdate.parse>) => void;
   notify?: (request: AlertRequest) => Promise<AlertOutcome>;
+  onAuthorization?: (url: string) => void;
   onActivity?: (status: Activity) => void;
   private current?: CoreProcess;
   private draining = false;
@@ -114,6 +116,11 @@ export class CoreSupervisor {
     this.current = child;
     child.on("message", (raw) => {
       if (this.current !== child || this.draining) return;
+      const login = t3Authorization.safeParse(raw);
+      if (login.success) {
+        this.onAuthorization?.(login.data.t3Authorize);
+        return;
+      }
       const status = activity.safeParse(raw);
       if (status.success) {
         this.onActivity?.(status.data.activity);

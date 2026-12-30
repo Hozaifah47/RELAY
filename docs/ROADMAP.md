@@ -4,6 +4,16 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 
 Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phase. Automated artifact cleanup is paused at the owner's request.
 
+## Assistant and execution backend
+
+- [x] 0. [Audit and desktop baseline](AGENT_HANDOFF.md)
+- [x] 1. Local T3 diagnostics, capability checks and supervised backend (offline/contract verified; live dispatch blocked without enforceable text-only tool isolation)
+- [ ] 2–3. Independent reasoning selection and conversation continuity
+- [ ] 4–6. Local prompt review, ObjectGraph handoff and mission delivery
+- [ ] 7–8. Authorization and governed tools
+- [ ] 9–11. Installed desktop, Yggdrasil and resource checks
+- [ ] 12. Release checks and live T3 acceptance
+
 ## Verified locally
 
 - [x] 1. Desktop foundation, SQLite migrations, isolated workers and recovery
@@ -17,6 +27,8 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 - [x] 9. Scheduled reminders, memory checks, inbox and restart recovery
 
 ## After Phase 10
+
+- [x] [Alpha.38 T3 diagnostics, prompt refinement and Yggdrasil relationships](STATUS.md#30-december-2026--t3-diagnostics-and-prompt-refinement) with local ObjectGraph plans, reviewed permission commands, Antigravity 1.6.6 strict-mode verification and installed launcher.
 
 - [x] [Alpha.37 mission list reviews](STATUS.md#30-december-2026--mission-list-reviews) and staged Markdown approval coverage.
 
@@ -129,3 +141,14 @@ The owner removed physical dual-monitor testing and native OpenCode cloud login 
 Repeat clean acceptance and packaging if the integrated code changes. Keep alpha builds marked as prereleases.
 
 Use high GPT-6.3 Astra effort for orchestration and permission changes and medium for assistant interface work. Lower effort to low for routine review. See [earlier phase checklists](https://github.com/Hozaifah47/RELAY/blob/a06f0379d886a1969269f922e5aca30f48102d47/docs/ROADMAP.md) and [handoff instructions](../AGENTS.md#handoff-after-every-phase).
+
+## Current development queue
+
+| State | Assignment | Dependency |
+| --- | --- | --- |
+| COMPLETED | Lead audit, CSS dialog fix, ES2023 test fix, T3 diagnostics/MCP contract, prompt refinement, Yggdrasil relationships and alpha.38 package | Verified on `feat/t3-execution` |
+| COMPLETED | Permission commands, mission monitoring and reasoning model selection checks | Existing Authority |
+| COMPLETED | Installed `alpha.38` offline, core, mission-chat, Ember, Yggdrasil and refinement verification | Desktop launcher updated |
+| READY | Integrate `feat/t3-execution` into `main` and repeat clean-checkout verification | Clean branch review |
+| READY | Phase 2–6 follow-ups: fallback model chains and expanded ObjectGraph context budget reporting | Existing routing and graph index |
+| BLOCKED | Live RELAY to T3 prompt dispatch | Local endpoint and enforceable native text-only tool isolation |

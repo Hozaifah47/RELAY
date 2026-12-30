@@ -35,13 +35,14 @@ export type Mode = z.infer<typeof mode>;
 export type Lifetime = z.infer<typeof lifetime>;
 export type Tool = z.infer<typeof tools>;
 export const policyCommands = {
+  policyWithdraw: z.strictObject({ project: z.string() }),
   policyMode: z.strictObject({ mode }),
   policyBlock: z.strictObject({
     project: z.string(),
     tool: tools,
     principal: z
       .string()
-      .regex(/^[A-Za-z0-9_-]{1,60}$/)
+      .regex(/^(?:[A-Za-z0-9_-]{1,60}|T3:[A-Za-z0-9][\w./:-]{0,56})$/)
       .optional(),
   }),
   policyRevoke: z.strictObject({ project: z.string(), id: z.uuid() }),

@@ -1,3 +1,4 @@
+import { executionState, executionCommands } from "./execution";
 import { exercises } from "../shared/build";
 import { conversation, conversationCommands } from "./conversation";
 import { z } from "zod";
@@ -97,7 +98,7 @@ export const layout = z.strictObject({
   filter: z.enum(["All", "Open", "Verified"]),
   zoom: z.number().int().min(90).max(130),
   yggdrasilZoom: z.number().int().min(60).max(220).optional(),
-  memoryMode: z.enum(["Yggdrasil", "List"]).optional(),
+  memoryMode: z.enum(["Yggdrasil", "List", "Relationships"]).optional(),
   memoryFilter: z.enum(["All", "Turn", "Direct"]).optional(),
   budget,
 });
@@ -114,6 +115,7 @@ export const snapshot = z.object({
   workflows: workflows.optional(),
   gateway: gateway.optional(),
   conversation: conversation.optional(),
+  execution: executionState.optional(),
   delegation: delegation.optional(),
   cli: z.array(cliState).optional(),
   graphs: z.array(graphDocument).optional(),
@@ -173,6 +175,7 @@ export const commands = {
   saveCompanion: companionSettings,
   ...gatewayCommands,
   ...conversationCommands,
+  ...executionCommands,
   ...delegationCommands,
   agentCliStart: z.strictObject({
     project: id.nullable(),
@@ -307,12 +310,16 @@ export const request = z
     folder: z.string().startsWith("/").max(4096).optional(),
   })
   .superRefine((data, ctx) => {
+    const connecting =
+      data.op === "agentBackend" &&
+      commands.agentBackend.safeParse(data.args).data?.action === "connect";
     const sourcePick =
       data.op === "agentPreview" &&
       ["edit", "inspect"].includes(
         commands.agentPreview.safeParse(data.args).data?.file ?? "",
       );
     if (
+      (data.op === "agentBackend" && connecting !== (data.grant === "once")) ||
       (reviewedTools.has(data.op) || sourcePick) !== !!data.review ||
       (data.review &&
         (!data.grant ||
@@ -323,6 +330,7 @@ export const request = z
       (data.folder !== undefined && data.op !== "pick") ||
       (data.grant !== undefined &&
         data.op !== "grantCalculator" &&
+        !connecting &&
         !(
           [
             "selectFile",

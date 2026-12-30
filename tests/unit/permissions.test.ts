@@ -260,3 +260,20 @@ it("uses a reviewed delegated action once and respects either principal's block"
   expect(() => a.reviewed(request)).toThrow("blocked");
   expect(a.decision(request)).toBe("deny");
 });
+
+it("withdraws positive grants across workspaces while preserving explicit denials", () => {
+  const policy = db.authority;
+  policy.setMode("Autopilot");
+  policy.grant(request, "project");
+  policy.block("local", "research");
+  expect(() => policy.withdrawAll("other")).toThrow();
+  expect(policy.summary().rules).toHaveLength(2);
+  policy.withdrawAll("local");
+  expect(policy.mode).toBe("Observe");
+  expect(policy.summary().rules).toMatchObject([
+    { kind: "deny", tool: "research" },
+  ]);
+  expect(() => policy.guard("research", "read")).toThrow();
+  policy.setMode("Autopilot");
+  expect(policy.decision(request)).toBe("ask");
+});

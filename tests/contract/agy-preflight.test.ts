@@ -28,7 +28,9 @@ it.skipIf(process.env.RELAY_AGY_PREFLIGHT !== "1")(
       catalog.models.find((m) => m.role === "light") ?? catalog.models[0];
     if (!model || !catalog.profile || catalog.status !== "ready")
       throw Error("Cannot check startup. Catalog status " + catalog.status);
-    const strictBuild = ["1.6.1", "1.6.3"].includes(catalog.version ?? "");
+    const strictBuild = ["1.6.1", "1.6.3", "1.6.6"].includes(
+      catalog.version ?? "",
+    );
     expect(!!catalog.strictChat).toBe(strictBuild);
     for (const mode of strictBuild
       ? ([undefined, "strict-chat"] as const)

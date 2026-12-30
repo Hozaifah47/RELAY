@@ -140,7 +140,7 @@ test("offline desktop, authority, verified digest and restart", async ({}, info)
     await expect(page.getByText(/# Notes digest/)).toBeVisible();
     await click("Activity");
     await page.keyboard.press("Escape");
-    await click("Memory");
+    await click("Yggdrasil");
     await page.getByLabel("Search this folder").fill("playback");
     await click("Search");
     await expect(page.getByText("2 excerpts", { exact: true })).toBeVisible();

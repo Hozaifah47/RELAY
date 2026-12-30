@@ -2,7 +2,7 @@
 
 ## Setup
 
-**Antigravity 1.6.1 and 1.6.3 support reviewed RELAY Core chat.** Use the dedicated, unbilled profile below. New profiles begin offline. Choose **Always connected** to check your dedicated profile and model on each launch. Your login, history and model preferences stay on this computer. Google can retain prompts submitted to it.
+**Antigravity 1.6.1, 1.6.3 and 1.6.6 support reviewed RELAY Core chat.** Use the dedicated, unbilled profile below. New profiles begin offline. Choose **Always connected** to check your dedicated profile and model on each launch. Your login, history and model preferences stay on this computer. Google can retain prompts submitted to it.
 
 1. In personal chat choose **Connect Antigravity** and approve the account check. This enables personal model access. No message is sent. For project chat use **Models and instructions → Enable model connections → Check Antigravity**.
 2. For [continuous personal chat](RELAY-CORE.md#continuous-personal-chat), choose **Gemini Hydrogen (High)** or another available model and approve **Start continuous chat**. RELAY selects Hydrogen High when available unless you selected a model or saved a primary preference. Enter sends each new message directly for the duration you choose. **End chat** also cancels automatic connection on future launches. For individual reviews, leave continuous chat off and use **Automatic** or pick a listed Hydrogen or Helium variant in **Models and instructions → Primary model**.
@@ -10,7 +10,7 @@
 
 For [team planning](RELAY-CORE.md#coordinate-a-team), check the dedicated account under F2 and select the lead explicitly. One native approval allows a single strict text plan using the displayed goal. The local team does the coding and review. The plan must pass validation. Always connected grants no team permissions.
 
-Standalone agent tasks remain preview-only with 1.6.1 and 1.6.3. Their startup check still requires an empty tool list. Selecting a model in chat cannot enable native tools or grant file access.
+Standalone agent tasks remain preview-only with 1.6.1, 1.6.3 and 1.6.6. Their startup check still requires an empty tool list. Selecting a model in chat cannot enable native tools or grant file access.
 
 Ubuntu x64 needs the official executable at `~/.local/bin/agy`, `/usr/local/bin/agy` or `/usr/bin/agy`. Use a regular file owned by you or root without group or world write permission. Restart Relay after installation.
 
@@ -33,13 +33,15 @@ On a CLI that passes the agent startup check, choose a role or model and enter a
 
 With permission to use a dedicated, unbilled account, run `npm run test:antigravity-preflight` from the repository. This [opt-in test](../tests/contract/agy-preflight.test.ts) checks the catalog, selects a listed lightweight model when available and starts the same isolated headless CLI as the adapter. It holds stdin open, stops at initialization and checks that zero prompt bytes were written. The CLI can contact Google during startup. No model reply is requested.
 
-On 1.6.1 and 1.6.3 the expected results are `tools-enabled` for an agent task and `strict-chat` for a Core message. The [CLI settings](https://antigravity.google/docs/settings/?tab=cli) specify that strict mode requires approval for every tool action. RELAY supplies [deny rules](https://antigravity.google/docs/permissions/?tab=cli) for file reads and writes, URL access, downloads, commands, unsandboxed execution and MCP. The [headless protocol](https://antigravity.google/docs/cli/headless/) denies requests that need unavailable approval. RELAY checks the effective mode, sends no tool approval and rejects tool or subagent events. The CLI still lists tools. These controls rely on the installed CLI enforcing its policy.
+On 1.6.1, 1.6.3 and 1.6.6 the expected results are `tools-enabled` for an agent task and `strict-chat` for a Core message. The [CLI settings](https://antigravity.google/docs/settings/?tab=cli) specify that strict mode requires approval for every tool action. RELAY supplies [deny rules](https://antigravity.google/docs/permissions/?tab=cli) for file reads and writes, URL access, downloads, commands, unsandboxed execution and MCP. The [headless protocol](https://antigravity.google/docs/cli/headless/) denies requests that need unavailable approval. RELAY checks the effective mode, sends no tool approval and rejects tool or subagent events. The CLI still lists tools. These controls rely on the installed CLI enforcing its policy.
 
 Other versions must report an empty tool list, the requested model, the RELAY agent and request-review mode. The check never grants permission to send a task. A live generation needs separate authorization.
 
 During diagnosis, `agy agents` did not list the workspace definition in a disposable directory. RELAY now mounts its definition read-only at `~/.gemini/config/agents/relay.md` inside the sandbox. An in-memory mount hides the profile's original configuration. The [offline test](../tests/contract/antigravity-local.test.ts) verifies discovery at the new location. Both paths still reported 60 tools on signed-in startup with 1.6.1. No project trust or host configuration change is required.
 
 ## Verified surface
+
+On 30 December 2026 the installed 1.6.6 CLI and dedicated account passed initialization with Hydrogen High. Ordinary mode reported enabled tools and strict mode passed with zero prompt bytes. RELAY can restore an existing Always connected preference from 1.6.1 or 1.6.3 to this verified build after checking the same profile, model, settings and quota. Downgrades and unknown versions require review.
 
 On 26 December 2026 Antigravity 1.6.3 passed the strict chat startup check. With billing confirmed disabled and approval for two messages, the alpha.20 package completed a continuous personal chat through `gemini-4-hydrogen-high`. A fresh application profile contained no previous history, personal context or project. The first message asked the model to remember a test word. The second asked for it without repeating it. The saved follow-up contained the correct word, and End chat closed the session. The two turns took about 22 and 23 seconds including account checks and reported 623 and 662 tokens. This was a one-off live check. Further submissions require new approval.
 

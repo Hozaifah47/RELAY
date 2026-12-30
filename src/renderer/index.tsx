@@ -1,3 +1,8 @@
+import { permissionRequest, monitorRequest } from "../shared/requests";
+import { PermissionReview } from "./PermissionReview";
+import { PromptReview } from "./PromptReview";
+import { refinementRequest, refinePrompt } from "../shared/refinement";
+import { ExecutionSettings } from "./ExecutionSettings";
 import { exercises } from "../shared/build";
 import { MissionList, missionRequest } from "./MissionChat";
 import { Core } from "./Core";
@@ -339,10 +344,13 @@ function Memory({
                 {(["Yggdrasil", "List"] as const).map((mode) => (
                   <button
                     key={mode}
-                    aria-pressed={(prefs.memoryMode ?? "Yggdrasil") === mode}
+                    aria-pressed={
+                      (prefs.memoryMode === "List" ? "List" : "Yggdrasil") ===
+                      mode
+                    }
                     onClick={() => change({ memoryMode: mode })}
                   >
-                    {mode}
+                    {mode === "List" ? "Explorer" : "World Tree"}
                   </button>
                 ))}
               </div>
@@ -650,6 +658,8 @@ export function App() {
   }>();
   const [drafts, saveDrafts] = useState<Record<string, string>>({});
   const missionButton = useRef<HTMLButtonElement>(null);
+  const [rule, setRule] = useState<ReturnType<typeof permissionRequest>>();
+  const [brief, setBrief] = useState<string>();
   const [plain, setPlain] = useState(false);
   const [taskNote, setTaskNote] = useState<string>();
   const [data, set] = useState<Snapshot>(),
@@ -665,7 +675,7 @@ export function App() {
     [cursor, highlight] = useState(0),
     [inspector, reveal] = useState(false),
     [recipient, focusAgent] = useState("");
-  const input = useRef<HTMLInputElement>(null),
+  const input = useRef<HTMLTextAreaElement>(null),
     launcher = useRef<HTMLButtonElement>(null),
     closePanel = useRef<HTMLButtonElement>(null),
     previous = useRef<View>("Missions"),
@@ -699,8 +709,10 @@ export function App() {
     : personal
       ? setPersonalDraft
       : setWorkGoal;
+  const reviewedDraft = !!chat?.original && !chat.turns.length;
   const teamGoal =
-    (page === "Core" && !plain) || (chat && goal.trimStart().startsWith("/"))
+    (page === "Core" && !plain) ||
+    (chat && !reviewedDraft && goal.trimStart().startsWith("/"))
       ? teamRequest(goal)
       : undefined;
   const proposed =
@@ -752,6 +764,8 @@ export function App() {
         usePrompt.getState().reset();
         selectMission(undefined);
         saveDrafts({});
+        setBrief(undefined);
+        setRule(undefined);
         setTaskNote(undefined);
         setWorkGoal("");
         reveal(false);
@@ -940,9 +954,11 @@ export function App() {
       void run(api.snapshot({}), view);
     } else go(view);
   }
-  const options = commands.filter(
-    (c) => !goal.startsWith("/") || c.startsWith(goal.trim().toLowerCase()),
-  );
+  const options = reviewedDraft
+    ? []
+    : commands.filter(
+        (c) => !goal.startsWith("/") || c.startsWith(goal.trim().toLowerCase()),
+      );
   function openMission(id: string, reviewId?: string) {
     const turn = missions.find((chat) => chat.id === id)?.turns.at(-1);
     if (data && turn && data.delegation?.readyTurns?.includes(turn.id))
@@ -1002,8 +1018,40 @@ export function App() {
     }
   }
 
+  function reviewPrompt(original: string) {
+    open(false);
+    try {
+      refinePrompt(original);
+      setBrief(original);
+      fail("");
+    } catch {
+      fail("Enter a prompt without secrets or unsafe characters.");
+    }
+  }
   async function submit(raw = goal, mission = false) {
-    if (chat && raw === goal && !raw.trimStart().startsWith("/")) {
+    if (page === "Core" && raw === goal && !mission) {
+      const change = permissionRequest(raw);
+      if (change) {
+        open(false);
+        setRule(change);
+        return;
+      }
+      if (monitorRequest(raw)) {
+        type("");
+        navigate("Missions");
+        return;
+      }
+    }
+    const refine = refinementRequest(raw);
+    if (page === "Core" && refine !== undefined) {
+      reviewPrompt(refine);
+      return;
+    }
+    if (
+      chat &&
+      raw === goal &&
+      (!raw.trimStart().startsWith("/") || reviewedDraft)
+    ) {
       if (busy || pendingMission) return;
       const button = missionButton.current;
       if (button && !button.disabled) button.click();
@@ -1250,7 +1298,11 @@ export function App() {
   const resize = (height: number) =>
     patch({ dock: Math.min(420, Math.max(145, Math.round(height))) });
   const chooseCommand = (c: string) => {
-    if (c === "@codex " || c === "/read ") {
+    if (c === "/monitor") {
+      open(false);
+      if (goal === c) type("");
+      navigate("Missions");
+    } else if (c === "@codex " || c === "/read " || c === "/refine ") {
       type(c);
       open(false);
       focus();
@@ -1284,8 +1336,8 @@ export function App() {
           {nav.map(([v, Icon]) => (
             <button
               key={v}
-              aria-label={v}
-              title={v}
+              aria-label={v === "Memory" ? "Yggdrasil" : v}
+              title={v === "Memory" ? "Yggdrasil" : v}
               aria-current={
                 v === page ||
                 (v === "Missions" &&
@@ -1297,7 +1349,7 @@ export function App() {
               onClick={() => navigate(v)}
             >
               <Icon />
-              <span>{v}</span>
+              <span>{v === "Memory" ? "Yggdrasil" : v}</span>
               {v === "Tools" && !!data.workflows?.inbox.length && (
                 <em title="Routine inbox">{data.workflows.inbox.length}</em>
               )}
@@ -1392,6 +1444,62 @@ export function App() {
                 <PanelLeft />
               </button>
             </div>
+          )}
+          {rule && data.permissions && (
+            <PermissionReview
+              request={rule}
+              scope={data.root || "the local workspace"}
+              close={() => {
+                setRule(undefined);
+                focus();
+              }}
+              apply={() => {
+                const project = data.permissions!.project;
+                setRule(undefined);
+                if (rule.action === "review") {
+                  navigate("Settings");
+                  return;
+                }
+                const request =
+                  rule.action === "observe"
+                    ? api.policyMode({ mode: "Observe" })
+                    : rule.action === "withdraw"
+                      ? api.policyWithdraw({ project })
+                      : api.policyBlock({ project, tool: rule.tool });
+                void run(request, "Settings").then((ok) => {
+                  if (ok) type((current) => (current === goal ? "" : current));
+                });
+              }}
+            />
+          )}
+          {brief && (
+            <PromptReview
+              original={brief}
+              catalogs={
+                data.gateway?.localOnly === false
+                  ? (data.delegation?.catalogs ?? [])
+                  : []
+              }
+              close={() => {
+                setBrief(undefined);
+                focus();
+              }}
+              save={async (text, enter) => {
+                const request = api.agentMission({
+                  project: data.project,
+                  goal: text,
+                  original: brief,
+                });
+                if (!(await run(request))) return false;
+                const created = (await request).delegation?.missions?.[0];
+                if (!created) return false;
+                type((current) => (current === goal ? "" : current));
+                setBrief(undefined);
+                if (enter) openMission(created.id);
+                else go("Missions");
+                return true;
+              }}
+            />
           )}
           {page === "Core" && (
             <Core
@@ -1757,6 +1865,7 @@ export function App() {
           {page === "Settings" && (
             <>
               <h1>Settings</h1>
+              <ExecutionSettings data={data} run={run} />
               {data.resources && (
                 <>
                   <h2 className={s.caption}>Storage and workers</h2>
@@ -2059,7 +2168,8 @@ export function App() {
           <label htmlFor="relay-prompt">
             <strong>{chat ? "task" : "relay"} &gt;</strong>
           </label>
-          <input
+          <textarea
+            rows={1}
             id="relay-prompt"
             ref={input}
             aria-label={
@@ -2092,13 +2202,19 @@ export function App() {
               type(e.target.value);
               if (!e.target.value.trim()) setPlain(false);
               highlight(0);
-              open(e.target.value.startsWith("/"));
+              open(!reviewedDraft && e.target.value.startsWith("/"));
             }}
             onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
+              if (
+                e.nativeEvent.isComposing ||
+                (e.shiftKey && e.key === "Enter")
+              )
+                return;
               if (e.key === "Enter") {
                 e.preventDefault();
-                if (palette && options[cursor]) chooseCommand(options[cursor]);
+                if (reviewedDraft) void submit();
+                else if (palette && options[cursor])
+                  chooseCommand(options[cursor]);
                 else void submit();
               }
               if (
@@ -2117,6 +2233,17 @@ export function App() {
               }
             }}
           />
+          {page === "Core" &&
+            !!goal.trim() &&
+            !goal.trimStart().startsWith("/") && (
+              <button
+                className={s.missionAction}
+                disabled={busy}
+                onClick={() => reviewPrompt(refinementRequest(goal) ?? goal)}
+              >
+                Refine
+              </button>
+            )}
           {page === "Core" &&
             !!goal.trim() &&
             !goal.trimStart().startsWith("/") && (

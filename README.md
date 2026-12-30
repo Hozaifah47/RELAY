@@ -6,6 +6,14 @@
 
 ![RELAY Core on a new profile](docs/screenshots/personal-home.png)
 
+## Review a request before delegating
+
+In Core, type a goal and choose **Refine**, or type `/refine` followed by the request. Edit the proposed text, regenerate it, restore the original or cancel. Refinement works offline. **Save draft** keeps both texts in Missions. **Review in Missions** opens the draft to choose a checked model. On the first request you can select a worker document and node IDs from Yggdrasil. Review the packet and choose **Approve & run**. The desktop still asks before sending. A suggested memory note needs a separate review.
+
+Use `/monitor` to open Missions. Try “Block browsing in this project”, “Use Observe mode” or “Revoke all permissions”. Review the exact effect before applying it. Broader requests to grant rights open Settings. Nothing in a chat reply grants permission.
+
+In **Settings → T3 Code**, run diagnostics for the installed CLI and its cached usage windows. RELAY leaves T3 Connect untouched and rejects remote endpoints. Local MCP sign-in is optional and read-only. T3 0.1.18 cannot guarantee the tool restrictions needed for a RELAY task. Use the checked direct adapters for execution. See [backend boundaries](docs/ARCHITECTURE.md#t3-code-and-assistant-routing).
+
 ## From a thought to a task
 
 1. **Talk.** In [RELAY Core](docs/RELAY-CORE.md#continuous-personal-chat), choose **Connect Antigravity** or **Connect local model**. Pick a model and approve **Start continuous chat**. Press Enter to send and watch the reply stream in. Choose **30 minutes**, **Until RELAY closes** or, for Antigravity, **Always connected**. That last option checks the account at startup and begins a fresh model session. **End chat** turns it off. You can also stay offline or review each message individually.
@@ -13,7 +21,7 @@
 3. **Delegate.** Type `/mission` followed by a task or select **Start mission** to open a [mission chat](docs/RELAY-CORE.md#mission-chats). Preview the request, approve a worker or team and ask follow-ups there. Choose [Draft agent task](docs/RELAY-CORE.md#start-a-task-from-chat) to edit a single message in Team, or **Create mission** to prepare a digest from approved notes. Review the diff before writing. Follow work in **Agents** while you chat. In **Missions**, select a title to open the chat or its pending review count to jump to the work awaiting approval. Use **Mission inbox** when several missions need attention. **Review mission** takes you to the pending request, edit or file. When a mission run finishes, select **Open mission** in Core to read the result. Choose **Review mission** after a failure to check the outcome and restore a draft. Minimize to let [Ember](docs/EMBER-REVIEW.md) signal when you’re needed.
 4. **Come back tomorrow.** Search the conversation, check **Team → Recent tasks**, reopen a mission or review a reminder in **Tools → Routines**. Schedules run while RELAY is open with their workspace selected.
 
-**Alpha.37** · [Coordinate a team](docs/RELAY-CORE.md#coordinate-a-team). Choose **Autopilot**, check local models in **F2**, then type “Ask the team to compare these designs” or `/team` followed by a goal. RELAY opens a private mission for review. Type a follow-up in that mission and choose **Preview team**. For an edit, preview a source file in Team and open **Coordinate a team**. Approve one run to plan, assign work, combine drafts and review changes. Choose a checked Antigravity, Codex account or CLI API model for one optional external plan. Keep profiles with team receipts on alpha.23 or later.
+**Alpha.38** · [Coordinate a team](docs/RELAY-CORE.md#coordinate-a-team). Choose **Autopilot**, check local models in **F2**, then type “Ask the team to compare these designs” or `/team` followed by a goal. RELAY opens a private mission for review. Type a follow-up in that mission and choose **Preview team**. For an edit, preview a source file in Team and open **Coordinate a team**. Approve one run to plan, assign work, combine drafts and review changes. Choose a checked Antigravity, Codex account or CLI API model for one optional external plan. Keep profiles with team receipts on alpha.23 or later.
 
 Use **Add case** to [check several JavaScript exports](docs/RELAY-CORE.md#check-a-javascript-function) in one edit. Every case must pass before Apply.
 
@@ -43,7 +51,7 @@ With two checked files in Team, choose a second task under **Review with** to [r
 
 For a standalone JavaScript module, choose **Add function check**. Enter the export, arguments and expected results. [Local checks](docs/RELAY-CORE.md#check-a-javascript-function) run on the returned draft. A failed case blocks the edit. Cases stay on this computer.
 
-[Codex account tasks](docs/RELAY-CORE.md#dedicated-codex-account) are an experimental, opt-in Team feature for one reviewed text reply. RELAY supports Codex 0.179.0 and 0.180.0. A live 0.180.0 check verified the dedicated login, quota eligibility and a single text reply without project context or tools. Run `npm run test:codex-local` for an offline runtime and empty-thread check with no prompt. If offline verification times out, `npm run login:codex -- --resume --online` allows OpenAI to verify the pending workspace session without a new device code. OpenCode account tasks, project mounts and unrestricted commands remain blocked. [Antigravity 1.6.1 and 1.6.3](docs/ANTIGRAVITY.md) supports reviewed Core chat with a dedicated account. These versions can also plan one explicitly approved team run. Standalone Antigravity agent tasks remain preview-only. Check the [roadmap](docs/ROADMAP.md) and [tested build](docs/STATUS.md) before relying on an integration.
+[Codex account tasks](docs/RELAY-CORE.md#dedicated-codex-account) are an experimental, opt-in Team feature for one reviewed text reply. RELAY supports Codex 0.179.0 and 0.180.0. A live 0.180.0 check verified the dedicated login, quota eligibility and a single text reply without project context or tools. Run `npm run test:codex-local` for an offline runtime and empty-thread check with no prompt. If offline verification times out, `npm run login:codex -- --resume --online` allows OpenAI to verify the pending workspace session without a new device code. OpenCode account tasks, project mounts and unrestricted commands remain blocked. [Antigravity 1.6.1, 1.6.3 and 1.6.6](docs/ANTIGRAVITY.md) supports reviewed Core chat with a dedicated account. These versions can also plan one explicitly approved team run. Standalone Antigravity agent tasks remain preview-only. Check the [roadmap](docs/ROADMAP.md) and [tested build](docs/STATUS.md) before relying on an integration.
 
 If a Codex account task stops, open **Team → Recent tasks**. If the [delivery record](docs/ARCHITECTURE.md#account-task-delivery) says the provider may have received the prompt, check the account before sending it again. Keep using alpha.22 or later with profiles that contain these new receipts.
 
@@ -129,7 +137,7 @@ The first build downloads packaging tools. Relay checks the AppImage launcher, d
 npm run dist:linux
 root="$PWD"
 work=$(mktemp -d)
-(cd "$work" && "$root/release/Relay-0.1.0-alpha.37.AppImage" --appimage-extract)
+(cd "$work" && "$root/release/Relay-0.1.0-alpha.38.AppImage" --appimage-extract)
 RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts core.spec.ts provider.spec.ts companion.spec.ts ember-display.spec.ts objectgraph.spec.ts
 ```
@@ -137,7 +145,7 @@ RELAY_BINARY="$work/squashfs-root/AppRun" RELAY_TEST_STANDALONE=1 \
 To test the mounted image on a compatible Linux desktop, run the following command as a regular user. The test checks the running executable's read-only FUSE mount, renderer sandbox flags, SQLite, FTS5, network activity and shutdown. It rejects the extracted app and the unsandboxed test option.
 
 ```sh
-RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.37.AppImage" \
+RELAY_BINARY="$PWD/release/Relay-0.1.0-alpha.38.AppImage" \
   RELAY_TEST_STANDALONE=1 RELAY_TEST_MOUNTED=1 \
   bash scripts/test-ember-x11.sh clean.spec.ts companion.spec.ts
 ```

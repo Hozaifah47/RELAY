@@ -98,14 +98,14 @@ export class MissionChats {
     );
   }
 
-  create(goal: string) {
+  create(goal: string, original?: string) {
     const project = this.core.authority.project;
     const chats = this.list(project);
     if (chats.length >= 16)
       throw Error("Forget a mission chat to make room for another.");
-    if (containsSecret(goal))
+    if (containsSecret([goal, original]))
       throw Error("Remove sensitive information before starting a mission.");
-    const chat = { id: randomUUID(), goal, turns: [] };
+    const chat = { id: randomUUID(), goal, original, turns: [] };
     this.save(project, [chat, ...chats]);
     return chat;
   }

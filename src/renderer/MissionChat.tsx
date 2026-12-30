@@ -238,7 +238,13 @@ export function MissionTranscript({
           </button>
         </div>
       )}
-      <h1>{chat.goal}</h1>
+      <h1>{chat.original ?? chat.goal}</h1>
+      {chat.original && (
+        <details open={!chat.turns.length}>
+          <summary>Saved prompt</summary>
+          <pre>{chat.goal}</pre>
+        </details>
+      )}
       {!chat.turns.length && !preview && (
         <p>
           Review the request below. Choose a single agent or add a reviewer
@@ -258,7 +264,8 @@ export function MissionTranscript({
             {live?.status === "completed" &&
             !live.file &&
             !live.edit &&
-            !live.coordination ? (
+            !live.coordination &&
+            !live.suggestion ? (
               <>
                 <small>
                   {turn.provider} · {turn.model}

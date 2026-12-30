@@ -104,6 +104,41 @@ export class Delegation {
         this.plannerProfile = p.profileIdentity?.();
     }
   }
+  stopBackend() {
+    for (const job of this.jobs.values())
+      if (job.agent && job.task.model.provider.startsWith("T3:"))
+        this.finish(job, "cancelled");
+  }
+  replaceBackend(providers: AgentProvider[]) {
+    if (
+      [...this.jobs.values()].some(
+        (j) => j.agent && j.task.model.provider.startsWith("T3:"),
+      )
+    )
+      throw Error("Agent busy.");
+    for (const [name, c] of this.catalogs)
+      if (c.backend === "t3") {
+        this.providers.delete(name);
+        this.catalogs.delete(name);
+      }
+    for (const [id, j] of this.jobs)
+      if (
+        j.task.status === "preview" &&
+        j.task.model.provider.startsWith("T3:")
+      )
+        this.jobs.delete(id);
+    for (const p of providers) {
+      const c = catalog.parse(p.initial);
+      if (
+        c.backend !== "t3" ||
+        !c.provider.startsWith("T3:") ||
+        this.providers.has(c.provider)
+      )
+        throw Error("Invalid T3 catalog.");
+      this.providers.set(c.provider, p);
+      this.catalogs.set(c.provider, c);
+    }
+  }
   forgetMission(id: string) {
     const jobs = [...this.jobs.values()].filter((j) => j.task.missionId === id);
     if (jobs.some((j) => j.agent))
@@ -134,6 +169,8 @@ export class Delegation {
     if (t.turn) return;
     const receipt = taskReceipt.parse({
       kind: "agent",
+      threadId: t.threadId,
+      runId: t.runId,
       coordination: t.coordination && {
         calls: t.coordination.calls,
         repairs: t.coordination.repairs,
@@ -252,6 +289,13 @@ export class Delegation {
     for (const worker of [
       "owner",
       provider,
+      ...(provider.startsWith("T3:")
+        ? [
+            provider.slice(3),
+            "T3",
+            ...(this.providers.get(provider)?.principals ?? []),
+          ]
+        : []),
       ...(runtime ? [runtime.name, runtime.backing] : []),
       ...(runtime?.backing === "Compatible"
         ? [runtime.name === "codex" ? "Codex" : "OpenCode"]
@@ -274,7 +318,11 @@ export class Delegation {
     requiredProfile?: string,
   ) {
     const p = this.providers.get(name);
-    if (!p || this.running || (personal && manualCli(p.initial)))
+    if (
+      !p ||
+      this.running ||
+      (personal && (manualCli(p.initial) || p.initial.backend))
+    )
       throw Error("Provider unavailable or active.");
     this.guard(name, "probe", false, personal);
     this.core.authority.reviewed(
@@ -326,13 +374,16 @@ export class Delegation {
     const profile = this.providers.get(c.provider)?.profileIdentity?.();
     if (profile) return { profile, version: c.version };
   }
-  private matchesSaved(c?: Catalog) {
+  private matchesSaved(c?: Catalog, restore = false) {
     const saved = this.chat.remembered,
       binding = this.binding(c);
     return (
       !!saved &&
       !!binding &&
-      saved.version === binding.version &&
+      (saved.version === binding.version ||
+        (restore &&
+          ["1.6.1", "1.6.3"].includes(saved.version) &&
+          binding.version === "1.6.6")) &&
       saved.profile === binding.profile &&
       chatModel(c, saved.model.id)
     );
@@ -359,7 +410,7 @@ export class Delegation {
         chat.linked
       )
         return;
-      if (!this.matchesSaved(this.catalogs.get(name)))
+      if (!this.matchesSaved(this.catalogs.get(name), true))
         throw Error("Model changed.");
       chat.checking = undefined;
       chat.personalEnabled = true;
@@ -513,7 +564,15 @@ export class Delegation {
   ) {
     const draft = taskDraft.parse(input);
     if (draft.missionId) {
-      if (turn || draft.handoffFrom || draft.graph || draft.file === "inspect")
+      const mission = this.missions
+        .list()
+        .find((c) => c.id === draft.missionId);
+      if (
+        turn ||
+        draft.handoffFrom ||
+        (draft.graph && (!mission?.original || mission.turns.length)) ||
+        draft.file === "inspect"
+      )
         throw Error("Use a separate task for this context.");
       if (
         [...this.jobs.values()].some(
@@ -587,6 +646,11 @@ export class Delegation {
     source?: Snapshot,
   ) {
     const requested = draft.preferred;
+    if (
+      requested?.provider.startsWith("T3:") &&
+      (draft.file || draft.handoffFrom || draft.teamOnly || turn)
+    )
+      throw Error("T3 is available for reviewed text tasks only.");
     const target = requested && this.providers.get(requested.provider)?.initial;
     const manual = requested && manualCli(target);
     const strictMission =
@@ -619,6 +683,8 @@ export class Delegation {
     const available = [...this.catalogs.values()]
       .filter(
         (c) =>
+          ((!turn && !draft.file && !draft.handoffFrom && !draft.teamOnly) ||
+            c.backend !== "t3") &&
           c.status === "ready" &&
           c.checked &&
           (session || Date.now() - c.checked < 300000),
@@ -694,6 +760,23 @@ export class Delegation {
         const first = pool.find((m) => canHandle(m, estimate))?.provider;
         pool = pool.filter((m) => m.provider === first);
       }
+    }
+    if (
+      !turn &&
+      !draft.teamOnly &&
+      !draft.handoffFrom &&
+      draft.file !== "inspect"
+    ) {
+      if (requested?.provider.startsWith("T3:")) {
+        pool = pool.filter(
+          (m) => m.provider === requested.provider && m.id === requested.id,
+        );
+      } else if (
+        !requested &&
+        pool.some((m) => m.provider.startsWith("T3:") && canHandle(m, estimate))
+      ) {
+        pool = pool.filter((m) => m.provider.startsWith("T3:"));
+      } else pool = pool.filter((m) => !m.provider.startsWith("T3:"));
     }
     const { model, role, fallback } = route(pool, draft, estimate);
     if (this.jobs.size >= 8) {
@@ -872,6 +955,7 @@ export class Delegation {
       (strictMission &&
         (!missionChatModel(fresh) || fresh.version !== current?.version)) ||
       fresh.provider !== m.provider ||
+      fresh.backend !== current?.backend ||
       (session &&
         this.chat.session?.duration === "always" &&
         !this.matchesSaved(fresh)) ||
@@ -1002,9 +1086,14 @@ export class Delegation {
             if (stage === "submit") this.markSubmission(job);
           },
           chatMode && fresh.strictChat ? "strict-chat" : undefined,
+          ...(fresh.backend === "t3" ? [id] : []),
         );
     job.started = Date.now();
-    if (fresh.cliAccount || head?.provider === "Codex-Account")
+    if (
+      fresh.backend === "t3" ||
+      fresh.cliAccount ||
+      head?.provider === "Codex-Account"
+    )
       job.delivery = "not-sent";
     t.status = "running";
     try {
@@ -1316,6 +1405,16 @@ export class Delegation {
       for await (const event of agent.runTurn(wire)) {
         if (!job.agent) return;
         this.guard(t.model.provider, "send", sharesContext(job), !!t.turn);
+        if (event.kind === "thread") {
+          t.threadId = event.id;
+          t.runId = event.runId;
+          this.record(job, true);
+        }
+        if (event.kind === "waiting") {
+          if (t.log.length < 20)
+            t.log.push("Review the request in T3 Code · " + event.id);
+          this.core.activity?.("review");
+        }
         if (event.kind === "approval") throw new ModelError("policy");
         if (event.kind === "usage") t.tokens = event.tokens;
         if (event.kind === "message") {

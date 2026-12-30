@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { modelName, cliName } from "./connections";
-import { failures, prompt } from "./gateway";
+import { failures, prompt, promptText } from "./gateway";
 import { graphCommands } from "./graph";
 import { sourceCheck, outcomes } from "./source-check";
 
@@ -18,6 +18,7 @@ export const candidate = z.strictObject({
 });
 export type Candidate = z.infer<typeof candidate>;
 export const catalog = z.strictObject({
+  backend: z.literal("t3").optional(),
   provider: modelName,
   cli: cliName.optional(),
   cliApi: z.literal(true).optional(),
@@ -53,9 +54,10 @@ export function manualCli(c?: Catalog) {
 export const codexBase = "Answer only the approved request as text.";
 export const codexInstructions = "Do not use tools.";
 export function supportsStrictChat(version?: string) {
-  return version === "1.6.1" || version === "1.6.3";
+  return version === "1.6.1" || version === "1.6.3" || version === "1.6.6";
 }
 export function catalogRestriction(c: Catalog, chat = false) {
+  if (chat && c.backend) return "Use a direct model for personal chat.";
   if (chat && manualCli(c))
     return "Choose this CLI explicitly for a Team task.";
   if (c.provider === "Antigravity" && supportsStrictChat(c.version)) {
@@ -139,7 +141,7 @@ export const taskDraft = z
     check: sourceCheck.optional(),
     file: fileMode.or(z.enum(["edit", "inspect"])).optional(),
     handoffFrom: z.uuid().optional(),
-    goal: prompt,
+    goal: promptText,
     role: roles,
     preferred: preference.optional(),
     graph: graphCommands.resolve_context
@@ -237,6 +239,8 @@ const coordination = teamRecord.extend({
 export type Coordination = z.infer<typeof coordination>;
 export type Assignment = z.infer<typeof preference>;
 export const task = z.strictObject({
+  threadId: modelName.optional(),
+  runId: modelName.optional(),
   missionId: z.uuid().optional(),
   id: z.uuid(),
   teamOnly: z.literal(true).optional(),
@@ -326,6 +330,8 @@ export function deliveryNote(delivery: AccountDelivery) {
 }
 export const taskReceipt = z.strictObject({
   kind: z.literal("agent"),
+  threadId: modelName.optional(),
+  runId: modelName.optional(),
   coordination: teamRecord.optional(),
   delivery: accountDelivery.optional(),
   edit: editReceipt.optional(),
@@ -344,12 +350,13 @@ export const missionChats = z
   .array(
     z.strictObject({
       id: z.uuid(),
-      goal: prompt,
+      goal: promptText,
+      original: promptText.optional(),
       turns: z
         .array(
           z.strictObject({
             id: z.uuid(),
-            goal: prompt,
+            goal: promptText,
             status: z.enum(["running", "completed", "cancelled", "failed"]),
             answer: z.string().max(4096).optional(),
             clipped: z.boolean(),
@@ -371,7 +378,11 @@ export const delegation = z.strictObject({
   history: z.array(taskReceipt).max(10),
 });
 export const delegationCommands = {
-  agentMission: z.strictObject({ ...scope, goal: prompt }),
+  agentMission: z.strictObject({
+    ...scope,
+    goal: promptText,
+    original: promptText.optional(),
+  }),
   agentReadMission: z.strictObject({ ...scope, id: z.uuid(), turn: z.uuid() }),
   agentForgetMission: z.strictObject({ ...scope, id: z.uuid() }),
   agentCatalog: z.strictObject({

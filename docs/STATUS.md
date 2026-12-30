@@ -1,3 +1,39 @@
+# RELAY · alpha.38
+
+## 30 December 2026 · T3 diagnostics and prompt refinement
+
+Working branch `feat/t3-execution` based on `main` (`7a4df1e`) with offline compiler commit `93ec6d2` plus the full verified checkpoint below.
+
+### Completed work
+
+- **T3 local backend & MCP contract**: Added [AgentExecutionBackend](../src/core/adapters/execution.ts), [T3CodeBackend](../src/core/adapters/t3-backend.ts), [CLI diagnostics](../src/core/adapters/t3-cli.ts), [loopback OAuth MCP client](../src/core/adapters/t3-mcp.ts) and [Settings → T3 Code](../src/renderer/ExecutionSettings.tsx). Diagnostics stay offline at startup, parse `t3 v0.1.18`, reject remote T3 Connect endpoints, project bounded cached usage windows, keep OAuth registration/PKCE/tokens in memory inside the utility process and restrict the live MCP transport to read operations until native text-only tool isolation is enforceable.
+- **Independent reasoning selection**: Extracted [personalReasoning](../src/shared/reasoning.ts) so conversational model choices stay separate from execution backends, preferring Antigravity Hydrogen (High) when discovered while preserving explicit selections and keeping new profiles offline.
+- **Local prompt refinement & review**: Added [PromptReview](../src/renderer/PromptReview.tsx) (`Refine` button and `/refine` command) generating an editable prompt and three-node ObjectGraph plan offline. Saves both original and reviewed text into Missions without sending prompts or granting permissions. First-turn worker ObjectGraph context and memory note suggestions require separate approvals. Reviewed drafts preserve whitespace and slash text without triggering command parsing.
+- **Reviewed permission commands & monitoring**: Added [permissionRequest / monitorRequest](../src/shared/requests.ts) and [PermissionReview](../src/renderer/PermissionReview.tsx) for direct user commands (blocks, Observe mode, revoke all grants, `/monitor`). Broader requests to expand access open Settings.
+- **Yggdrasil relationship view**: Added [Relationships](../src/renderer/Relationships.tsx) with incoming/outgoing pagination (12 links per page), keyboard focus traversal and existing authorization filters alongside World Tree and Explorer modes.
+- **Antigravity 1.6.6 strict-mode compatibility**: Updated [agy-preflight.test.ts](../tests/contract/agy-preflight.test.ts), [ANTIGRAVITY.md](ANTIGRAVITY.md) and [delegation.ts](../src/core/delegation.ts) to accept `1.6.6` alongside `1.6.1` and `1.6.3` while keeping ordinary tool-enabled startup blocked.
+- **Fixes during verification**: Renamed the duplicate `.brief` dialog CSS class in [style.module.css](../src/renderer/style.module.css), [PromptReview.tsx](../src/renderer/PromptReview.tsx) and [PermissionReview.tsx](../src/renderer/PermissionReview.tsx) to `.reviewDialog` (fixing the 688 vs 720 px horizontal overflow in `Agents` across `gateway`, `permissions` and `provider` E2E specs). Replaced ES2024 `Promise.withResolvers` in [t3-backend.test.ts](../tests/unit/t3-backend.test.ts) with an ES2023 `Promise` constructor so `tsc --noEmit` passes.
+
+### Verification
+
+- `npm test -- --maxWorkers=1` (Node 24.24.0, umask 022): **38 files, 492 passed (0 failed)**.
+- `tests/contract/t3-mcp.test.ts`: **1/1 passed** (521 ms, loopback OAuth exchange, wrong-state rejection, read-only tool discovery).
+- `npm run bench:team`: **2/2 passed** (`same` 751 ms, `mixed` 588 ms, peak child RSS ~98 MiB).
+- `npm run bench:og`: **2/2 passed** (tiny 1/1 recall, 7.62 ms warm median; large 1,204 nodes, 3/3 recall, 10/11 cache hits, 20.42 ms warm median).
+- `npm run check:runtime && npm run typecheck && npm run lint && npm run format:check && vitest run tests/unit/foundation tests/unit/offline`: **all passed** (24/24 focused tests; Node 24.24.0 / Electron 45.8.1 / SQLite 3.54.1).
+- Full acceptance E2E (`RELAY_TEST_X11=1 RELAY_TEST_ACCEPTANCE=1 npm run test:e2e` on private X11): **34 passed, 0 failed, 16 conditional skips** (`PROFILE` first 2716 ms, repeat 1981 ms, idle 768788 KiB, two-worker 991212 KiB, index 110 ms, search 86 ms; `Yggdrasil 1000 nodes` open 388 ms, search/focus 179 ms, focus frames median 16.7 ms).
+- Reproducible Linux packaging (`SOURCE_DATE_EPOCH=1798653000 npm run dist:linux:repro` with cached Electron 45.8.1 archive): **both builds matched**, SHA-256 `b6f6fe4e392d974ad27fa492fcda101207bac941cf95964caf30009862ba732c`.
+- Installed launcher `release/desktop-alpha.38/relay-ember` (extracted alongside `alpha.37`, checksum OK, system `/usr/lib/stagetimerio/chrome-sandbox` symlinked): standalone 125% offline check passed (zero Chromium web requests, zero owned TCP/UDP sockets in 10 samples). Production Playwright passed **17 passed, 0 failed, 3 conditional skips** (`clean` 1, `provider` 1, `refinement` 4, `yggdrasil` 2, `companion`/Ember 3 with roam CPU 1.08% / reduced 0%, `core` 4, `mission-chat` 2). Acceptance-only specs (`gateway`, `permissions`) confirmed excluded fixtures are absent in production.
+- Desktop shortcut `/home/hozaifah/Desktop/RELAY.desktop` backed up to `.RELAY.desktop.alpha37-20261230T181224.bak`, updated to `release/desktop-alpha.38/relay-ember` and verified `metadata::trusted: true`. Duplicate `release/repro-wDpUxo/` removed. Disk: 77 GiB free on `/`, 3.3 GiB free on `/tmp`, `.cache/` 900 MiB, `release/` 11 GiB (older builds preserved pending explicit cleanup confirmation).
+
+### Limitations and next step
+
+- Live RELAY-to-T3 prompt dispatch remains blocked because installed T3 0.1.18 CLI/MCP exposes no enforceable text-only tool isolation flag; the live MCP client stays read-only. Contract tests exercise launch/run correlation/cancellation against a text-only fixture transport.
+- No live provider prompt ran in this checkpoint; all desktop and contract checks used local fixtures and loopback servers. Native OpenCode cloud execution remains disabled. Automated storage cleanup remains paused.
+- Next: review/integrate `feat/t3-execution` into `main` (and repeat clean-checkout acceptance if integrated), then continue Phase 2–6 assistant enhancements (fallback model chains, expanded ObjectGraph context budget visibility) while keeping T3 dispatch read-only until enforceable isolation exists.
+
+---
+
 # RELAY · alpha.37
 
 ## 30 December 2026 · Mission list reviews

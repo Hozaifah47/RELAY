@@ -334,7 +334,7 @@ it("rejects sign-in errors and truncated output", async () => {
   ).rejects.toMatchObject({ kind: "credentials" });
   await expect(frames([init])).rejects.toMatchObject({ kind: "interrupted" });
 });
-it.each(["1.6.1", "1.6.3"])(
+it.each(["1.6.1", "1.6.3", "1.6.6"])(
   "blocks strict mode for ordinary tasks and withholds a stale preview on %s",
   async (version) => {
     info = { ...info, version, strictChat: true };
@@ -1476,6 +1476,16 @@ async function rememberChat() {
   });
   return new Delegation(core, [provider]);
 }
+it("renews the same verified strict profile after a supported upgrade without a prompt", async () => {
+  const next = await rememberChat();
+  info = { ...info, version: "1.6.6" };
+  await next.restoreChat();
+  expect(next.chat.session?.duration).toBe("always");
+  expect(next.chat.remembered?.version).toBe("1.6.6");
+  expect(received).toEqual([]);
+  next.disconnect(true, true);
+  expect(new Delegation(core, [provider]).chat.remembered).toBeUndefined();
+});
 it("checks the saved profile without sending or restoring old turns", async () => {
   const next = await rememberChat();
   const prior = agents.chat.session!.id;
@@ -1724,5 +1734,59 @@ it("recovers an interrupted mission once without replaying its prompt", async ()
   core = new Relay(home, "migrations");
   agents = new Delegation(core, [provider]);
   expect(agents.state.readyTurns).toEqual([]);
+  expect(received).toHaveLength(1);
+});
+
+it("persists the reviewed T3 request, thread and run together and invalidates stale previews", async () => {
+  const name = "T3:instance";
+  const model = { ...models[0], provider: name };
+  const catalog: Catalog = {
+    ...info,
+    provider: name,
+    models: [model],
+    backend: "t3",
+  };
+  const adapter = provider.create(model, () => {});
+  const create = vi.fn<AgentProvider["create"]>((_, check) => ({
+    ...adapter,
+    async *runTurn(wire) {
+      check("submit");
+      yield { kind: "thread", id: "thread-1", runId: "run-1" } as const;
+      yield { kind: "waiting", id: "thread-1", runId: "run-1" } as const;
+      yield* adapter.runTurn(wire);
+    },
+  }));
+  const t3 = {
+    initial: catalog,
+    principals: ["Codex"],
+    discover: async () => catalog,
+    create,
+  };
+  agents.replaceBackend([t3]);
+  const preview = await agents.preview(draft, signal);
+  expect(preview.model.provider).toBe(name);
+  agents.replaceBackend([t3]);
+  await expect(
+    agents.dispatch(preview.id, preview.digest, signal),
+  ).rejects.toThrow();
+  expect(received).toEqual([]);
+  const task = await agents.preview(draft, signal);
+  await agents.dispatch(task.id, task.digest, signal);
+  await vi.waitFor(() => expect(task.status).toBe("completed"));
+  expect(create.mock.calls[0][3]).toBe(task.id);
+  expect(agents.state.history[0]).toMatchObject({
+    id: task.id,
+    threadId: "thread-1",
+    runId: "run-1",
+    delivery: "replied",
+  });
+  expect(received).toHaveLength(1);
+  core.authority.block("local", "model", "Codex");
+  await expect(
+    agents.preview(
+      { ...draft, preferred: { provider: name, id: model.id } },
+      signal,
+    ),
+  ).rejects.toThrow();
   expect(received).toHaveLength(1);
 });

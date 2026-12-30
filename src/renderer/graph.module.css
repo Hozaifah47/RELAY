@@ -360,3 +360,47 @@
     min-height: 30px;
   }
 }
+.relations {
+  flex: 1;
+  min-height: 180px;
+  overflow: auto;
+  padding: 12px 4px 18px;
+  overflow-wrap: anywhere;
+}
+.relations > button {
+  border-left: 2px solid var(--gold);
+  color: var(--gold);
+}
+.relations > div {
+  display: flex;
+  align-items: center;
+  margin-left: 12px;
+  border-left: 1px solid var(--edge);
+  gap: 6px;
+}
+.relations > div > span {
+  color: var(--dim);
+  display: flex;
+  align-items: center;
+  width: clamp(90px, 30%, 200px);
+  font-size: 12px;
+  gap: 5px;
+}
+.relations > div > span::before,
+.relations > div > span::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--edge);
+}
+.relations small {
+  display: block;
+}
+.modes {
+  flex-wrap: wrap;
+}
+@media (max-width: 540px) {
+  .modes button {
+    font-size: 12px;
+    padding-inline: 3px;
+  }
+}

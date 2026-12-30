@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.38 · 2026-12-30
+
+- Added local prompt refinement, editable drafts, ObjectGraph previews and reviewed memory notes in Missions.
+- Added local T3 CLI diagnostics, cached limit summaries and a replaceable backend. Live T3 dispatch remains unavailable without enforceable tool isolation.
+- Added reviewed permission commands, mission monitoring and a filtered relationship view in Yggdrasil.
+- Verified strict Antigravity 1.6.6 startup. Kept dedicated chat preferences through supported upgrades.
+
 ## 0.1.0-alpha.37 · 2026-12-30
 
 - Open pending reviews directly from the Missions list. Each conversation has its own live count and a separate shortcut to the chat.

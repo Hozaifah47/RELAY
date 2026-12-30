@@ -117,7 +117,7 @@ test("terminal navigation, keyboard review, dock, persisted preferences and resp
     await click("Review launch permission");
     await expect(page.getByRole("alert")).toContainText("Permission denied");
     await click("Dismiss");
-    await click("Memory");
+    await click("Yggdrasil");
     await page
       .locator("main [data-index] button")
       .first()

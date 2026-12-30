@@ -3,6 +3,7 @@ import type { Candidate, Catalog, TaskDraft } from "../shared/delegation";
 
 import type { CliName, Installation } from "../shared/connections";
 export interface AgentProvider {
+  readonly principals?: string[];
   profileIdentity?(): string | undefined;
   readonly runtime?: {
     name: CliName;
@@ -15,6 +16,7 @@ export interface AgentProvider {
     model: Candidate,
     recheck: AgentRecheck,
     mode?: "strict-chat",
+    requestId?: string,
   ): AgentAdapter;
 }
 export function canHandle(
