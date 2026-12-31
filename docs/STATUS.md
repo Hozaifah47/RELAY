@@ -2,6 +2,8 @@
 
 ## 1 January 2027 · Device admission and optional gateway
 
+Review follow-up `e9d7892` separates routing candidates from explicit device assignments and clears memory deferrals on workspace changes. Antigravity passed 58 focused checks on the earlier candidate and identified both issues. Three new regression cases are pending. Once the earlier acceptance run has ended, run the devices, orchestrator and workflows unit files and repeat full acceptance on the corrected revision. Keep heavy checks serialized.
+
 Candidate `899b95902b53ffbd880a1badb58753e2a56f86b2` on `feat/device-scheduling` adds the [device registry](../src/core/infrastructure/devices.ts), [Settings](../src/renderer/DeviceSettings.tsx), [managed call admission](../src/core/managed-team.ts), [T3 environment check](../src/core/adapters/t3-backend.ts), [verified account aliases](../src/core/orchestrator/registry.ts) and [gateway configuration](CLIPROXY.md). The [infrastructure checklist](INFRASTRUCTURE.md) tracks the remaining gates.
 
 - An intermediate build passed 609 unit tests, both team and ObjectGraph benchmarks, 24 foundation checks and 48 desktop tests on private X11. Three conditional skips covered packaged startup and two display configurations. The managed team used installed CLI programs with scripted replies and the one-worker setting. Fixture benchmark concurrency peaked at two.
