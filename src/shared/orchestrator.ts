@@ -1,3 +1,4 @@
+import { categories, deviceMode } from "./devices";
 import { z } from "zod";
 import { sensitive } from "./privacy";
 
@@ -72,6 +73,12 @@ export type ExecutionRecord = z.infer<typeof executionRecord>;
 
 // Distinct identity model: provider != account != model != agent instance != session.
 export const agentRecord = z.strictObject({
+  verifiedAccountId: z
+    .string()
+    .regex(/^[a-zA-Z0-9_-]{1,121}$/)
+    .optional(),
+  deviceId: z.string().min(1).max(121).optional(),
+  costClass: z.enum(["local", "included", "metered", "unknown"]).optional(),
   agentId: z.string().min(1).max(260),
   providerId: z.string().min(1).max(121),
   accountId: z.string().min(1).max(121),
@@ -98,6 +105,8 @@ export const agentRecord = z.strictObject({
 export type AgentRecord = z.infer<typeof agentRecord>;
 
 export const executionSession = z.strictObject({
+  deviceId: z.uuid().optional(),
+  attemptId: z.uuid().optional(),
   sessionId: z.string().min(1).max(80),
   agentId: z.string().min(1).max(260),
   providerId: z.string().min(1).max(121),
@@ -145,6 +154,10 @@ export const safeTaskText = z
   .refine((s) => !sensitive.test(s), "Sensitive content blocked.");
 
 export const taskNode = z.strictObject({
+  category: categories.optional(),
+  deviceId: z.uuid().optional(),
+  deviceMode: deviceMode.optional(),
+  readySince: z.number().optional(),
   id: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,47}$/),
   title: z.string().min(1).max(121),
   objective: safeTaskText,

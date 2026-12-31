@@ -1,3 +1,4 @@
+import { deviceView, localSettings } from "./devices";
 import { executionState, executionCommands } from "./execution";
 import { exercises } from "../shared/build";
 import { conversation, conversationCommands } from "./conversation";
@@ -104,6 +105,7 @@ export const layout = z.strictObject({
 });
 export type Layout = z.infer<typeof layout>;
 export const snapshot = z.object({
+  device: deviceView.optional(),
   resources: z
     .strictObject({
       singleWorker: z.boolean(),
@@ -168,6 +170,7 @@ export type RuntimeBatch = z.infer<typeof runtimeBatch>;
 const project = { project: id };
 export const commands = {
   releaseCaches: z.strictObject({}),
+  configureDevice: localSettings,
   setSingleWorker: z.strictObject({ enabled: z.boolean() }),
   runtimeBatch: z.strictObject({}),
   ...workflowCommands,
@@ -312,7 +315,9 @@ export const request = z
   .superRefine((data, ctx) => {
     const connecting =
       data.op === "agentBackend" &&
-      commands.agentBackend.safeParse(data.args).data?.action === "connect";
+      ["connect", "environments"].includes(
+        commands.agentBackend.safeParse(data.args).data?.action ?? "",
+      );
     const sourcePick =
       data.op === "agentPreview" &&
       ["edit", "inspect"].includes(

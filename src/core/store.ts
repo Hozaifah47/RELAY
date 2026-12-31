@@ -1,3 +1,4 @@
+import { DeviceRegistry, localSample } from "./infrastructure/devices";
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
@@ -21,6 +22,7 @@ import { scan, chunks, terms, hash, estimate, type Project } from "./files";
 
 export class Store {
   activity?: (status: Activity) => void;
+  readonly devices: DeviceRegistry;
   db: DatabaseSync;
   cache = new ReadCache<Excerpt[]>(32, 2 * 1024 * 1024);
   readonly graphs = new GraphIndex(this);
@@ -30,6 +32,7 @@ export class Store {
     migrations: string,
   ) {
     this.db = openDatabase(profile, migrations);
+    this.devices = new DeviceRegistry(this, () => localSample(profile));
     this.transaction(() => {
       this.graphs.endReview();
       this.run(

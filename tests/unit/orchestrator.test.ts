@@ -1,3 +1,14 @@
+import { DeviceRegistry } from "../../src/core/infrastructure/devices";
+const metrics = {
+  os: "linux",
+  arch: "x64",
+  cores: 4,
+  totalMB: 8000,
+  freeMB: 4000,
+  load: 0.2,
+  providers: [],
+  tools: [],
+};
 import { afterEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -1008,4 +1019,45 @@ describe("World Tree integration & SQLite persistence", () => {
       core.db.close();
     }
   });
+});
+
+it("orders interactive assignments, serializes heavy leases and records unique attempts", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "relay-device-"));
+  tempDirs.push(dir);
+  const db = new Relay(dir, "migrations");
+  try {
+    const devices = new DeviceRegistry(db, () => metrics);
+    const { registry, graph, signal } = fixture(
+      node("build", { category: "build" }),
+      node("suite", { category: "testing" }),
+      node("chat", { category: "interactive" }),
+    );
+    const scheduler = new ParallelScheduler(registry, healthyGovernor(), {
+      devices,
+    });
+    const order: string[] = [];
+    let heavy = 0,
+      peak = 0;
+    await scheduler.run(
+      graph,
+      async ({ task, session }) => {
+        order.push(task.id);
+        expect(session.deviceId).toBe(devices.localId);
+        if (task.id !== "chat") {
+          peak = Math.max(peak, ++heavy);
+          await delay(10);
+          heavy--;
+        }
+        return { summary: "validated" };
+      },
+      signal,
+    );
+    expect(graph.status).toBe("completed");
+    expect(order[0]).toBe("chat");
+    expect(peak).toBe(1);
+    expect(new Set(scheduler.sessions.map((s) => s.attemptId)).size).toBe(3);
+    expect(devices.list().leases).toEqual([]);
+  } finally {
+    db.db.close();
+  }
 });

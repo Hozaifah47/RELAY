@@ -57,12 +57,35 @@ export class AgentRegistry {
     )
       throw Error("Agent identity changed.");
     if (existing?.activeTaskIds.length) throw Error("Agent is busy.");
+    if (existing?.verifiedAccountId) {
+      if (
+        parsed.verifiedAccountId &&
+        parsed.verifiedAccountId !== existing.verifiedAccountId
+      )
+        throw Error("Reconcile account identity before replacement.");
+      parsed.verifiedAccountId = existing.verifiedAccountId;
+    }
+    if (existing?.usageLimit.cooldownUntil !== undefined) {
+      parsed.usageLimit.cooldownUntil = Math.max(
+        existing.usageLimit.cooldownUntil,
+        parsed.usageLimit.cooldownUntil ?? existing.usageLimit.cooldownUntil,
+      );
+    }
     this.agents.set(parsed.agentId, parsed);
     return parsed;
   }
 
   unregister(agentId: string): boolean {
-    if (this.agents.get(agentId)?.activeTaskIds.length) return false;
+    const current = this.agents.get(agentId);
+    if (
+      current &&
+      this.account(current).some(
+        (a) =>
+          a.activeTaskIds.length ||
+          (a.usageLimit.cooldownUntil ?? 0) > Date.now(),
+      )
+    )
+      return false;
     this.catalogIds.delete(agentId);
     this.executionIds.delete(agentId);
     return this.agents.delete(agentId);
@@ -77,13 +100,31 @@ export class AgentRegistry {
   }
 
   private account(agent: AgentRecord) {
-    return this.list().filter(
-      (a) =>
-        a.providerId === agent.providerId && a.accountId === agent.accountId,
+    // A profile can have both verified and unverified records. Follow both
+    // kinds of links without ever treating two missing IDs as a match.
+    const peers = new Set([agent]);
+    const candidates = this.list().filter(
+      (a) => a.providerId === agent.providerId,
     );
+    for (const peer of peers) {
+      for (const candidate of candidates) {
+        if (
+          candidate.accountId === peer.accountId ||
+          (peer.verifiedAccountId !== undefined &&
+            candidate.verifiedAccountId === peer.verifiedAccountId)
+        ) {
+          peers.add(candidate);
+        }
+      }
+    }
+    return [...peers];
   }
 
-  private eligible(agent: AgentRecord, now: number) {
+  private eligible(
+    agent: AgentRecord,
+    now: number,
+    peers = this.account(agent),
+  ) {
     return (
       agent.available &&
       agent.models.length > 0 &&
@@ -92,8 +133,11 @@ export class AgentRegistry {
         agent.authStatus === "not-required") &&
       agent.usageLimit.state === "ok" &&
       (agent.usageLimit.remainingFraction ?? 1) >= 0.1 &&
-      (agent.usageLimit.cooldownUntil === undefined ||
-        agent.usageLimit.cooldownUntil <= now)
+      peers.every(
+        ({ usageLimit }) =>
+          usageLimit.cooldownUntil === undefined ||
+          usageLimit.cooldownUntil <= now,
+      )
     );
   }
 
@@ -103,8 +147,9 @@ export class AgentRegistry {
 
   canAcquire(agentId: string, taskId: string, now = Date.now()) {
     const agent = this.agents.get(agentId);
-    if (!agent || !this.eligible(agent, now)) return false;
+    if (!agent) return false;
     const peers = this.account(agent);
+    if (!this.eligible(agent, now, peers)) return false;
     const active = peers.flatMap((a) => a.activeTaskIds);
     return (
       !active.includes(taskId) &&
@@ -176,6 +221,9 @@ export class AgentRegistry {
           p.available &&
           p.verified &&
           models.length > 0,
+        verifiedAccountId: existing?.verifiedAccountId,
+        deviceId: existing?.deviceId,
+        costClass: existing?.costClass,
         currentTaskId: existing?.currentTaskId,
         activeTaskIds: existing?.activeTaskIds ?? [],
         concurrencyLimit: existing?.concurrencyLimit ?? 1,
@@ -256,6 +304,9 @@ export class AgentRegistry {
         capabilities: [...new Set(models.flatMap((m) => m.capabilities))],
         authStatus: auth,
         available: canSend(c) && models.length > 0,
+        verifiedAccountId: existing?.verifiedAccountId,
+        deviceId: existing?.deviceId,
+        costClass: existing?.costClass,
         currentTaskId: existing?.currentTaskId,
         activeTaskIds: existing?.activeTaskIds ?? [],
         concurrencyLimit: existing?.concurrencyLimit ?? (isLocal ? 1 : 2),
@@ -367,7 +418,10 @@ export class AgentRegistry {
       peer.usageLimit = {
         state: "exhausted",
         remainingFraction: 0,
-        cooldownUntil: now + cooldownMs,
+        cooldownUntil: Math.max(
+          peer.usageLimit.cooldownUntil ?? 0,
+          now + cooldownMs,
+        ),
         checkedAt: now,
       };
       peer.lastError = reason.slice(0, 240);
@@ -377,7 +431,13 @@ export class AgentRegistry {
   markAuthFailed(agentId: string, reason = "Authentication required") {
     const agent = this.agents.get(agentId);
     if (!agent) return;
-    for (const peer of this.account(agent)) {
+    // Credentials belong to a profile even when several profiles share quota.
+    for (const peer of this.agents.values()) {
+      if (
+        peer.providerId !== agent.providerId ||
+        peer.accountId !== agent.accountId
+      )
+        continue;
       peer.authStatus = "unauthenticated";
       peer.available = false;
       peer.lastError = reason.slice(0, 240);

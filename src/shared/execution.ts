@@ -6,6 +6,7 @@ export const capability = z.enum([
   "stdin",
   "worktrees",
   "workflows",
+  "environments",
   "usage",
   "mcp",
   "providers",
@@ -44,6 +45,7 @@ export const executionState = z.strictObject({
     )
     .max(32)
     .optional(),
+  linkedCount: z.int().nonnegative().optional(),
   environment: z.string().max(80).optional(),
   lastConnected: z.number().optional(),
   capabilities: z.array(capability),
@@ -67,6 +69,7 @@ export const executionCommands = {
     project: z.uuid().nullable(),
     action: z.enum([
       "diagnose",
+      "environments",
       "connect",
       "disconnect",
       "direct",

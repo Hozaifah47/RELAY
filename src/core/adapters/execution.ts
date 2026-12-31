@@ -16,6 +16,7 @@ export interface AgentExecutionBackend {
   readonly id: string;
   getHealth(): ExecutionState;
   supports(capability: Capability): boolean;
+  countEnvironments?(signal: AbortSignal): Promise<void>;
   detectInstallation(signal: AbortSignal): Promise<ExecutionState>;
   discoverProviders(signal: AbortSignal): Promise<ProviderInfo[]>;
   discoverModels(provider: string): string[];

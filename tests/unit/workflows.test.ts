@@ -319,3 +319,31 @@ it("benchmarks a full 32-routine burst with a bounded batch size", () => {
   );
   expect(processed - before).toBeLessThan(3000);
 });
+
+it("holds only memory checks under pressure and does not spin after cancellation", () => {
+  const id = randomUUID();
+  db.run("INSERT INTO projects VALUES(?,?,?,1)", id, home, "test");
+  db.select(id);
+  q.create({ project: id, template: { ...base, action: { kind: "memory" } } });
+  q.create({ project: id, template: base });
+  expect(q.memoryDue()).toBe(true);
+  expect(q.tick(false)).toBe(1);
+  expect(q.view().inbox).toHaveLength(1);
+  expect(q.delay()).toBe(30000);
+  expect(q.tick(true)).toBe(1);
+  expect(q.memoryDue()).toBe(false);
+  db.run("DELETE FROM routines WHERE project=?", id);
+  q.tick(false);
+  expect(q.delay()).toBeNull();
+});
+
+it("holds a memory check that becomes due while admission is checked", () => {
+  const id = randomUUID();
+  db.run("INSERT INTO projects VALUES(?,?,?,1)", id, home, "test");
+  db.select(id);
+  q.create({ project: id, template: { ...base, action: { kind: "memory" } } });
+  const cutoff = now - 1;
+  expect(q.memoryDue(cutoff)).toBe(false);
+  expect(q.tick(true, cutoff)).toBe(0);
+  expect(q.memoryDue()).toBe(true);
+});

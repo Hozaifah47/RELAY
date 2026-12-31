@@ -15,6 +15,7 @@ import type { AgentRegistry } from "./registry";
 import type { ResourceGovernor } from "./resources";
 
 type WorkspaceRun = {
+  devices?: SchedulerCallbacks["devices"];
   graph: TaskGraph;
   registry: AgentRegistry;
   governor: ResourceGovernor;
@@ -46,6 +47,7 @@ export async function runWorkspaceGraph(run: WorkspaceRun) {
   const manager = new GitWorktreeManager();
   const worktrees: WorktreeRecord[] = [];
   const scheduler = new ParallelScheduler(run.registry, run.governor, {
+    devices: run.devices,
     onSave: (snapshot, sessions, messages) => {
       if (snapshot.status !== "completed")
         run.checkpoint(snapshot, sessions, messages);

@@ -181,19 +181,51 @@ export class WorkflowQueue {
       (m.pending === 1 ? " digest to inspect" : " digests to inspect")
     );
   }
+  private holdUntil = 0;
+  resetCapacity() {
+    this.holdUntil = 0;
+  }
+  private filterMemory(hold: boolean) {
+    return hold
+      ? " AND json_extract(template,'$.action.kind') <> 'memory'"
+      : "";
+  }
   delay() {
     const next = this.db.rows(
-      "SELECT next FROM routines WHERE project=? AND state='active' ORDER BY next LIMIT 1",
+      "SELECT next FROM routines WHERE project=? AND state='active'" +
+        this.filterMemory(this.holdUntil > this.now()) +
+        " ORDER BY next LIMIT 1",
       this.scope,
     )[0]?.next;
-    return next == null
-      ? null
-      : Math.max(0, Math.min(30000, Number(next) - this.now()));
+    const remaining = this.holdUntil - this.now();
+    if (next == null)
+      return remaining > 0 &&
+        this.db.rows(
+          "SELECT 1 FROM routines WHERE project=? AND state='active' LIMIT 1",
+          this.scope,
+        ).length
+        ? remaining
+        : null;
+    return Math.max(
+      0,
+      Math.min(remaining > 0 ? remaining : 30000, Number(next) - this.now()),
+    );
   }
-  tick() {
-    const now = this.now();
+  memoryDue(cutoff = this.now()) {
+    return (
+      this.db.rows(
+        "SELECT 1 FROM routines WHERE project=? AND state='active' AND next<=? AND json_extract(template,'$.action.kind')='memory' LIMIT 1",
+        this.scope,
+        cutoff,
+      ).length > 0
+    );
+  }
+  tick(allowMemory = true, now = this.now()) {
+    this.holdUntil = allowMemory ? 0 : now + 30000;
     const due = this.db.rows(
-      "SELECT id FROM routines WHERE project=? AND state='active' AND next<=? ORDER BY next,id LIMIT 8",
+      "SELECT id FROM routines WHERE project=? AND state='active' AND next<=?" +
+        this.filterMemory(!allowMemory) +
+        " ORDER BY next,id LIMIT 8",
       this.scope,
       now,
     );

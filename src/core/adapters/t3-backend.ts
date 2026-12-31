@@ -194,6 +194,25 @@ export class T3CodeBackend implements AgentExecutionBackend {
     if (this.session !== session) throw Error("T3 disconnected.");
     return raw;
   }
+  // Listing linked environments can probe other machines. Diagnostics only read help.
+  async countEnvironments(signal: AbortSignal) {
+    const generation = this.generation;
+    if (!this.cli || !this.state.capabilities.includes("environments"))
+      throw Error("Environment listing unavailable.");
+    delete this.state.linkedCount;
+    try {
+      const raw = await this.cli(["environment", "list", "--json"], signal);
+      const entries = z
+        .array(z.record(z.string(), z.unknown()))
+        .max(1024)
+        .parse(JSON.parse(raw));
+      signal.throwIfAborted();
+      if (generation !== this.generation) throw Error();
+      this.state.linkedCount = entries.length;
+    } catch {
+      throw Error("Could not verify linked environments.");
+    }
+  }
   async detectInstallation(signal: AbortSignal) {
     if (this.state.status === "disabled") return this.getHealth();
     if (!this.cli) this.cli = installedCli(this.home);

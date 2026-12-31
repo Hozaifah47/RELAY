@@ -869,3 +869,46 @@ describe("T3 launch recovery", () => {
     expect(leases.get(request.provider)).toEqual(replacement);
   });
 });
+
+it("checks environment capability without contacting linked devices, retaining only an approved count", async () => {
+  const { request: wire } = await import("../../src/shared/protocol");
+  const action = {
+    id: request.requestId,
+    op: "agentBackend",
+    args: { project: null, action: "environments" },
+  };
+  expect(wire.safeParse(action).success).toBe(false);
+  expect(wire.safeParse({ ...action, grant: "day" }).success).toBe(false);
+  expect(wire.safeParse({ ...action, grant: "once" }).success).toBe(true);
+  let listed = 0;
+  const cli: Cli = async (args) => {
+    switch (args.join(" ")) {
+      case "--help":
+        return "environment manage environments";
+      case "--version":
+        return "t3 0.1.18";
+      case "environment --help":
+        return "list show linked devices";
+      case "environment list --help":
+        return "--json";
+      case "environment list --json":
+        return ++listed === 1
+          ? '[{"label":"private-name"},{"address":"private-host"}]'
+          : "{}";
+      default:
+        throw Error("unexpected command");
+    }
+  };
+  const backend = new T3CodeBackend("", () => {}, cli);
+  const signal = new AbortController().signal;
+  await backend.detectInstallation(signal);
+  expect(backend.supports("environments")).toBe(true);
+  expect(listed).toBe(0);
+  await backend.countEnvironments(signal);
+  expect(backend.getHealth().linkedCount).toBe(2);
+  expect(JSON.stringify(backend.getHealth())).not.toContain("private-");
+  await expect(backend.countEnvironments(signal)).rejects.toThrow(
+    "Could not verify",
+  );
+  expect(backend.getHealth().linkedCount).toBeUndefined();
+});

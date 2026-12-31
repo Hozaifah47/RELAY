@@ -1,3 +1,6 @@
+import { randomUUID as presenceId } from "node:crypto";
+import { presenceReply } from "../shared/devices";
+import { eligible, localSample } from "./infrastructure/devices";
 import { T3CodeBackend } from "./adapters/t3-backend";
 import { codexAccounts } from "./adapters/codex-account";
 import { cliProviders } from "./adapters/cli-provider";
@@ -28,6 +31,7 @@ const port = process.parentPort;
 function start() {
   let firstSnapshot = true;
   const core = new Relay(process.argv[2], process.argv[3]);
+  core.devices.reconcileLocalCalls();
   const saved = core.rows(
     "SELECT value FROM settings WHERE key='companion' AND json_valid(value)",
   )[0]?.value;
@@ -98,14 +102,39 @@ function start() {
     workflows = queue.view();
     port.postMessage({ workflows, project: core.active?.id ?? null });
   }
+  let probe: { id: string; done: (ok: boolean) => void } | undefined;
+  function canRunMemory(cutoff: number) {
+    const device = core.devices.local;
+    if (!queue.memoryDue(cutoff)) return Promise.resolve(true);
+    if (device.state !== "enabled") return Promise.resolve(false);
+    if (!device.policy.idleSharing) return Promise.resolve(true);
+    if (agents.running || jobs.size) return Promise.resolve(false);
+    return new Promise<boolean>((resolve) => {
+      const id = presenceId();
+      const timer = setTimeout(() => {
+        probe = undefined;
+        resolve(false);
+      }, 1000);
+      probe = {
+        id,
+        done: (ok) => {
+          clearTimeout(timer);
+          probe = undefined;
+          resolve(ok);
+        },
+      };
+      port.postMessage({ presenceRequest: id });
+    });
+  }
   function arm() {
     clearTimeout(alarm);
     const delay = queue.delay();
     if (delay === null) return;
     alarm = setTimeout(() => {
       chain = chain
-        .then(() => {
-          if (queue.tick()) refreshQueue();
+        .then(async () => {
+          const cutoff = Date.now();
+          if (queue.tick(await canRunMemory(cutoff), cutoff)) refreshQueue();
           arm();
         })
         .catch(() => port.postMessage({ fatal: "storage" }));
@@ -164,6 +193,28 @@ function start() {
     });
   }
   port.on("message", ({ data }) => {
+    const presence = presenceReply.safeParse(data);
+    if (presence.success) {
+      if (probe?.id === presence.data.presenceReply) {
+        const { idleSeconds, onBattery } = presence.data;
+        const device = core.devices.local;
+        probe.done(
+          eligible(
+            device,
+            { ...localSample(process.argv[2]), idleSeconds, onBattery },
+            {
+              project: core.authority.project,
+              category: "maintenance",
+              memoryMB: 8,
+              durationSeconds: 1,
+              mode: device.policy.nightChecks ? "overnight" : "idle",
+            },
+            Date.now(),
+          ),
+        );
+      }
+      return;
+    }
     const ack = alertReceipt.safeParse(data);
     if (ack.success) {
       chain = chain
@@ -317,14 +368,16 @@ function start() {
               throw Error(
                 "Finish or stop agent work before changing connections.",
               );
-            if (action === "connect") {
+            if (action === "connect" || action === "environments") {
               if (gateway.state.localOnly || r.grant !== "once")
                 throw Error("Workspace access required.");
               for (const worker of ["owner", "T3"])
                 policy.guard("model", "probe", policy.project, worker);
               const timeout = setTimeout(() => controller.abort(), 90000);
               try {
-                await backend.connect(controller.signal);
+                if (action === "environments")
+                  await backend.countEnvironments(controller.signal);
+                else await backend.connect(controller.signal);
               } finally {
                 clearTimeout(timeout);
               }
@@ -725,7 +778,12 @@ function start() {
             session?.select();
             team?.select();
           }
-          if (previous !== policy.project || cmd.op.startsWith("routine")) {
+          if (cmd.op === "configureDevice") queue.resetCapacity();
+          if (
+            previous !== policy.project ||
+            cmd.op.startsWith("routine") ||
+            cmd.op === "configureDevice"
+          ) {
             workflows = queue.view();
             arm();
           }
@@ -783,6 +841,18 @@ function start() {
           result.team = team?.state;
           result.gateway = gateway.state;
           result.delegation = agents.state;
+          if (result.device) {
+            result.device.sample = {
+              ...result.device.sample,
+              tools: Object.keys(installed).filter(
+                (key) => installed[key as keyof typeof installed],
+              ),
+              providers: result.delegation.catalogs
+                .filter((c) => c.status === "ready")
+                .map((c) => c.provider)
+                .slice(0, 128),
+            };
+          }
           result.conversation = agents.chat.state;
           result.cli = cli.state;
           if (team?.state) result.teamHistory = team.history();

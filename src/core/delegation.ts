@@ -1353,7 +1353,13 @@ export class Delegation {
         throw new ModelError("policy");
       }
     };
+    const device = this.core.devices.local;
+    if (device.state !== "enabled")
+      throw Error("Team assignments are paused on this device.");
     return managedTeam({
+      devices: this.core.devices,
+      project: policy.project,
+      device,
       scheduling,
       bind: (handle) => {
         job.queue = handle;

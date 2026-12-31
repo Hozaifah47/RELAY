@@ -76,6 +76,9 @@ function identity({ provider, id }: Assignment) {
   return { provider, id };
 }
 type Options = {
+  devices?: import("./infrastructure/devices").DeviceRegistry;
+  project?: string;
+  device?: import("../shared/devices").Device;
   scheduling?: TeamScheduling;
   bind: (control?: (action: QueueAction) => void) => void;
   id: string;
@@ -220,7 +223,24 @@ export function managedTeam(options: Options): AgentAdapter {
         state.calls.push(record);
         let agent: AgentAdapter | undefined;
         let received = false;
+        const devices = options.devices;
+        let lease: import("./infrastructure/devices").DeviceLease | undefined;
         try {
+          if (devices) {
+            lease = devices.acquireCall(
+              JSON.stringify([
+                options.id,
+                stage,
+                step?.id ?? state.calls.length,
+              ]),
+              options.project ?? "local",
+              teamLimits.seconds,
+            );
+            if (!lease)
+              throw Error(
+                "Device paused or at capacity. Check team settings and available memory.",
+              );
+          }
           checkpoint();
           agent = await options.prepare(model, wire, tokens, signal, requestId);
           if (signal.aborted) {
@@ -302,6 +322,11 @@ export function managedTeam(options: Options): AgentAdapter {
               const result = editing ? sourceContent(answer) : answer;
               if (containsSecret(result))
                 throw new ModelError("sensitive content");
+              if (lease) {
+                const accepted = devices?.finish(lease);
+                lease = undefined;
+                if (!accepted) throw new ModelError("interrupted");
+              }
               delete record.waiting;
               record.status = "completed";
               return result;
@@ -323,6 +348,7 @@ export function managedTeam(options: Options): AgentAdapter {
             throw new TeamCallFailure(error, record);
           throw error;
         } finally {
+          if (lease) devices?.finish(lease);
           record.finished ??= Date.now();
           if (agent && active.delete(agent)) agent.close();
           if (!signal.aborted) checkpoint();
@@ -376,6 +402,7 @@ export function managedTeam(options: Options): AgentAdapter {
           signal,
           options.check,
           checkpoint,
+          options.device,
         );
         options.bind(queue.control);
         sync();

@@ -73,11 +73,17 @@ export async function inspectCli(cli: Cli, signal: AbortSignal) {
   const sub = async (name: string) =>
     has(name) ? cli([name, "--help"], signal) : "";
   const thread = await sub("thread"),
+    environment = await sub("environment"),
     workflow = await sub("workflow"),
     mcp = await sub("mcp"),
     status = await sub("status"),
     usage = await sub("usage");
   const capabilities: Capability[] = [];
+  if (
+    /\blist\s/.test(environment) &&
+    (await cli(["environment", "list", "--help"], signal)).includes("--json")
+  )
+    capabilities.push("environments");
   if (/\bstart\s/.test(thread) && /\bshow\s/.test(thread)) {
     const flags = await cli(["thread", "start", "--help"], signal);
     if (flags.includes("--json")) capabilities.push("threads");

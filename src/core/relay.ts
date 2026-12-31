@@ -50,6 +50,7 @@ export class Relay extends Store {
       )[0]?.value;
     return snapshot.parse({
       resources: this.resources(),
+      device: this.devices.view(),
       layout: saved
         ? layout.safeParse(JSON.parse(String(saved))).data
         : undefined,
@@ -77,6 +78,10 @@ export class Relay extends Store {
     signal = new AbortController().signal,
     grant?: "once" | "day",
   ): Promise<Snapshot> {
+    if (cmd.op === "configureDevice") {
+      this.devices.configure(this.devices.localId, cmd.args);
+      return this.view();
+    }
     if (cmd.op === "setSingleWorker") {
       this.run(
         "INSERT OR REPLACE INTO settings VALUES('singleWorker',?)",

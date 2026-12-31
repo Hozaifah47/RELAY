@@ -53,12 +53,16 @@ const chunk = z.object({
     .max(1),
   usage: z.object({ total_tokens: z.number().int().nonnegative() }).nullish(),
 });
+const proxyPrefix = "cliproxy+";
 export class CompatibleProvider implements AgentProvider {
   readonly initial: Catalog;
   readonly #key?: string;
+  readonly #proxy: boolean;
+  private readonly endpoint: string;
   get keyedApi() {
     return (
       this.initial.provider === "Compatible" &&
+      !this.#proxy &&
       !!this.#key &&
       /^[!-~]+$/.test(this.#key)
     );
@@ -68,10 +72,14 @@ export class CompatibleProvider implements AgentProvider {
       throw new ModelError("sensitive content");
   }
   constructor(
-    private endpoint: string,
+    address: string,
     key?: string,
     private http: typeof fetch = fetch,
   ) {
+    // A loopback proxy can forward text upstream. Keep it out of local and CLI routes.
+    this.#proxy = address.startsWith(proxyPrefix);
+    const endpoint = this.#proxy ? address.slice(proxyPrefix.length) : address;
+    this.endpoint = endpoint;
     const url = new URL(endpoint);
     const local = url.hostname === "127.0.0.1" || url.hostname === "[::1]";
     if (
@@ -81,12 +89,19 @@ export class CompatibleProvider implements AgentProvider {
       url.search ||
       url.hash ||
       url.pathname !== "/v1" ||
-      url.href !== endpoint
+      url.href !== endpoint ||
+      (this.#proxy &&
+        (!local ||
+          !url.port ||
+          url.port === "0" ||
+          url.port === "11434" ||
+          !key ||
+          !/^[!-~]{1,512}$/.test(key)))
     )
       throw Error("Invalid compatible model endpoint.");
     this.#key = key;
     this.initial = {
-      provider: local ? "Local" : "Compatible",
+      provider: local && !this.#proxy ? "Local" : "Compatible",
       endpoint,
       status: "unchecked",
       profile: true,
@@ -94,7 +109,11 @@ export class CompatibleProvider implements AgentProvider {
       limits: [],
     };
   }
-  private async request(path: string, signal: AbortSignal, body?: string) {
+  private async request(
+    path: "/models" | "/chat/completions",
+    signal: AbortSignal,
+    body?: string,
+  ) {
     const r = await this.http(this.endpoint + path, {
       method: body ? "POST" : "GET",
       body,
@@ -173,6 +192,7 @@ export class CompatibleProvider implements AgentProvider {
   create(model: Candidate): AgentAdapter {
     const control = new AbortController(),
       key = this.#key,
+      proxy = this.#proxy,
       request = this.request.bind(this);
     if (
       model.provider !== this.initial.provider ||
@@ -192,6 +212,8 @@ export class CompatibleProvider implements AgentProvider {
       async *runTurn(prompt, output): AsyncGenerator<AgentEvent> {
         if (output && model.provider !== "Local")
           throw new ModelError("policy");
+        if (proxy && key && prompt.includes(key))
+          throw new ModelError("sensitive content");
         const response = await request(
           "/chat/completions",
           control.signal,
@@ -199,6 +221,7 @@ export class CompatibleProvider implements AgentProvider {
             model: model.id,
             messages: [{ role: "user", content: prompt }],
             stream: true,
+            stream_options: proxy ? { include_usage: true } : undefined,
             max_tokens: 1024,
             temperature: output ? 0 : undefined,
             response_format: output?.schema
@@ -219,7 +242,10 @@ export class CompatibleProvider implements AgentProvider {
             yield { kind: "end", status: "completed" };
             return;
           }
-          const frame = chunk.parse(JSON.parse(data)),
+          const raw = JSON.parse(data);
+          if (proxy && raw?.error != null)
+            throw new ModelError("invalid response");
+          const frame = chunk.parse(raw),
             item = frame.choices[0];
           if (item) {
             if (

@@ -1,0 +1,17 @@
+# Optional. Supply a reviewed image digest and a private config outside this repo.
+services:
+  cliproxy:
+    image: "eceasy/cli-proxy-api@${CLIPROXY_DIGEST:?Set the verified sha256 digest}"
+    ports:
+      - "127.0.0.1:8317:8317"
+    volumes:
+      - type: bind
+        source: "${CLIPROXY_CONFIG:?Set the absolute private config file path}"
+        target: /CLIProxyAPI/config.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"

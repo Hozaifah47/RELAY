@@ -1,3 +1,4 @@
+import { presenceRequest } from "../shared/devices";
 import { t3Authorization } from "../shared/execution";
 import { randomUUID } from "node:crypto";
 import { activity, type Activity } from "../shared/companion";
@@ -40,6 +41,7 @@ const lost = "Relay Core stopped. Refresh to reconcile any interrupted action.";
 
 // Requests belong to exactly one child. A replacement only sees fresh user intents.
 export class CoreSupervisor {
+  presence?: () => { idleSeconds: number; onBattery: boolean };
   onWorkflows?: (update: ReturnType<typeof workflowUpdate.parse>) => void;
   notify?: (request: AlertRequest) => Promise<AlertOutcome>;
   onAuthorization?: (url: string) => void;
@@ -116,6 +118,20 @@ export class CoreSupervisor {
     this.current = child;
     child.on("message", (raw) => {
       if (this.current !== child || this.draining) return;
+      const presence = presenceRequest.safeParse(raw);
+      if (presence.success) {
+        let data;
+        try {
+          data = this.presence?.();
+        } catch {
+          data = undefined;
+        }
+        child.postMessage({
+          presenceReply: presence.data.presenceRequest,
+          ...data,
+        });
+        return;
+      }
       const login = t3Authorization.safeParse(raw);
       if (login.success) {
         this.onAuthorization?.(login.data.t3Authorize);

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.44 · 2027-01-01
+
+- Added persistent local device controls, memory reservations, opt-in idle checks and device admission for managed model calls.
+- Added host-side worker registration, heartbeat checks and fenced attempts. Remote dispatch remains disabled.
+- Shared capacity and cooldowns across verified account aliases. Added an optional CLIProxyAPI text route with explicit endpoint checks and no CLI bridge.
+
 ## 0.1.0-alpha.43 · 2027-01-01
 
 - Added request-ID lookup for lost T3 launch receipts on compatible, trusted transports. Explicit reconnect can check uncertain cancellation in the same process.

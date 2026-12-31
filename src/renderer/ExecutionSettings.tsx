@@ -93,6 +93,17 @@ export function ExecutionSettings({ data, run }: Controls) {
         >
           Run diagnostics
         </button>
+        {state.capabilities.includes("environments") && (
+          <button
+            disabled={!!pending || data.gateway?.localOnly !== false}
+            onClick={() => void change("environments")}
+          >
+            Check linked environments
+          </button>
+        )}
+        {state.linkedCount !== undefined && (
+          <small>Linked environments at last check · {state.linkedCount}</small>
+        )}
         {state.preference === "prefer-t3" &&
           (connected ||
             state.status === "authorization required" ||

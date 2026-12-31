@@ -68,6 +68,7 @@ const TeamPanel = __RELAY_ACCEPTANCE__
   : undefined;
 import { GraphMemory } from "./GraphMemory";
 import { Yggdrasil } from "./Yggdrasil";
+import { DeviceSettings } from "./DeviceSettings";
 import { CompanionPreferences } from "./CompanionSettings";
 import { Tools } from "./Tools";
 import { Routines } from "./Routines";
@@ -1912,6 +1913,7 @@ export function App() {
                   </small>
                 </>
               )}
+              <DeviceSettings data={data} run={run} />
               <CompanionPreferences data={data} run={run} busy={busy} />
               <Permissions data={data} run={run} />
               <h2>Folder permissions</h2>

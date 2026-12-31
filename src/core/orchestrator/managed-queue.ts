@@ -21,9 +21,17 @@ export function managedQueue(
   signal: AbortSignal,
   check: () => void,
   save: () => void,
+  device?: import("../../shared/devices").Device,
 ) {
   const registry = new AgentRegistry();
   const governor = new ResourceGovernor();
+  if (device) {
+    governor.budget.minAvailableMemoryMB = Math.max(
+      governor.budget.minAvailableMemoryMB,
+      device.policy.reserveMB,
+    );
+    governor.budget.maxLoadPerCore = device.policy.maxLoad;
+  }
   const ids = ["coder", "reviewer"] as const;
   const queue: NonNullable<Coordination["queue"]> = {
     manual: settings?.manual ?? false,
@@ -44,6 +52,7 @@ export function managedQueue(
     const remote = m.provider.startsWith("T3:");
     registry.register(
       agentRecord.parse({
+        deviceId: device?.id,
         agentId: ids[i],
         providerId: m.provider,
         accountId: remote ? m.provider.slice(3) : ids[i],
@@ -78,6 +87,8 @@ export function managedQueue(
   const capacity = () => {
     queue.capacity =
       queue.limit === 1 ||
+      device?.policy.maxWorkers === 1 ||
+      device?.policy.mode === "eco" ||
       queue.preference === "min-resource" ||
       governor.effectiveMaxConcurrency(
         queue.preference === "max-parallel" ? "max-parallel" : "balanced",

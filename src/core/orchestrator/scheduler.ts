@@ -1,3 +1,4 @@
+import type { DeviceRegistry, Demand } from "../infrastructure/devices";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { redact } from "../../shared/privacy";
@@ -126,6 +127,11 @@ export function selectAgentForTask(
         break;
     }
 
+    if (
+      agent.costClass === "metered" &&
+      (preference === "balanced" || preference === "min-resource")
+    )
+      score -= preference === "min-resource" ? 0.35 : 0.08;
     scored.push({ agent, modelId: model.id, score });
   }
 
@@ -157,6 +163,12 @@ export type TaskExecutor = (
 ) => Promise<TaskExecutionResult>;
 
 export type SchedulerCallbacks = {
+  devices?: DeviceRegistry;
+  permitRemote?: (
+    task: TaskNode,
+    agent: AgentRecord,
+    project: string,
+  ) => boolean;
   workspace?: (
     task: TaskNode,
     session: ExecutionSession,
@@ -319,10 +331,48 @@ export class ParallelScheduler {
       } else if (task.nextRetryAt !== undefined && task.nextRetryAt > time) {
         task.status = "waiting";
       } else {
+        task.readySince ??= time;
         task.status = "ready";
       }
     }
 
+    const devices = this.callbacks.devices;
+    const demand = (
+      task: TaskNode,
+      agent: AgentRecord,
+      memoryMB: number,
+    ): Demand | undefined => {
+      const id = agent.deviceId ?? devices?.localId;
+      if (task.deviceId && task.deviceId !== id) return;
+      const remote = id !== devices?.localId;
+      if (
+        remote &&
+        (!devices ||
+          needsWorkspace(task) ||
+          task.highImpactActions.length ||
+          this.callbacks.permitRemote?.(task, agent, graph.projectId) !== true)
+      )
+        return;
+      const mode = task.deviceMode ?? devices?.local.policy.mode;
+      if (
+        (mode === "manual" && (!task.deviceId || !task.preferredAgentId)) ||
+        (!devices && mode)
+      )
+        return;
+      return {
+        deviceId: id,
+        project: graph.projectId,
+        memoryMB,
+        category:
+          task.kind === "test" || task.requiredCapabilities.includes("test")
+            ? "testing"
+            : (task.category ?? "interactive"),
+        mode,
+        provider: remote ? agent.providerId : undefined,
+        localOnly: !remote,
+        durationSeconds: Math.ceil(task.timeoutMs / 1000),
+      };
+    };
     const launch = (
       task: TaskNode,
       selected: SelectedAgent,
@@ -330,10 +380,22 @@ export class ParallelScheduler {
     ) => {
       const { agent, modelId } = selected;
       const start = now();
-      if (!this.registry.acquire(agent.agentId, task.id, start, reservation))
+      const request = demand(task, agent, reservation.memoryMB);
+      if (!request) return;
+      const lease = devices?.acquire(
+        JSON.stringify([graph.projectId, graph.id, task.id]),
+        request,
+      );
+      if (devices && !lease) return;
+      if (!this.registry.acquire(agent.agentId, task.id, start, reservation)) {
+        if (lease) devices?.finish(lease);
         return;
+      }
+      delete task.readySince;
+      let settled = false;
       const session: ExecutionSession = {
         sessionId: randomUUID(),
+        ...(lease && { deviceId: lease.deviceId, attemptId: lease.id }),
         agentId: agent.agentId,
         providerId: agent.providerId,
         accountId: agent.accountId,
@@ -430,6 +492,13 @@ export class ParallelScheduler {
             )
           )
             throw Error("Invalid task result.");
+          if (lease) {
+            settled = true;
+            if (!devices?.finish(lease))
+              throw Error(
+                "Device attempt expired or lost authorization. Reconcile before retrying.",
+              );
+          }
           for (const m of messages) {
             if (
               m.toTaskId !== undefined &&
@@ -495,7 +564,8 @@ export class ParallelScheduler {
           combined.removeEventListener("abort", abort);
           const end = now();
           session.finishedAt = task.finishedAt = end;
-          const release = () =>
+          const release = () => {
+            if (lease && !settled) devices?.finish(lease);
             this.registry.release(
               agent.agentId,
               task.id,
@@ -507,6 +577,7 @@ export class ParallelScheduler {
               undefined,
               session.sessionId,
             );
+          };
           // An executor ignoring Stop must not free its account or resource slots prematurely.
           if (execution && combined.aborted)
             void execution.then(release, release);
@@ -558,9 +629,18 @@ export class ParallelScheduler {
         const time = now();
         this.registry.resetUsageCooldowns(time);
         for (const id of order) check(byId.get(id)!, time);
+        const at = now();
+        const rank = (t: TaskNode) =>
+          t.priority * 2 +
+          (t.category === "interactive"
+            ? 1
+            : t.category === "background"
+              ? -1
+              : 0) +
+          Math.floor(Math.max(0, at - (t.readySince ?? at)) / 60000);
         const ready = graph.tasks
           .filter((t) => t.status === "ready")
-          .sort((a, b) => b.priority - a.priority);
+          .sort((a, b) => rank(b) - rank(a));
         for (const task of ready) {
           if (signal.aborted || this.paused) break;
           check(task, now());
@@ -576,14 +656,24 @@ export class ParallelScheduler {
             task.estimatedMemoryMB +
             Math.max(agent.estimatedMemoryMB, model.estimatedMemoryMB);
           const sample = this.governor.sample();
+          const deviceMode = task.deviceMode ?? devices?.local.policy.mode;
           const selected = selectAgentForTask(
             this.registry,
             task,
-            graph.preference,
+            deviceMode === "quality"
+              ? "quality"
+              : deviceMode === "eco"
+                ? "min-resource"
+                : deviceMode === "parallel"
+                  ? "max-parallel"
+                  : graph.preference,
             new Set(),
             now(),
-            (agent, model) =>
-              this.governor.canLaunch(
+            (agent, model) => {
+              const request = demand(task, agent, memory(agent, model));
+              if (!request || (devices && !devices.select(request)))
+                return false;
+              return this.governor.canLaunch(
                 {
                   ...active,
                   isLocal: agent.isLocal || model.isLocal,
@@ -592,7 +682,8 @@ export class ParallelScheduler {
                   mode: graph.mode,
                 },
                 sample,
-              ),
+              );
+            },
           );
           if (!selected) continue;
           const model = selected.agent.models.find(

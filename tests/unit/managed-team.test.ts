@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ResourceGovernor } from "../../src/core/orchestrator/resources";
+import * as devices from "../../src/core/infrastructure/devices";
 import { Delegation } from "../../src/core/delegation";
 import { ModelError } from "../../src/core/adapters/model";
 import { Relay } from "../../src/core/relay";
@@ -48,6 +49,7 @@ let sent: (Input & { provider: string })[],
   closed: number;
 let respond: (input: Input) => string;
 let catalogs: Catalog[];
+let freeMB: number;
 function adapter(initial: Catalog): AgentProvider {
   return {
     initial,
@@ -106,6 +108,17 @@ const normal = (input: Input) => {
   return input.stage === "repair" ? "fixed" : "first draft";
 };
 beforeEach(() => {
+  freeMB = 4096;
+  vi.spyOn(devices, "localSample").mockImplementation(() => ({
+    os: "linux",
+    arch: "x64",
+    cores: 8,
+    totalMB: 8192,
+    freeMB,
+    load: 0.2,
+    providers: [],
+    tools: [],
+  }));
   vi.spyOn(ResourceGovernor.prototype, "sample").mockReturnValue({
     totalMemoryMB: 8192,
     availableMemoryMB: 4096,
@@ -306,6 +319,50 @@ it("attributes an unavailable reviewer to its own catalog", async () => {
   expect(agents.state.catalogs.map((c) => c.models.length)).toEqual([1, 0]);
   expect(t.output).toBe("");
 });
+const stages = [
+  "plan",
+  "work",
+  "work",
+  "work",
+  "combine",
+  "review",
+  "repair",
+  "review",
+];
+it.each([
+  { after: 0, condition: "low memory" },
+  { after: 1, condition: "disabled" },
+  { after: 2, condition: "draining" },
+  { after: 3, condition: "disabled" },
+  { after: 4, condition: "low memory" },
+  { after: 5, condition: "disabled" },
+  { after: 6, condition: "draining" },
+  { after: 7, condition: "low memory" },
+] as const)(
+  "blocks the next managed call on $condition after $after replies",
+  async ({ after, condition }) => {
+    core.run("INSERT INTO settings VALUES('singleWorker','1')");
+    const task = await agents.preview(draft, signal);
+    function restrictDevice() {
+      if (condition === "low memory")
+        freeMB = core.devices.local.policy.reserveMB;
+      else core.devices.configure(core.devices.localId, { state: condition });
+    }
+    if (after === 0) restrictDevice();
+    respond = (input) => {
+      if (sent.length === after) restrictDevice();
+      return normal(input);
+    };
+    await run(task);
+    expect(task.status).toBe("failed");
+    expect(sent.map((call) => call.stage)).toEqual(stages.slice(0, after));
+    expect(task.coordination?.calls.at(-1)).toMatchObject({
+      stage: stages[after],
+      status: "failed",
+    });
+    expect(core.devices.view().active).toBe(0);
+  },
+);
 it.each([1, 2])(
   "routes dependencies, reviews and repairs with %i workers",
   async (limit) => {
@@ -321,16 +378,8 @@ it.each([1, 2])(
     });
     expect(peak).toBe(limit);
     expect(closed).toBe(8);
-    expect(sent.map((s) => s.stage)).toEqual([
-      "plan",
-      "work",
-      "work",
-      "work",
-      "combine",
-      "review",
-      "repair",
-      "review",
-    ]);
+    expect(sent.map((s) => s.stage)).toEqual(stages);
+    expect(core.devices.view().active).toBe(0);
     expect(sent[2].provider).toBe("OpenCode");
     expect(sent[3].prerequisites).toEqual([
       { id: "Design", result: "Result for Choose an algorithm" },
@@ -567,6 +616,7 @@ it("cancels both active workers and recovers the interrupted receipt without rep
   const task = await agents.preview(draft, signal);
   await agents.dispatch(task.id, task.digest, signal, undefined, peer);
   await vi.waitFor(() => expect(active).toBe(2));
+  expect(core.devices.view().active).toBe(2);
   const running = core.rows("SELECT payload FROM model_receipts")[0].payload;
   const another = await agents.preview(draft, signal);
   await expect(
@@ -574,6 +624,7 @@ it("cancels both active workers and recovers the interrupted receipt without rep
   ).rejects.toThrow("Worker limit");
   agents.cancel(task.id);
   await vi.waitFor(() => expect(active).toBe(0));
+  await vi.waitFor(() => expect(core.devices.view().active).toBe(0));
   expect(closed).toBe(3);
   expect(task.status).toBe("cancelled");
   core.run("UPDATE model_receipts SET payload=?", running);

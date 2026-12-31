@@ -17,6 +17,7 @@ import { checkLines } from "../shared/source-check";
 import {
   app,
   BrowserWindow,
+  powerMonitor,
   Notification,
   dialog,
   ipcMain,
@@ -162,6 +163,10 @@ async function openWindow() {
   } catch {
     unavailable = true;
   }
+  supervisor.presence = () => ({
+    idleSeconds: powerMonitor.getSystemIdleTime(),
+    onBattery: powerMonitor.isOnBatteryPower(),
+  });
   supervisor.onActivity = (status) => {
     if (ember?.available) ember.update(status);
   };
@@ -249,7 +254,11 @@ async function openWindow() {
         toolGeneration++;
         supervisor.onAuthorization = undefined;
       }
-      if (cmd.op === "agentBackend" && cmd.args.action === "connect") {
+      if (
+        cmd.op === "agentBackend" &&
+        (cmd.args.action === "connect" || cmd.args.action === "environments")
+      ) {
+        const listing = cmd.args.action === "environments";
         if (connecting) throw Error("Sign-in already in progress.");
         connecting = true;
         const revision = toolGeneration;
@@ -266,16 +275,24 @@ async function openWindow() {
             throw Error("Enable workspace model requests in Agents first.");
           const approval = await ask({
             type: "question",
-            message: "Connect RELAY to local T3 Code?",
-            detail:
-              "Check the provider catalog. Choose read access in the browser. No task will be sent. RELAY keeps this login in memory until you disconnect or quit.",
-            buttons: ["Cancel", "Connect through T3"],
+            message: listing
+              ? "Check linked T3 environments?"
+              : "Connect RELAY to local T3 Code?",
+            detail: listing
+              ? "T3 may contact linked machines to check availability. RELAY keeps only the count. No task or project will be sent."
+              : "Check the provider catalog. Choose read access in the browser. No task will be sent. RELAY keeps this login in memory until you disconnect or quit.",
+            buttons: [
+              "Cancel",
+              listing ? "Check environments" : "Connect through T3",
+            ],
             cancelId: 0,
             defaultId: 0,
           });
           checkCaller();
           if (approval.response !== 1 || revision !== toolGeneration)
             throw Error("Connection cancelled.");
+          if (listing)
+            return await supervisor.invoke({ ...cmd, grant: "once" });
           supervisor.onAuthorization = (login) => {
             supervisor.onAuthorization = undefined;
             try {

@@ -28,6 +28,14 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 
 ## Managed orchestration dependency queue
 
+See the [distributed infrastructure checklist](INFRASTRUCTURE.md) for the active implementation and release gates.
+
+- [x] Persist device policies, check managed calls, gate scheduled memory and test verified account aliases with simulated workers.
+- [x] Reclaim abandoned local coordinator slots when the previous process is confirmed gone and display slot counts in Settings.
+- [ ] Reconcile outstanding provider and remote leases against independently confirmed terminal outcomes.
+- [ ] Verify a restricted remote worker transport, then enable pairing and remote dispatch only for explicitly authorized projects.
+- [ ] Verify overlapping authenticated T3 executions with independent account evidence before enabling live automation.
+
 - [x] [Verify alpha.43 recovery and packaged desktop](STATUS.md#1-january-2027--reconnect-without-replaying-a-t3-launch) with the one-worker queue on a constrained host.
 
 - [x] [Verify alpha.42 on clean main](STATUS.md#31-december-2026--managed-assignments-and-automatic-local-sessions) with local repair, receipt recovery, installed desktop checks and reproducible packaging.
