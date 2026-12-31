@@ -1,3 +1,14 @@
+# RELAY · alpha.44 candidate
+
+## 1 January 2027 · Device admission and optional gateway
+
+Candidate `899b95902b53ffbd880a1badb58753e2a56f86b2` on `feat/device-scheduling` adds the [device registry](../src/core/infrastructure/devices.ts), [Settings](../src/renderer/DeviceSettings.tsx), [managed call admission](../src/core/managed-team.ts), [T3 environment check](../src/core/adapters/t3-backend.ts), [verified account aliases](../src/core/orchestrator/registry.ts) and [gateway configuration](CLIPROXY.md). The [infrastructure checklist](INFRASTRUCTURE.md) tracks the remaining gates.
+
+- An intermediate build passed 609 unit tests, both team and ObjectGraph benchmarks, 24 foundation checks and 48 desktop tests on private X11. Three conditional skips covered packaged startup and two display configurations. The managed team used installed CLI programs with scripted replies and the one-worker setting. Fixture benchmark concurrency peaked at two.
+- The subsequent five-file focused run passed 152 tests covering managed calls, devices, T3, workflows and identities. The revised code adds local slot recovery and native consent for the linked environment count. Repeat full acceptance against the candidate before integration. Keep alpha.43 installed until the package passes.
+- T3 reported no linked environments. No live remote worker, gateway or concurrent authenticated RELAY dispatch was verified. Code belongs to the active Codex account. Antigravity owns test execution and independent review. The refreshed catalog did not offer Neon for assignment decisions.
+- Resume with the [dependency queue](ROADMAP.md#managed-orchestration-dependency-queue). Confirm outstanding acceptance work has ended before launching another suite. Use GPT-6.3 Astra High for provider isolation and Low for routine review.
+
 # RELAY · alpha.43
 
 ## 1 January 2027 · Reconnect without replaying a T3 launch
