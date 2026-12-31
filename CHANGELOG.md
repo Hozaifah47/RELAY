@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added host-level sandboxed multi-file executor (`createSandboxedMultiFileExecutor`) and reviewed branch preview, apply, and rollback APIs (`previewValidatedBranches`, `applyValidatedBranches`, `rollbackAppliedBranches`) with literal pathspecs, symlink/hardlink/ignore/prefix-collision guards, atomic rollback on failure, owner-ref-bound review digests, and strict first-parent rollback verification.
 - T3 diagnostics explain missing execution safeguards. New launches require request lookup, scoped reads and run-specific cancellation. Previously identified runs can still be checked through a trusted transport.
 
 ## 0.1.0-alpha.45 · 2027-01-01

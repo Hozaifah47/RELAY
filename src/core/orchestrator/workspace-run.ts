@@ -16,6 +16,8 @@ import type { ResourceGovernor } from "./resources";
 
 type WorkspaceRun = {
   devices?: SchedulerCallbacks["devices"];
+  manager?: GitWorktreeManager;
+  worktrees?: WorktreeRecord[];
   graph: TaskGraph;
   registry: AgentRegistry;
   governor: ResourceGovernor;
@@ -44,8 +46,11 @@ export async function runWorkspaceGraph(run: WorkspaceRun) {
     )
   )
     throw Error("Review a fresh plan and commit before starting.");
-  const manager = new GitWorktreeManager();
-  const worktrees: WorktreeRecord[] = [];
+  if (run.worktrees?.length) {
+    throw Error("Expected an empty worktrees array.");
+  }
+  const manager = run.manager ?? new GitWorktreeManager();
+  const worktrees: WorktreeRecord[] = run.worktrees ?? [];
   const scheduler = new ParallelScheduler(run.registry, run.governor, {
     devices: run.devices,
     onSave: (snapshot, sessions, messages) => {

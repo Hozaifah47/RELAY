@@ -1,16 +1,27 @@
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
+  closeSync,
+  constants,
   existsSync,
+  fstatSync,
+  fsyncSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
+  readFileSync,
   realpathSync,
+  renameSync,
+  rmSync,
   rmdirSync,
   statSync,
   unlinkSync,
+  writeSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
+import { containsSecret } from "../../shared/privacy";
 import {
   integrationConflict,
   worktreeRecord,
@@ -58,10 +69,203 @@ const SAFE_PREFIX_RE = /^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$/;
 const SAFE_TASK_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const SAFE_BRANCH_RE = /^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$/;
 
+const FULL_OID_RE = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
+const MAX_EDIT_FILES = 32;
+const MAX_EDIT_FILE_BYTES = 256 * 1024;
+const MAX_EDIT_BATCH_BYTES = 2 * 1024 * 1024;
+const MAX_PREVIEW_DIFF_BYTES = 64 * 1024;
+const GIT_OP_MARKERS = [
+  "MERGE_HEAD",
+  "REBASE_HEAD",
+  "CHERRY_PICK_HEAD",
+  "REVERT_HEAD",
+  "BISECT_LOG",
+];
+
+function truncateUtf8(
+  text: string,
+  maxBytes: number,
+): {
+  text: string;
+  truncated: boolean;
+} {
+  const buf = Buffer.from(text, "utf8");
+  if (buf.length <= maxBytes) return { text, truncated: false };
+  let end = maxBytes;
+  // Back up over UTF-8 continuation bytes so we never split a codepoint.
+  while (end > 0 && (buf[end] & 0xc0) === 0x80) end--;
+  return { text: buf.subarray(0, end).toString("utf8"), truncated: true };
+}
+
+function assertNoPrefixCollision(paths: string[]): void {
+  const sorted = [...paths].sort();
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const a = sorted[i];
+    const b = sorted[i + 1];
+    if (b.startsWith(a + "/")) {
+      throw Error(`Conflicting file and directory paths: "${a}" and "${b}".`);
+    }
+  }
+}
+
+export type WorktreeFileEdit =
+  | { path: string; content: string; delete?: false }
+  | { path: string; delete: true; content?: undefined };
+
+export type BranchFileChange = {
+  path: string;
+  status: "added" | "modified" | "deleted" | "changed";
+};
+
+export type BranchRefSummary = {
+  taskId: string;
+  branch: string;
+  head: string;
+};
+
+export type BranchApplyPreview = {
+  graphId: string;
+  ownerRef: string;
+  baseCommit: string;
+  combinedTree: string;
+  changedFiles: string[];
+  files: BranchFileChange[];
+  branches: BranchRefSummary[];
+  diff: string;
+  truncated: boolean;
+  reviewDigest: string;
+};
+
+export type BranchApplyResult = {
+  graphId: string;
+  previousHead: string;
+  appliedCommit: string;
+  reviewDigest: string;
+  changedFiles: string[];
+  branches: BranchRefSummary[];
+  cleaned: string[];
+};
+
 export type GitWorktreeManagerOptions = {
   timeoutMs?: number;
   maxBuffer?: number;
 };
+
+function assertSafeEditPath(raw: string): string {
+  const path = normalizeRelPath(raw);
+  if (
+    !path ||
+    isAbsolute(path) ||
+    path.startsWith("/") ||
+    path.endsWith("/") ||
+    /[\0-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(path)
+  ) {
+    throw Error("Invalid relative edit path.");
+  }
+  const parts = path.split("/");
+  if (
+    parts.length > 16 ||
+    parts.some(
+      (part) =>
+        !part || part === "." || part === ".." || part.toLowerCase() === ".git",
+    )
+  ) {
+    throw Error("Edit path escapes allowed workspace directory.");
+  }
+  return parts.join("/");
+}
+
+function pathAllowed(file: string, allowedPaths: string[]): boolean {
+  return allowedPaths.some((raw) => {
+    const allowed = assertSafeEditPath(raw);
+    return file === allowed || file.startsWith(allowed + "/");
+  });
+}
+
+function assertNoSymlinkPath(
+  root: string,
+  relPath: string,
+  mode: "write" | "delete",
+): { target: string; existingMode?: number } {
+  const parts = relPath.split("/");
+  let current = root;
+  for (let i = 0; i < parts.length - 1; i++) {
+    current = join(current, parts[i]);
+    const st = lstatSync(current, { throwIfNoEntry: false });
+    if (st && !st.isDirectory()) {
+      throw Error("Edit path traverses a non-directory or symlink.");
+    }
+  }
+  const target = join(current, parts[parts.length - 1]);
+  const st = lstatSync(target, { throwIfNoEntry: false });
+  if (mode === "delete") {
+    if (!st || !st.isFile() || st.nlink !== 1) {
+      throw Error("Delete target must be a regular unlinked file.");
+    }
+    return { target, existingMode: st.mode & 0o777 };
+  }
+  if (st && (!st.isFile() || st.nlink !== 1)) {
+    throw Error("Write target must be a regular file without links.");
+  }
+  return { target, existingMode: st ? st.mode & 0o777 : undefined };
+}
+
+function writeFileAtomically(
+  target: string,
+  content: string,
+  mode: number,
+): void {
+  const dir = dirname(target);
+  const temp = join(dir, `.relay-tmp-${randomBytes(6).toString("hex")}`);
+  const fd = openSync(
+    temp,
+    constants.O_WRONLY |
+      constants.O_CREAT |
+      constants.O_EXCL |
+      constants.O_NOFOLLOW,
+    mode,
+  );
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile()) throw Error("Temporary write target is invalid.");
+    const bytes = Buffer.from(content, "utf8");
+    let written = 0;
+    while (written < bytes.length) {
+      written += writeSync(fd, bytes, written, bytes.length - written);
+    }
+    fsyncSync(fd);
+  } catch (error) {
+    closeSync(fd);
+    if (existsSync(temp)) unlinkSync(temp);
+    throw error;
+  }
+  closeSync(fd);
+  try {
+    renameSync(temp, target);
+  } catch (error) {
+    if (existsSync(temp)) unlinkSync(temp);
+    throw error;
+  }
+}
+
+function parseNameStatusZ(output: string): BranchFileChange[] {
+  const tokens = output.split("\0").filter(Boolean);
+  const files: BranchFileChange[] = [];
+  for (let i = 0; i + 1 < tokens.length; i += 2) {
+    const code = tokens[i];
+    const path = normalizeRelPath(tokens[i + 1]);
+    const status = code.startsWith("A")
+      ? "added"
+      : code.startsWith("D")
+        ? "deleted"
+        : code.startsWith("M")
+          ? "modified"
+          : "changed";
+    files.push({ path, status });
+  }
+  files.sort((a, b) => a.path.localeCompare(b.path));
+  return files;
+}
 
 function normalizeRelPath(raw: string): string {
   if (
@@ -208,41 +412,54 @@ export class GitWorktreeManager {
     this.maxBuffer = options.maxBuffer ?? DEFAULT_MAX_BUFFER;
   }
 
-  private async git(args: string[], index?: string): Promise<string> {
-    const result = await execFileAsync(
-      "git",
-      [
-        "--no-replace-objects",
-        "--no-optional-locks",
-        "-c",
-        "core.hooksPath=/dev/null",
-        "-c",
-        "core.fsmonitor=false",
-        "-c",
-        "submodule.recurse=false",
-        "-c",
-        "gc.auto=0",
-        ...args,
-      ],
-      {
-        env: {
-          PATH: "/usr/bin:/bin",
-          GIT_CONFIG_NOSYSTEM: "1",
-          GIT_CONFIG_GLOBAL: "/dev/null",
-          GIT_ALLOW_PROTOCOL: "",
-          GIT_TERMINAL_PROMPT: "0",
-          GIT_AUTHOR_NAME: "RELAY",
-          GIT_AUTHOR_EMAIL: "relay@localhost",
-          GIT_COMMITTER_NAME: "RELAY",
-          GIT_COMMITTER_EMAIL: "relay@localhost",
-          ...(index ? { GIT_INDEX_FILE: index } : {}),
-        },
-        timeout: this.timeoutMs,
-        maxBuffer: this.maxBuffer,
-        encoding: "utf8",
-        windowsHide: true,
+  private async git(
+    args: string[],
+    index?: string,
+    options?: { input?: string; literalPathspecs?: boolean },
+  ): Promise<string> {
+    const gitArgs = [
+      "--no-replace-objects",
+      "--no-optional-locks",
+      "-c",
+      "core.hooksPath=/dev/null",
+      "-c",
+      "core.fsmonitor=false",
+      "-c",
+      "submodule.recurse=false",
+      "-c",
+      "gc.auto=0",
+      ...args,
+    ];
+    const execOptions = {
+      env: {
+        PATH: "/usr/bin:/bin",
+        GIT_CONFIG_NOSYSTEM: "1",
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_ALLOW_PROTOCOL: "",
+        ...(options?.literalPathspecs === false
+          ? {}
+          : { GIT_LITERAL_PATHSPECS: "1" }),
+        GIT_TERMINAL_PROMPT: "0",
+        GIT_AUTHOR_NAME: "RELAY",
+        GIT_AUTHOR_EMAIL: "relay@localhost",
+        GIT_COMMITTER_NAME: "RELAY",
+        GIT_COMMITTER_EMAIL: "relay@localhost",
+        ...(index ? { GIT_INDEX_FILE: index } : {}),
       },
-    );
+      timeout: this.timeoutMs,
+      maxBuffer: this.maxBuffer,
+      encoding: "utf8" as const,
+      windowsHide: true,
+    };
+    if (options?.input !== undefined) {
+      return new Promise<string>((resolve, reject) => {
+        const child = execFile("git", gitArgs, execOptions, (error, stdout) =>
+          error ? reject(error) : resolve(stdout),
+        );
+        child.stdin?.on("error", () => {}).end(options.input);
+      });
+    }
+    const result = await execFileAsync("git", gitArgs, execOptions);
     return result.stdout;
   }
 
@@ -486,16 +703,36 @@ export class GitWorktreeManager {
     return sorted;
   }
 
-  // Combine disjoint task trees using a private index. Neither the owner's index
-  // nor any source branch is a merge target. No merge drivers or hooks are run.
-  async withCombinedWorktree<T>(
+  private async assertNoGitOperation(repo: string): Promise<void> {
+    const gitDir = (
+      await this.git(["-C", repo, "rev-parse", "--absolute-git-dir"])
+    ).trimEnd();
+    for (const marker of GIT_OP_MARKERS) {
+      if (existsSync(join(gitDir, marker))) {
+        throw Error(`Repository has an in-progress Git operation (${marker}).`);
+      }
+    }
+  }
+
+  private async verifySnapshots(
     records: WorktreeRecord[],
-    validate: (cwd: string) => Promise<T>,
-  ): Promise<T> {
+    requireInspected = true,
+  ): Promise<{
+    repo: string;
+    baseCommit: string;
+    snapshots: (Ownership & { head: string })[];
+  }> {
+    const seenRecords = new Set<WorktreeRecord>();
+    const seenTaskIds = new Set<string>();
     const snapshots: (Ownership & { head: string })[] = [];
     for (const record of records) {
+      if (seenRecords.has(record) || seenTaskIds.has(record.taskId)) {
+        throw Error(`Duplicate worktree record for task "${record.taskId}".`);
+      }
+      seenRecords.add(record);
+      seenTaskIds.add(record.taskId);
       const snapshot = await this.check(record);
-      if (inspected.get(record) !== snapshot.head)
+      if (requireInspected && inspected.get(record) !== snapshot.head)
         throw Error("Task changed since inspection.");
       if (await this.status(snapshot.path))
         throw Error("Commit task changes before validation.");
@@ -510,27 +747,297 @@ export class GitWorktreeManager {
     ) {
       throw Error("Worktrees must share the current owner base.");
     }
+    return { repo, baseCommit, snapshots };
+  }
+
+  private async buildCombinedTree(
+    repo: string,
+    baseCommit: string,
+    snapshots: (Ownership & { head: string })[],
+    index: string,
+  ): Promise<string> {
+    const run = (...args: string[]) => this.git(["-C", repo, ...args], index);
+    await run("read-tree", baseCommit);
+    let tree = baseCommit;
+    for (const { head } of snapshots) {
+      await run(
+        "read-tree",
+        "-i",
+        "-m",
+        "--aggressive",
+        baseCommit,
+        tree,
+        head,
+      );
+      tree = (await run("write-tree")).trim();
+    }
+    return tree;
+  }
+
+  // Apply a bounded, pre-validated batch of multi-file edits inside an owned
+  // task worktree and commit them without touching the owner checkout.
+  async stageAndCommitEdits(
+    record: WorktreeRecord,
+    edits: WorktreeFileEdit[],
+    options: {
+      allowedPaths: string[];
+      message: string;
+    },
+  ): Promise<{ head: string; changedFiles: string[] }> {
+    if (["integrated", "cleaned", "preserved"].includes(record.status)) {
+      throw Error(`Cannot edit worktree in status "${record.status}".`);
+    }
+    const { path } = await this.check(record);
+    if (await this.status(path)) {
+      throw Error("Task worktree must be clean before applying edits.");
+    }
+    if (!options.allowedPaths.length) {
+      throw Error("Task must declare approved touchedPaths.");
+    }
+    if (!edits.length || edits.length > MAX_EDIT_FILES) {
+      throw Error(`Edits must contain 1 to ${MAX_EDIT_FILES} files.`);
+    }
+    const message =
+      options.message
+        .replace(/[\0\r\n]+/g, " ")
+        .trim()
+        .slice(0, 160) || "RELAY task edits";
+    if (containsSecret(message)) {
+      throw Error("Sensitive content blocked in commit message.");
+    }
+    const seen = new Set<string>();
+    let totalBytes = 0;
+    const normalized = edits.map((edit) => {
+      const relPath = assertSafeEditPath(edit.path);
+      if (seen.has(relPath)) throw Error(`Duplicate edit path: "${relPath}".`);
+      seen.add(relPath);
+      if (!pathAllowed(relPath, options.allowedPaths)) {
+        throw Error(`Edit path "${relPath}" exceeds approved touchedPaths.`);
+      }
+      if (edit.delete) {
+        const checked = assertNoSymlinkPath(path, relPath, "delete");
+        return { relPath, delete: true as const, ...checked };
+      }
+      if (typeof edit.content !== "string") {
+        throw Error(`Edit content for "${relPath}" must be UTF-8 text.`);
+      }
+      if (edit.content.includes("\0")) {
+        throw Error(`Binary content rejected for "${relPath}".`);
+      }
+      if (containsSecret(edit.content)) {
+        throw Error(`Sensitive content blocked for "${relPath}".`);
+      }
+      const bytes = Buffer.byteLength(edit.content, "utf8");
+      if (bytes > MAX_EDIT_FILE_BYTES) {
+        throw Error(`Edit for "${relPath}" exceeds maximum file size.`);
+      }
+      totalBytes += bytes;
+      if (totalBytes > MAX_EDIT_BATCH_BYTES) {
+        throw Error("Edit batch exceeds maximum total size.");
+      }
+      const checked = assertNoSymlinkPath(path, relPath, "write");
+      return {
+        relPath,
+        delete: false as const,
+        content: edit.content,
+        ...checked,
+      };
+    });
+    assertNoPrefixCollision([...seen]);
+
+    // Reject .gitignore'd write targets before touching disk.
+    const writeTargets = normalized
+      .filter((item) => !item.delete)
+      .map((item) => item.relPath);
+    if (writeTargets.length) {
+      let ignored = "";
+      try {
+        ignored = await this.git(
+          ["-C", path, "check-ignore", "--no-index", "-z", "--stdin"],
+          undefined,
+          { input: writeTargets.join("\0") + "\0", literalPathspecs: false },
+        );
+      } catch (err) {
+        const code = (err as { code?: number }).code;
+        // check-ignore exits 1 when no paths are ignored.
+        if (code !== 1) throw err;
+      }
+      if (ignored) {
+        const firstIgnored = ignored.split("\0").filter(Boolean)[0];
+        throw Error(`Edit target "${firstIgnored}" is ignored by Git.`);
+      }
+    }
+
+    // Snapshot existing files and created dirs so any failure leaves the
+    // worktree clean and unchanged.
+    const backups: { target: string; mode: number; content: Buffer }[] = [];
+    const createdFiles: string[] = [];
+    const createdDirs: string[] = [];
+    const writePaths: string[] = [];
+    const deletePaths: string[] = [];
+    const ensureParentDirs = (target: string) => {
+      const missing: string[] = [];
+      let cur = dirname(target);
+      while (!existsSync(cur) && cur !== path && cur.startsWith(path + "/")) {
+        missing.unshift(cur);
+        cur = dirname(cur);
+      }
+      for (const dir of missing) {
+        mkdirSync(dir, { mode: 0o755 });
+        createdDirs.push(dir);
+      }
+    };
+    const restoreSnapshot = async () => {
+      for (const file of createdFiles) {
+        try {
+          if (existsSync(file)) unlinkSync(file);
+        } catch {
+          // Best-effort rollback.
+        }
+      }
+      for (const backup of backups) {
+        try {
+          ensureParentDirs(backup.target);
+          writeFileAtomically(
+            backup.target,
+            backup.content.toString("utf8"),
+            backup.mode,
+          );
+        } catch {
+          // Best-effort rollback.
+        }
+      }
+      for (const dir of createdDirs.reverse()) {
+        try {
+          rmdirSync(dir);
+        } catch {
+          // Directory may no longer be empty or already removed.
+        }
+      }
+      try {
+        await this.git(["-C", path, "reset", "-q", "HEAD"]);
+      } catch {
+        // Best-effort index rollback.
+      }
+    };
+
+    try {
+      for (const item of normalized) {
+        if (item.delete) {
+          backups.push({
+            target: item.target,
+            mode: item.existingMode ?? 0o644,
+            content: readFileSync(item.target),
+          });
+          unlinkSync(item.target);
+          deletePaths.push(item.relPath);
+        } else {
+          if (item.existingMode !== undefined) {
+            backups.push({
+              target: item.target,
+              mode: item.existingMode,
+              content: readFileSync(item.target),
+            });
+          } else {
+            createdFiles.push(item.target);
+          }
+          ensureParentDirs(item.target);
+          const parent = dirname(item.target);
+          const realParent = realpathSync(parent);
+          assertWithinRoot(
+            join(realParent, item.relPath.split("/").pop()!),
+            path,
+            "Edit target",
+          );
+          writeFileAtomically(
+            item.target,
+            item.content,
+            item.existingMode ?? 0o644,
+          );
+          writePaths.push(item.relPath);
+        }
+      }
+
+      if (writePaths.length) {
+        await this.git(["-C", path, "add", "--", ...writePaths]);
+      }
+      if (deletePaths.length) {
+        await this.git([
+          "-C",
+          path,
+          "rm",
+          "--cached",
+          "--ignore-unmatch",
+          "--",
+          ...deletePaths,
+        ]);
+      }
+
+      const dirtyAfterStage = parsePorcelainStatusZ(await this.status(path));
+      if (dirtyAfterStage.some((file) => !seen.has(file))) {
+        throw Error("Unexpected changes detected outside approved edits.");
+      }
+      const stagedDiff = (
+        await this.git([
+          "-C",
+          path,
+          "diff",
+          "--cached",
+          "--no-renames",
+          "--name-only",
+          "-z",
+          "--",
+        ])
+      )
+        .split("\0")
+        .filter(Boolean);
+      if (stagedDiff.length) {
+        await this.git([
+          "-C",
+          path,
+          "-c",
+          "commit.gpgsign=false",
+          "commit",
+          "--no-verify",
+          "-m",
+          message,
+        ]);
+      }
+      const changedFiles = await this.inspectChanges(record);
+      if (
+        changedFiles.some((file) => !pathAllowed(file, options.allowedPaths))
+      ) {
+        throw Error("Changes exceed approved touchedPaths.");
+      }
+      const head = await this.revision(path);
+      return { head, changedFiles };
+    } catch (error) {
+      await restoreSnapshot();
+      throw error;
+    }
+  }
+
+  // Combine disjoint task trees using a private index. Neither the owner's index
+  // nor any source branch is a merge target. No merge drivers or hooks are run.
+  async withCombinedWorktree<T>(
+    records: WorktreeRecord[],
+    validate: (cwd: string) => Promise<T>,
+  ): Promise<T> {
+    const { repo, baseCommit, snapshots } = await this.verifySnapshots(records);
+    const first = snapshots[0];
     const dir = mkdtempSync(join(dirname(first.path), "integration-"));
     const index = join(dir, "index");
     const cwd = join(dir, "combined");
     let commit: string | undefined;
     let workspaceInode: number | undefined;
     try {
+      const tree = await this.buildCombinedTree(
+        repo,
+        baseCommit,
+        snapshots,
+        index,
+      );
       const run = (...args: string[]) => this.git(["-C", repo, ...args], index);
-      await run("read-tree", baseCommit);
-      let tree = baseCommit;
-      for (const { head } of snapshots) {
-        await run(
-          "read-tree",
-          "-i",
-          "-m",
-          "--aggressive",
-          baseCommit,
-          tree,
-          head,
-        );
-        tree = (await run("write-tree")).trim();
-      }
       commit = (
         await run(
           "commit-tree",
@@ -582,6 +1089,313 @@ export class GitWorktreeManager {
       }
       if (!commit && existsSync(index)) unlinkSync(index);
       rmdirSync(dir);
+    }
+  }
+
+  // Produce a deterministic diff and review digest for validated branches
+  // without modifying the owner checkout, index, HEAD or hooks.
+  async previewValidated(
+    repoRoot: string,
+    records: WorktreeRecord[],
+    graphId: string,
+  ): Promise<BranchApplyPreview> {
+    if (!records.length) throw Error("No validated worktrees to preview.");
+    if (records.some((r) => r.status !== "validated")) {
+      throw Error("All worktrees must be validated before preview.");
+    }
+    const realRepo = await this.assertGitRepo(repoRoot);
+    await this.assertNoGitOperation(realRepo);
+    const { repo, baseCommit, snapshots } = await this.verifySnapshots(records);
+    if (repo !== realRepo) throw Error("Repository mismatch.");
+    const ownerRef = (
+      await this.git(["-C", repo, "rev-parse", "--symbolic-full-name", "HEAD"])
+    ).trim();
+    const dir = mkdtempSync(join(dirname(snapshots[0].path), "preview-"));
+    const index = join(dir, "index");
+    try {
+      const combinedTree = await this.buildCombinedTree(
+        repo,
+        baseCommit,
+        snapshots,
+        index,
+      );
+      const nameStatus = await this.git([
+        "-C",
+        repo,
+        "diff-tree",
+        "--no-commit-id",
+        "--no-renames",
+        "--name-status",
+        "-r",
+        "-z",
+        baseCommit,
+        combinedTree,
+      ]);
+      const files = parseNameStatusZ(nameStatus);
+      const changedFiles = files.map((f) => f.path);
+      if (changedFiles.length) {
+        const overlapping = await this.git([
+          "-C",
+          repo,
+          "status",
+          "--porcelain=v1",
+          "-z",
+          "--no-renames",
+          "--ignored",
+          "--untracked-files=all",
+          "--",
+          ...changedFiles,
+        ]);
+        if (overlapping.trim()) {
+          throw Error(
+            "Owner checkout has uncommitted or ignored changes overlapping validated files.",
+          );
+        }
+      }
+      const rawDiff = await this.git([
+        "-C",
+        repo,
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--no-renames",
+        baseCommit,
+        combinedTree,
+        "--",
+      ]);
+      const { text: diff, truncated } = truncateUtf8(
+        rawDiff,
+        MAX_PREVIEW_DIFF_BYTES,
+      );
+      const branches = snapshots
+        .map((s) => ({ taskId: s.taskId, branch: s.branch, head: s.head }))
+        .sort((a, b) => a.taskId.localeCompare(b.taskId));
+      const reviewDigest = createHash("sha256")
+        .update(
+          JSON.stringify({
+            graphId,
+            repo,
+            ownerRef,
+            baseCommit,
+            combinedTree,
+            branches,
+            files,
+          }),
+        )
+        .digest("hex");
+      return {
+        graphId,
+        ownerRef,
+        baseCommit,
+        combinedTree,
+        changedFiles,
+        files,
+        branches,
+        diff,
+        truncated,
+        reviewDigest,
+      };
+    } finally {
+      try {
+        rmSync(dir, { recursive: true, force: true });
+      } catch {
+        // Avoid masking original preview error.
+      }
+    }
+  }
+
+  // Apply previously previewed and explicitly authorized validated branches
+  // as a single fast-forward commit preserving unrelated owner WIP.
+  async applyValidated(
+    repoRoot: string,
+    records: WorktreeRecord[],
+    preview: BranchApplyPreview,
+    options: {
+      expectedDigest: string;
+      authorized: boolean;
+      message?: string;
+      cleanup?: boolean;
+      signal?: AbortSignal;
+    },
+  ): Promise<BranchApplyResult> {
+    if (options.authorized !== true) {
+      throw Error("Explicit authorization is required to apply branches.");
+    }
+    if (
+      !options.expectedDigest ||
+      options.expectedDigest !== preview.reviewDigest
+    ) {
+      throw Error("Review digest mismatch; preview again before applying.");
+    }
+    const message =
+      (options.message ?? `Apply validated RELAY graph ${preview.graphId}`)
+        .replace(/[\0\r\n]+/g, " ")
+        .trim()
+        .slice(0, 160) || "Apply validated RELAY branches";
+    if (containsSecret(message)) {
+      throw Error("Sensitive content blocked in commit message.");
+    }
+    options.signal?.throwIfAborted();
+    const fresh = await this.previewValidated(
+      repoRoot,
+      records,
+      preview.graphId,
+    );
+    if (
+      fresh.reviewDigest !== options.expectedDigest ||
+      fresh.ownerRef !== preview.ownerRef ||
+      fresh.baseCommit !== preview.baseCommit ||
+      fresh.combinedTree !== preview.combinedTree
+    ) {
+      throw Error(
+        "Validated branches or owner checkout changed since preview.",
+      );
+    }
+    options.signal?.throwIfAborted();
+    const realRepo = await this.assertGitRepo(repoRoot);
+    let appliedCommit = fresh.baseCommit;
+    if (fresh.changedFiles.length) {
+      const parents = [
+        ...new Set([fresh.baseCommit, ...fresh.branches.map((b) => b.head)]),
+      ];
+      const commit = (
+        await this.git([
+          "-C",
+          realRepo,
+          "commit-tree",
+          fresh.combinedTree,
+          ...parents.flatMap((p) => ["-p", p]),
+          "-m",
+          message,
+        ])
+      ).trim();
+      const currentRef = (
+        await this.git([
+          "-C",
+          realRepo,
+          "rev-parse",
+          "--symbolic-full-name",
+          "HEAD",
+        ])
+      ).trim();
+      if (
+        currentRef !== fresh.ownerRef ||
+        (await this.revision(realRepo)) !== fresh.baseCommit
+      ) {
+        throw Error("Owner checkout changed before applying commit.");
+      }
+      await this.git([
+        "-C",
+        realRepo,
+        "merge",
+        "--ff-only",
+        "--no-stat",
+        commit,
+      ]);
+      if ((await this.revision(realRepo)) !== commit) {
+        throw Error("Owner HEAD did not advance to the applied commit.");
+      }
+      appliedCommit = commit;
+    }
+    const now = Date.now();
+    for (const record of records) {
+      record.status = "integrated";
+      record.updatedAt = now;
+    }
+    const cleaned: string[] = [];
+    if (options.cleanup) {
+      for (const record of records) {
+        try {
+          const updated = await this.cleanup(realRepo, record);
+          if (updated.status === "cleaned") cleaned.push(record.taskId);
+        } catch {
+          // Leave worktree preserved; never drop BranchApplyResult after HEAD moved.
+        }
+      }
+    }
+    return {
+      graphId: fresh.graphId,
+      previousHead: fresh.baseCommit,
+      appliedCommit,
+      reviewDigest: fresh.reviewDigest,
+      changedFiles: fresh.changedFiles,
+      branches: fresh.branches,
+      cleaned,
+    };
+  }
+
+  // Safely roll back an applied combined commit only if HEAD still points at it,
+  // previousHead is its exact first parent, and none of its files have local edits.
+  async rollbackApplied(
+    repoRoot: string,
+    applied: Pick<BranchApplyResult, "previousHead" | "appliedCommit">,
+  ): Promise<void> {
+    if (
+      !FULL_OID_RE.test(applied.previousHead) ||
+      !FULL_OID_RE.test(applied.appliedCommit)
+    ) {
+      throw Error("Rollback requires full commit OIDs.");
+    }
+    const realRepo = await this.assertGitRepo(repoRoot);
+    await this.assertNoGitOperation(realRepo);
+    if ((await this.revision(realRepo)) !== applied.appliedCommit) {
+      throw Error("Owner HEAD moved since apply; refusing rollback.");
+    }
+    if (applied.previousHead === applied.appliedCommit) return;
+    const firstParent = await this.revision(
+      realRepo,
+      applied.appliedCommit + "^1",
+    );
+    if (firstParent !== applied.previousHead) {
+      throw Error(
+        "previousHead is not the exact first parent of appliedCommit; refusing rollback.",
+      );
+    }
+    const actualFiles = (
+      await this.git([
+        "-C",
+        realRepo,
+        "diff-tree",
+        "--no-commit-id",
+        "--no-renames",
+        "--name-only",
+        "-r",
+        "-z",
+        applied.previousHead,
+        applied.appliedCommit,
+      ])
+    )
+      .split("\0")
+      .filter(Boolean)
+      .map(normalizeRelPath);
+    if (actualFiles.length) {
+      const dirty = await this.git([
+        "-C",
+        realRepo,
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "--no-renames",
+        "--ignored",
+        "--untracked-files=all",
+        "--",
+        ...actualFiles,
+      ]);
+      if (dirty.trim()) {
+        throw Error(
+          "Affected files were modified or contain ignored overlaps after apply; refusing rollback.",
+        );
+      }
+    }
+    try {
+      await this.git(["-C", realRepo, "update-index", "-q", "--refresh"]);
+    } catch {
+      // Unrelated dirty files cause a non-zero exit after clean entries refresh.
+    }
+    await this.git(["-C", realRepo, "reset", "--keep", applied.previousHead]);
+    if ((await this.revision(realRepo)) !== applied.previousHead) {
+      throw Error("Rollback did not restore the previous HEAD.");
     }
   }
 

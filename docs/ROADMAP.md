@@ -58,7 +58,8 @@ See the [distributed infrastructure checklist](INFRASTRUCTURE.md) for the active
 - [x] [Alpha.43 request recovery](ORCHESTRATOR.md#recovering-a-lost-receipt) on controlled transports with request lookup, first-run verification and stale reservation protection.
 - [ ] Verify a live local T3 transport that enforces text-only tools and exposes scoped request lookup. Keep dispatch disabled until verified.
 - [ ] After that boundary is verified, run two authenticated T3 accounts from Core through collection, dependent validation and cancellation. Record observed concurrency and provider identity.
-- [ ] Connect a sandboxed multi-file executor and reviewed application of validated branches before offering direct workspace assignments in the desktop.
+- [x] Implement host-level sandboxed multi-file executor and reviewed branch preview/apply/rollback ([branch-apply.ts](../src/core/orchestrator/branch-apply.ts), [ORCHESTRATOR.md](ORCHESTRATOR.md#workspace-and-memory-boundaries)). Desktop UI direct workspace assignments remain disabled until wired to explicit review controls.
+- [ ] Wire reviewed multi-file branch preview/apply controls into the desktop before offering direct workspace assignments.
 
 Use GPT-6.3 Astra High for provider isolation and recovery. Use Low for routine review.
 
