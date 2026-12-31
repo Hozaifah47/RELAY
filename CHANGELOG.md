@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.45 · 2027-01-01
+
+- Fenced uncertain remote attempts across disconnects, retries, aborts and restarts using hashed provider account keys and matching terminal `remoteReceipt` evidence.
+- Added `DeviceRegistry.reconcileRemote` and `matchesRemote` to verify exact device, attempt and epoch matches before releasing remote leases.
+
 ## 0.1.0-alpha.44 · 2027-01-01
 
 - Added persistent local device controls, memory reservations, opt-in idle checks and device admission for managed model calls.
