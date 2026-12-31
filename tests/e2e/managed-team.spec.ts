@@ -16,7 +16,8 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
   await mkdir(cache, { recursive: true });
   const home = await mkdtemp(join(cache, "relay-managed-"));
   const requests: string[] = [];
-  const manual = process.env.RELAY_TEST_MANUAL_QUEUE === "1";
+  const serial = process.env.RELAY_TEST_SERIAL_QUEUE === "1";
+  const manual = serial || process.env.RELAY_TEST_MANUAL_QUEUE === "1";
   let finishContent!: () => void;
   const paused = new Promise<void>((resolve) => {
     finishContent = resolve;
@@ -238,19 +239,27 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
           .getByRole("combobox", { name: "Worker limit" });
         await limit.selectOption("1");
         await expect(limit).toHaveValue("1");
-        await limit.selectOption("2");
-        await expect(limit).toHaveValue("2");
+        if (serial) {
+          await main.getByLabel("Assign Content").selectOption("reviewer");
+          await expect(main.getByText("Current capacity · 1")).toBeVisible();
+        } else {
+          await limit.selectOption("2");
+          await expect(limit).toHaveValue("2");
+        }
         await click("Resume queue");
-        await expect.poll(() => requests.length, { timeout: 12000 }).toBe(3);
+        await expect
+          .poll(() => requests.length, { timeout: 12000 })
+          .toBe(serial ? 2 : 3);
         await click("Pause queue");
         await expect(
           main.getByText(/New assignments are on hold/),
         ).toBeVisible();
+        if (serial) releaseLayout();
         finishContent();
         await expect(
           main.getByText(/1 of 3 assignments complete/),
         ).toBeVisible();
-        expect(requests).toHaveLength(3);
+        expect(requests).toHaveLength(serial ? 2 : 3);
         await click("Resume queue");
       }
       await expect(
@@ -270,11 +279,15 @@ test("coordinates installed Codex and OpenCode with one local team approval", as
       const [layout, content, labels] = calls!.filter(
         (c) => c.stage === "work",
       );
-      expect(Math.max(layout.started, content.started)).toBeLessThan(
-        Math.min(layout.finished!, content.finished!),
-      );
       expect(labels.started).toBeGreaterThanOrEqual(content.finished!);
-      expect(labels.started).toBeLessThan(layout.finished!);
+      if (serial) {
+        expect(content.started).toBeGreaterThanOrEqual(layout.finished!);
+      } else {
+        expect(Math.max(layout.started, content.started)).toBeLessThan(
+          Math.min(layout.finished!, content.finished!),
+        );
+        expect(labels.started).toBeLessThan(layout.finished!);
+      }
       expect(requests.slice(1, 3).sort()).toEqual([
         "work worker-a",
         "work worker-b",

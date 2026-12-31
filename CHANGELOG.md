@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.43 · 2027-01-01
+
+- Added request-ID lookup for lost T3 launch receipts on compatible, trusted transports. Explicit reconnect can check uncertain cancellation in the same process.
+- Kept accounts reserved on missing, ambiguous, moved or contradictory evidence. Delayed replies cannot release a replacement reservation. Live T3 execution remains disabled.
+
 ## 0.1.0-alpha.42 · 2026-12-31
 
 - Added [managed assignment controls](docs/ORCHESTRATOR.md) to team missions, including a manual hold, worker selection, live limits, pause, resume and reassignment.

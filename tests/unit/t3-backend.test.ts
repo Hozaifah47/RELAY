@@ -664,8 +664,208 @@ it("reconciles only a matching terminal run after reopening the profile and neve
     ).rejects.toThrow();
     expect(third.call).toHaveBeenCalledTimes(1);
     await third.backend.dispose();
+    store.db.close();
+    store = new Relay(home, "migrations");
+    const reopened = fixture({ store });
+    reopened.session.tools.set("t3_thread_list", {
+      properties: { clientRequestId: {} },
+    });
+    reopened.call
+      .mockResolvedValueOnce({ providers: [provider] })
+      .mockResolvedValueOnce({
+        total: 1,
+        nextCursor: null,
+        threads: [
+          {
+            threadId,
+            latestRunId: runId,
+            model: next.model,
+            providerInstanceId: next.provider,
+            runtimeMode: "approval-required",
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        thread: { threadId },
+        recentRuns: [{ ...run, ordinal: 1 }],
+      });
+    await reopened.backend.connect(reopened.signal);
+    expect(reopened.call).toHaveBeenNthCalledWith(
+      2,
+      "t3_thread_list",
+      { clientRequestId: next.requestId },
+      reopened.signal,
+    );
+    expect(reopened.backend.providers()).toHaveLength(1);
+    expect(reopened.call).toHaveBeenCalledTimes(3);
+    await reopened.backend.dispose();
   } finally {
     store.db.close();
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+describe("T3 launch recovery", () => {
+  const hit = {
+    threadId,
+    latestRunId: runId,
+    providerInstanceId: request.provider,
+    model: request.model,
+    runtimeMode: "approval-required",
+  };
+  const found = { total: 1, nextCursor: null, threads: [hit] };
+  const evidence = {
+    thread: { threadId },
+    recentRuns: [{ ...run, ordinal: 1 }],
+  };
+
+  it("leaves a pending launch to its original caller during reconnect", async () => {
+    const { backend, call, signal, session } = fixture();
+    session.tools.set("t3_thread_list", {
+      properties: { clientRequestId: {} },
+    });
+    await backend.connect(signal);
+    let finish!: (value: unknown) => void;
+    const pending = new Promise<unknown>((resolve) => {
+      finish = resolve;
+    });
+    call.mockReturnValueOnce(pending);
+    const launch = backend.createThread(request, signal);
+    await backend.connect(signal);
+    expect(call.mock.calls.map(([name]) => name)).toEqual([
+      "orchestrator_capabilities",
+      "t3_thread_launch",
+      "orchestrator_capabilities",
+    ]);
+    finish({ threadId, runId, modelSelection });
+    await expect(launch).resolves.toBe(threadId);
+  });
+
+  async function lost() {
+    const f = fixture();
+    f.session.tools.set("t3_thread_list", {
+      properties: { clientRequestId: {} },
+    });
+    await f.backend.connect(f.signal);
+    f.call.mockRejectedValueOnce(Error("launch reply lost"));
+    await expect(f.backend.createThread(request, f.signal)).rejects.toThrow(
+      "reply lost",
+    );
+    f.call.mockClear();
+    return f;
+  }
+
+  it("finds the first run once, then monitors it without submitting another message", async () => {
+    const { backend, call, signal } = await lost();
+    call
+      .mockResolvedValueOnce({ providers: [provider] })
+      .mockResolvedValueOnce(found)
+      .mockResolvedValueOnce({
+        ...evidence,
+        recentRuns: [{ ...run, ordinal: 1, status: "running" }],
+      });
+    await backend.connect(signal);
+    expect(backend.providers()).toHaveLength(0);
+    expect(backend.getHealth().providers[0].available).toBe(false);
+    expect(call).toHaveBeenNthCalledWith(
+      2,
+      "t3_thread_list",
+      { clientRequestId: request.requestId },
+      signal,
+    );
+    call
+      .mockResolvedValueOnce({ providers: [provider] })
+      .mockResolvedValueOnce(evidence);
+    await backend.connect(signal);
+    expect(backend.providers()).toHaveLength(1);
+    expect(backend.getHealth().providers[0].verified).toBe(false);
+    expect(call.mock.calls.map(([name]) => name)).toEqual([
+      "orchestrator_capabilities",
+      "t3_thread_list",
+      "t3_thread_read",
+      "orchestrator_capabilities",
+      "t3_thread_read",
+    ]);
+  });
+
+  it.each([
+    { total: 0, nextCursor: null, threads: [] },
+    { ...found, threads: [hit, hit] },
+    { ...found, nextCursor: 1 },
+    { ...found, threads: [{ ...hit, movedTo: { threadId: "elsewhere" } }] },
+    { ...found, threads: [{ ...hit, providerInstanceId: "another" }] },
+    { ...found, threads: [{ ...hit, clientRequestId: "another" }] },
+    { ...found, threads: [{ ...hit, runtimeMode: "full-access" }] },
+  ])("keeps missing or ambiguous lookup %j reserved", async (result) => {
+    const { backend, call, signal } = await lost();
+    call
+      .mockResolvedValueOnce({ providers: [provider] })
+      .mockResolvedValueOnce(result);
+    await backend.connect(signal);
+    expect(backend.providers()).toHaveLength(0);
+    expect(call.mock.calls.map(([name]) => name)).toEqual([
+      "orchestrator_capabilities",
+      "t3_thread_list",
+    ]);
+  });
+
+  it.each([
+    { ...evidence, thread: { threadId, movedTo: { threadId: "elsewhere" } } },
+    { ...evidence, thread: { threadId, activeRunId: runId } },
+    { ...evidence, thread: { threadId, latestRunId: "newer" } },
+    { ...evidence, thread: { threadId, status: "running" } },
+    { ...evidence, recentRuns: [run, run] },
+    { ...evidence, recentRuns: [{ ...run, ordinal: 2 }] },
+    { ...evidence, recentRuns: [run] },
+  ])("rejects stale or unproven first-run evidence %j", async (result) => {
+    const { backend, call, signal } = await lost();
+    call
+      .mockResolvedValueOnce({ providers: [provider] })
+      .mockResolvedValueOnce(found)
+      .mockResolvedValueOnce(result);
+    await backend.connect(signal);
+    expect(backend.providers()).toHaveLength(0);
+    expect(call.mock.calls.map(([name]) => name)).toEqual([
+      "orchestrator_capabilities",
+      "t3_thread_list",
+      "t3_thread_read",
+    ]);
+  });
+
+  it("only reads on reconnect after an interrupt response is lost", async () => {
+    const { backend, call, signal } = await launched();
+    call.mockRejectedValueOnce(Error("lost"));
+    await expect(backend.cancelExecution(threadId)).rejects.toThrow("lost");
+    call.mockClear();
+    call
+      .mockResolvedValueOnce({ providers: [provider] })
+      .mockResolvedValueOnce(evidence);
+    await backend.connect(signal);
+    expect(call.mock.calls.map(([name]) => name)).toEqual([
+      "orchestrator_capabilities",
+      "t3_thread_read",
+    ]);
+    expect(backend.providers()).toHaveLength(1);
+    await expect(backend.cancelExecution(threadId)).rejects.toThrow("Unowned");
+  });
+
+  it("cannot release or bind a replacement reservation reusing the same request ID", async () => {
+    const { T3Leases } = await import("../../src/core/adapters/t3-leases");
+    const leases = new T3Leases();
+    const reserve = () =>
+      leases.reserve(
+        request.provider,
+        new URL(endpoint).origin,
+        request.model,
+        request.requestId,
+      );
+    const first = reserve();
+    leases.release(request.provider, first);
+    const replacement = reserve();
+    expect(() =>
+      leases.bind(request.provider, first, threadId, runId),
+    ).toThrow();
+    leases.release(request.provider, first);
+    expect(leases.get(request.provider)).toEqual(replacement);
+  });
 });

@@ -33,7 +33,8 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 - [x] [Alpha.42 managed assignments](ORCHESTRATOR.md) with isolated local sessions, queue controls, scoped receipts and dependency-aware result collection.
 - [x] Verify independent Git writers and combined validation in disposable repositories. Keep direct writes behind host authority.
 - [x] Persist T3 reservations before launch and reconcile known terminal runs after an explicit reconnect using controlled transports.
-- [ ] Require a supported T3 transport with enforced text-only tools and request ID lookup for lost launch receipts.
+- [x] [Alpha.43 request recovery](ORCHESTRATOR.md#recovering-a-lost-receipt) on controlled transports with request lookup, first-run verification and stale reservation protection.
+- [ ] Verify a live local T3 transport that enforces text-only tools and exposes scoped request lookup. Keep dispatch disabled until verified.
 - [ ] After that boundary is verified, run two authenticated T3 accounts from Core through collection, dependent validation and cancellation. Record observed concurrency and provider identity.
 - [ ] Connect a sandboxed multi-file executor and reviewed application of validated branches before offering direct workspace assignments in the desktop.
 

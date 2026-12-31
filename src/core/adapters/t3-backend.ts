@@ -1,4 +1,4 @@
-import { T3Leases, type LeaseStore } from "./t3-leases.ts";
+import { T3Leases, type T3Lease, type LeaseStore } from "./t3-leases.ts";
 import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
@@ -42,11 +42,22 @@ function matchingRun(
   owned: { runId: string; provider: string; model: string },
 ) {
   const thread = obj(raw.thread);
-  const run = items(raw.recentRuns)
+  const matches = items(raw.recentRuns)
     .map(obj)
-    .find((r) => r.runId === owned.runId);
+    .filter((r) => r.runId === owned.runId);
+  const [run] = matches;
   if (
     (thread.threadId ?? thread.id) !== id ||
+    matches.length !== 1 ||
+    thread.movedTo != null ||
+    (thread.activeRunId != null &&
+      (thread.activeRunId !== owned.runId ||
+        terminal.has(String(run?.status)))) ||
+    (thread.latestRunId != null && thread.latestRunId !== owned.runId) ||
+    (terminal.has(String(run?.status)) &&
+      thread.status != null &&
+      thread.status !== "idle" &&
+      thread.status !== run.status) ||
     !run ||
     typeof run.status !== "string" ||
     run.providerInstanceId !== owned.provider ||
@@ -129,11 +140,18 @@ export class T3CodeBackend implements AgentExecutionBackend {
   private session?: T3Session;
   private stopping = new Set<Promise<void>>();
   private issued = new Set<string>();
+  private launching = new Set<string>();
   // A lost launch or interrupt response cannot establish that an account is idle.
   private leases: T3Leases;
   private owned = new Map<
     string,
-    { provider: string; model: string; runId: string; requestId: string }
+    {
+      provider: string;
+      model: string;
+      runId: string;
+      lease: T3Lease;
+      uncertain?: boolean;
+    }
   >();
   private verified = new Set<string>();
   private verifiedAt?: number;
@@ -153,6 +171,7 @@ export class T3CodeBackend implements AgentExecutionBackend {
       providers: this.state.providers.map((p) => ({
         ...p,
         verified: this.verified.has(p.id),
+        available: p.available && !this.leases.get(p.id),
       })),
     });
   }
@@ -240,15 +259,58 @@ export class T3CodeBackend implements AgentExecutionBackend {
       this.state.status = "connection failed";
     }
   }
-  // Only an explicit connection to the same local origin may check a prior
-  // owned run. Recovery never launches, resumes or interrupts a thread.
+  // The list filter identifies our scratch thread, not necessarily its first run.
+  // Never infer ownership from a title, a timestamp, or a missing response.
+  private async locate(provider: string, lease: T3Lease, signal: AbortSignal) {
+    if (lease.threadId && lease.runId)
+      return { threadId: lease.threadId, runId: lease.runId };
+    const session = this.session;
+    const schema = session?.tools.get("t3_thread_list");
+    if (
+      lease.threadId ||
+      lease.runId ||
+      !session?.textOnly ||
+      !schema?.properties?.clientRequestId ||
+      schema.required?.some((name) => name !== "clientRequestId")
+    )
+      return;
+    signal.throwIfAborted();
+    const response = obj(
+      await session.call(
+        "t3_thread_list",
+        { clientRequestId: lease.requestId },
+        signal,
+      ),
+    );
+    if (
+      this.session !== session ||
+      response.total !== 1 ||
+      response.nextCursor !== null ||
+      items(response.threads).length !== 1
+    )
+      return;
+    const hit = obj(items(response.threads)[0]);
+    const threadId = identifier(hit.threadId),
+      runId = identifier(hit.latestRunId);
+    if (
+      !threadId ||
+      !runId ||
+      hit.movedTo != null ||
+      hit.providerInstanceId !== provider ||
+      hit.model !== lease.model ||
+      hit.runtimeMode !== "approval-required" ||
+      (hit.clientRequestId != null && hit.clientRequestId !== lease.requestId)
+    )
+      return;
+    return { threadId, runId };
+  }
   private async reconcile(signal: AbortSignal) {
+    const generation = this.generation;
     for (const p of this.state.providers) {
       const lease = this.leases.get(p.id);
       if (
-        !lease?.threadId ||
-        !lease.runId ||
-        this.owned.has(lease.threadId) ||
+        !lease ||
+        this.launching.has(lease.requestId) ||
         lease.origin !== this.state.environment ||
         !p.available ||
         p.auth === "unknown" ||
@@ -256,25 +318,51 @@ export class T3CodeBackend implements AgentExecutionBackend {
       )
         continue;
       try {
+        const match = await this.locate(p.id, lease, signal);
+        if (!match || generation !== this.generation) continue;
+        const { threadId, runId } = match;
+        const owner = this.owned.get(threadId);
+        if (
+          owner &&
+          (!owner.uncertain || owner.runId !== runId || owner.provider !== p.id)
+        )
+          continue;
         const raw = obj(
           await this.invoke(
             "read",
-            {
-              threadId: lease.threadId,
-              view: "messages",
-              limit: 1,
-              maxCharsPerItem: 1,
-            },
+            { threadId, view: "messages", limit: 1, maxCharsPerItem: 1 },
             signal,
           ),
         );
-        const run = matchingRun(raw, lease.threadId, {
+        signal.throwIfAborted();
+        if (generation !== this.generation) return;
+        const run = matchingRun(raw, threadId, {
           provider: p.id,
           model: lease.model,
-          runId: lease.runId,
+          runId,
         });
-        if (terminal.has(String(run.status)))
-          this.leases.release(p.id, lease.requestId);
+        let observed = lease;
+        if (!lease.threadId) {
+          if (
+            run.ordinal !== 1 ||
+            items(raw.recentRuns).length !== 1 ||
+            (!terminal.has(String(run.status)) &&
+              ![
+                "preparing",
+                "queued",
+                "starting",
+                "running",
+                "waiting",
+              ].includes(String(run.status)))
+          )
+            continue;
+          observed = this.leases.bind(p.id, lease, threadId, runId);
+        }
+        if (terminal.has(String(run.status))) {
+          this.leases.release(p.id, observed);
+          if (owner && this.owned.get(threadId) === owner)
+            this.owned.delete(threadId);
+        }
       } catch {
         signal.throwIfAborted();
         // Missing or mismatched run evidence keeps the reservation intact.
@@ -357,45 +445,50 @@ export class T3CodeBackend implements AgentExecutionBackend {
       throw Error("Unsupported or duplicate T3 launch.");
     signal.throwIfAborted();
     this.issued.add(r.requestId);
-    this.leases.reserve(
+    const pending = this.leases.reserve(
       r.provider,
       this.state.environment,
       r.model,
       r.requestId,
     );
-    const result = obj(
-      await this.invoke(
-        "launch",
-        {
-          clientRequestId: r.requestId,
-          title: "RELAY task",
-          scratch: true,
-          message: r.prompt,
-          runtimeMode: "approval-required",
-          modelSelection: { instanceId: r.provider, model: r.model },
-        },
-        signal,
-      ),
-    );
-    const id = identifier(result.threadId),
-      runId = identifier(result.runId),
-      selection = obj(result.modelSelection);
-    if (
-      !id ||
-      !runId ||
-      selection.instanceId !== r.provider ||
-      selection.model !== r.model ||
-      this.owned.has(id)
-    )
-      throw Error("Check T3 before retrying.");
-    this.leases.bind(r.provider, r.requestId, id, runId);
-    this.owned.set(id, {
-      provider: r.provider,
-      model: r.model,
-      runId,
-      requestId: r.requestId,
-    });
-    return id;
+    this.launching.add(r.requestId);
+    try {
+      const result = obj(
+        await this.invoke(
+          "launch",
+          {
+            clientRequestId: r.requestId,
+            title: "RELAY task",
+            scratch: true,
+            message: r.prompt,
+            runtimeMode: "approval-required",
+            modelSelection: { instanceId: r.provider, model: r.model },
+          },
+          signal,
+        ),
+      );
+      const id = identifier(result.threadId),
+        runId = identifier(result.runId),
+        selection = obj(result.modelSelection);
+      if (
+        !id ||
+        !runId ||
+        selection.instanceId !== r.provider ||
+        selection.model !== r.model ||
+        this.owned.has(id)
+      )
+        throw Error("Check T3 before retrying.");
+      const lease = this.leases.bind(r.provider, pending, id, runId);
+      this.owned.set(id, {
+        provider: r.provider,
+        model: r.model,
+        runId,
+        lease,
+      });
+      return id;
+    } finally {
+      this.launching.delete(r.requestId);
+    }
   }
   private check(id: string) {
     const run = this.owned.get(id);
@@ -404,7 +497,7 @@ export class T3CodeBackend implements AgentExecutionBackend {
   }
   private retire(id: string) {
     const run = this.owned.get(id);
-    if (run) this.leases.release(run.provider, run.requestId);
+    if (run) this.leases.release(run.provider, run.lease);
     this.owned.delete(id);
   }
   async readThread(id: string, signal: AbortSignal): Promise<ThreadResult> {
@@ -418,7 +511,7 @@ export class T3CodeBackend implements AgentExecutionBackend {
     );
     const { status } = matchingRun(raw, id, owned);
     if (terminal.has(String(status)))
-      this.leases.release(owned.provider, owned.requestId);
+      this.leases.release(owned.provider, owned.lease);
     if (status === "completed") {
       const last = items(raw.items)
         .map(obj)
@@ -477,9 +570,13 @@ export class T3CodeBackend implements AgentExecutionBackend {
     return result.answer;
   }
   cancelExecution(id: string) {
-    const result = this.interruptRun(id).finally(() =>
-      this.stopping.delete(result),
-    );
+    const owner = this.owned.get(id);
+    const result = this.interruptRun(id)
+      .catch((error: unknown) => {
+        if (owner && this.owned.get(id) === owner) owner.uncertain = true;
+        throw error;
+      })
+      .finally(() => this.stopping.delete(result));
     this.stopping.add(result);
     return result;
   }
