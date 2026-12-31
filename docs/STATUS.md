@@ -1,3 +1,16 @@
+# RELAY · alpha.45 verification
+
+## 1 January 2027 · Recovery after an uncertain remote call
+
+On clean main `e748b2b86bf26f105a4ab8428a6e57b9b537c788`, the [scheduler](../src/core/orchestrator/scheduler.ts) holds the task and known account aliases across restart. The [device registry](../src/core/infrastructure/devices.ts) checks worker, attempt and epoch before releasing a reservation. A terminal receipt cannot supply missing work. See the [recovery contract](INFRASTRUCTURE.md#remote-attempt-recovery) and [regression tests](../tests/unit/orchestrator.test.ts).
+
+- Antigravity kul ran `npm test -- --maxWorkers=1` with 626 passing tests, including the alias case after removal of a linking profile. Both cases passed in each of `npm run bench:team` and `npm run bench:og`. Two fixture workers overlapped. The large graph retrieved all three expected facts.
+- `npm run verify:foundation` passed runtime, types, lint, formatting, 24 foundation tests and 48 desktop tests. Packaged startup and two display cases were skipped in the private X11 acceptance build. Codex and OpenCode used scripted responses in the serial queue. No new live model or authenticated remote execution was verified.
+- `npm run dist:linux:repro` with the tested commit timestamp produced matching AppImages. The installed alpha.45 AppImage matched byte for byte with SHA-256 `9b2d8508000ad3492ca32fabbb72a21e3d329cdd78f25c51f548aed6e6b80069`.
+- Next, verify isolated coding routes and dependent result collection from the [priority queue](ROADMAP.md#48-hour-priorities). Use GPT-6.3 Astra High for isolation work and Low for routine review.
+
+The production-only verification is pending. An additional packaged test selected the acceptance-only team fixture and timed out on the intentionally omitted control. Keep that scenario in the acceptance build.
+
 # RELAY · alpha.44 installed
 
 ## 1 January 2027 · Verified on clean main

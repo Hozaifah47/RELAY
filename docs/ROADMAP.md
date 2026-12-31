@@ -9,7 +9,7 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 The owner requested an accelerated release on 1 January 2027. Aim for a working assistant and verified automatic team execution first. Keep every existing acceptance requirement. Report external blockers separately.
 
 - [x] Install alpha.44 after independent review and clean-main verification.
-- [ ] Protect uncertain remote attempts across disconnects, retries and restarts. Require matching terminal evidence.
+- [x] Protect uncertain remote attempts across disconnects, retries and restarts. Require matching terminal evidence.
 - [ ] Verify which approved coding routes can handle isolated parallel assignments. Test result collection, cancellation and dependent validation.
 - [ ] Exercise end-to-end text-only T3 execution if a trusted transport is available. Keep unverified routes disabled. More profiles do not establish transport isolation.
 - [ ] Recheck the packaged assistant and record which scenarios used live inference, installed programs and fixtures.
@@ -42,7 +42,8 @@ See the [distributed infrastructure checklist](INFRASTRUCTURE.md) for the active
 
 - [x] Persist device policies, check managed calls, gate scheduled memory and test verified account aliases with simulated workers.
 - [x] Reclaim abandoned local coordinator slots when the previous process is confirmed gone and display slot counts in Settings.
-- [ ] Reconcile outstanding provider and remote leases against independently confirmed terminal outcomes.
+- [x] Verify [remote lease reconciliation](INFRASTRUCTURE.md#remote-attempt-recovery) against matching terminal receipts with simulated workers.
+- [ ] Validate terminal evidence with an authenticated worker transport before live remote execution.
 - [ ] Verify a restricted remote worker transport, then enable pairing and remote dispatch only for explicitly authorized projects.
 - [ ] Verify overlapping authenticated T3 executions with independent account evidence before enabling live automation.
 

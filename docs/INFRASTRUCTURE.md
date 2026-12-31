@@ -4,7 +4,7 @@ The laptop is the coordinator, worker and client. Core owns consent, project his
 
 1. [x] Audit the installed service, provider catalogs, local adapters, authority, SQLite settings, World Tree context packets and resource governor. Preserve the reviewed file boundary.
 2. [x] Persist the local device and device policies. Separate registration from trusted pairing and fresh capability evidence.
-3. [ ] Admit work by policy, project, capacity and priority. Fence attempts and reconcile uncertain outcomes. Exercise local and simulated remote workers.
+3. [x] Admit work by policy, project, capacity and priority. Fence attempts and reconcile uncertain outcomes. Exercise local and simulated remote workers.
 4. [x] Add opt-in idle operation for approved local work, native presence signals and Settings controls.
 5. [x] Verify an optional private inference gateway with disposable loopback requests.
 6. [x] Validate the desktop, run benchmarks and record the exact build and limitations.
