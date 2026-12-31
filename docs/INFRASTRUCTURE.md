@@ -7,7 +7,7 @@ The laptop is the coordinator, worker and client. Core owns consent, project his
 3. [ ] Admit work by policy, project, capacity and priority. Fence attempts and reconcile uncertain outcomes. Exercise local and simulated remote workers.
 4. [x] Add opt-in idle operation for approved local work, native presence signals and Settings controls.
 5. [x] Verify an optional private inference gateway with disposable loopback requests.
-6. [ ] Validate the desktop, run benchmarks and record the exact build and limitations.
+6. [x] Validate the desktop, run benchmarks and record the exact build and limitations.
 7. [ ] Require an authenticated, tool-isolated transport and explicit trust before enabling live remote dispatch. Exercise interruption, reconnect and two simultaneous authenticated accounts. No credentials or project paths cross the device boundary by default.
 
 ## Audit

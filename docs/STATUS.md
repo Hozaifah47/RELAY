@@ -1,3 +1,14 @@
+# RELAY · alpha.44 installed
+
+## 1 January 2027 · Verified on clean main
+
+The [device and gateway release](INFRASTRUCTURE.md) passed on clean main `99e39c4186119ee380e8ddf60e7e7f819d64eec2`. This supersedes the candidate notes below. Antigravity kul repeated the complete checks after integration.
+
+- `npm test -- --maxWorkers=1` passed all 625 tests including three new manual device selection and workspace timing regressions. Both team benchmarks and both ObjectGraph benchmarks passed. Two concurrent workers were verified with fixtures.
+- `npm run verify:foundation` passed runtime, type, lint, format, 24 foundation checks and 48 private X11 desktop tests. The production startup case ran separately on the installed package. Two multi-display cases were skipped. The installed Codex and OpenCode programs used scripted replies with the one-worker queue. No new live model, authenticated T3 or remote dispatch result is claimed.
+- `SOURCE_DATE_EPOCH=1798760000 npm run dist:linux:repro` produced identical AppImages with SHA-256 `8fd8921b4979f3744fb393d764ddc83825a26156d50c93e0f7efd64168a58e8e`. The installed launcher passed standalone 125% offline verification and 15 packaged tests. The trusted desktop shortcut now points to alpha.44. Its backup is `.RELAY.desktop.alpha43-20270101T025305.bak`. Alpha.43 remains installed.
+- Git fast-forwarded and synchronized main. The T3 pull-request integration had no GitHub credential. The storage prototype remains paused. Continue with the [48-hour priorities](ROADMAP.md#48-hour-priorities).
+
 # RELAY · alpha.44 candidate
 
 ## 1 January 2027 · Device admission and optional gateway

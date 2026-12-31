@@ -4,6 +4,16 @@ Build a long-term personal assistant that can pick up a conversation, remember d
 
 Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phase. Automated artifact cleanup is paused at the owner's request.
 
+## 48-hour priorities
+
+The owner requested an accelerated release on 1 January 2027. Aim for a working assistant and verified automatic team execution first. Keep every existing acceptance requirement. Report external blockers separately.
+
+- [x] Install alpha.44 after independent review and clean-main verification.
+- [ ] Protect uncertain remote attempts across disconnects, retries and restarts. Require matching terminal evidence.
+- [ ] Verify which approved coding routes can handle isolated parallel assignments. Test result collection, cancellation and dependent validation.
+- [ ] Exercise end-to-end text-only T3 execution if a trusted transport is available. Keep unverified routes disabled. More profiles do not establish transport isolation.
+- [ ] Recheck the packaged assistant and record which scenarios used live inference, installed programs and fixtures.
+
 ## Assistant and execution backend
 
 - [x] 0. [Audit and desktop baseline](AGENT_HANDOFF.md)
