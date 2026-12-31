@@ -18,6 +18,10 @@ The [registry](../src/core/orchestrator/registry.ts) distinguishes provider, acc
 
 ## T3 boundary
 
+Run `npm run check:t3` for a local CLI report. It checks command help, installation status and the endpoint class without starting OAuth, probing linked machines, reading provider usage or sending prompts. The JSON omits addresses and account names. A successful command means the CLI responded. Dispatch remains unverified until a trusted connection is evaluated.
+
+After a connection, Settings → T3 Code lists missing safeguards. The [transport check](../src/core/adapters/t3-readiness.ts) requires host-enforced text-only isolation, supervised scratch launches with explicit model selection, scoped message reads, interruption scoped to the run and lookup by client request ID. Missing arguments and unsupported mandatory arguments block new launches. Core rechecks at dispatch. A read-capable isolated connection may still reconcile a known thread and run when the launch tool is unavailable. Provider authentication, capacity and project permissions are separate checks.
+
 The installed T3 CLI 0.1.18 offers thread start, send, show and settle, provider/model selection and worktree options. It cannot enforce this desktop's text-only tool boundary or provide the required run-specific interrupt through that CLI path. The orchestrator's own permissions do not transfer to a desktop application. The desktop's local MCP transport has read scope. T3 Connect, T3 databases, existing sessions and credentials are untouched.
 
 The [backend](../src/core/adapters/t3-backend.ts) requires a trusted transport enforcing text-only execution, discovery, launch with a request ID and model selection, scoped reads and interruption by both thread and run ID. A server schema or approval mode alone is insufficient. The current live desktop transport does not qualify. No environment switch bypasses this check.

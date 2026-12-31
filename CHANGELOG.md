@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- T3 diagnostics explain missing execution safeguards. New launches require request lookup, scoped reads and run-specific cancellation. Previously identified runs can still be checked through a trusted transport.
+
 ## 0.1.0-alpha.45 · 2027-01-01
 
 - Fenced uncertain remote attempts across disconnects, retries, aborts and restarts using hashed provider account keys and matching terminal `remoteReceipt` evidence.

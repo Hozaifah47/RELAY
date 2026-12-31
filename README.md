@@ -14,7 +14,7 @@ In Core, type a goal and choose **Refine**, or type `/refine` followed by the re
 
 Use `/monitor` to open Missions. Try “Block browsing in this project”, “Use Observe mode” or “Revoke all permissions”. Review the exact effect before applying it. Broader requests to grant rights open Settings. Nothing in a chat reply grants permission.
 
-In **Settings → T3 Code**, run diagnostics for the installed CLI and its cached usage windows. RELAY leaves T3 Connect untouched and rejects remote endpoints. Local MCP sign-in is optional and read-only. T3 0.1.18 cannot guarantee the tool restrictions needed for a RELAY task. Use the checked direct adapters for execution. See [backend boundaries](docs/ARCHITECTURE.md#t3-code-and-assistant-routing).
+Use `npm run check:t3` for a [read-only CLI report](docs/ORCHESTRATOR.md#t3-boundary). In **Settings → T3 Code**, run diagnostics for the installed CLI and its cached usage windows. RELAY leaves T3 Connect untouched and rejects remote endpoints. Local MCP sign-in is optional and read-only. T3 0.1.18 cannot guarantee the tool restrictions needed for a RELAY task. Use the checked direct adapters for execution. See [backend boundaries](docs/ARCHITECTURE.md#t3-code-and-assistant-routing).
 
 ## From a thought to a task
 

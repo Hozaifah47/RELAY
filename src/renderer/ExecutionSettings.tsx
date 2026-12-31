@@ -1,8 +1,16 @@
+import type { DispatchBlocker } from "../shared/execution";
 import { useState } from "react";
 import type { Controls } from "./Permissions";
 import type { Args } from "../shared/protocol";
 import s from "./style.module.css";
 
+const missing: Record<DispatchBlocker, string> = {
+  isolation: "enforced text-only access",
+  launch: "supervised thread creation",
+  read: "scoped result reads",
+  interrupt: "run-specific cancellation",
+  lookup: "request lookup",
+};
 export function ExecutionSettings({ data, run }: Controls) {
   const [pending, setPending] = useState<Args<"agentBackend">["action"]>();
   const state = data.execution;
@@ -130,8 +138,15 @@ export function ExecutionSettings({ data, run }: Controls) {
       </div>
       {connected && !enabled && (
         <p>
-          No compatible supervised route. Use a checked direct agent in
-          Missions.
+          {state.dispatchBlockers?.length ? (
+            <>
+              T3 dispatch is blocked. This connection lacks{" "}
+              {state.dispatchBlockers.map((k) => missing[k]).join(", ")}.
+            </>
+          ) : (
+            "No eligible T3 agent is available."
+          )}{" "}
+          Use a checked direct agent in Missions.
         </p>
       )}
       {state.providers.map((p) => (

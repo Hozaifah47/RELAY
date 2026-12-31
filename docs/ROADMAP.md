@@ -11,6 +11,7 @@ The owner requested an accelerated release on 1 January 2027. Aim for a working 
 - [x] Install alpha.44 after independent review and clean-main verification.
 - [x] Protect uncertain remote attempts across disconnects, retries and restarts. Require matching terminal evidence.
 - [x] Verify which approved coding routes can handle isolated parallel assignments. Test result collection, cancellation and dependent validation. (Verified via `orchestrator-worktree.test.ts`, `bench:team` peak 2, and installed Codex `0.180.0` / OpenCode `2.2.7` contract checks with loopback replies; live authenticated T3 stays disabled.)
+- [x] Separate CLI discovery from [T3 dispatch readiness](ORCHESTRATOR.md#t3-boundary). Check the connection again before starting a thread.
 - [ ] Exercise end-to-end text-only T3 execution if a trusted transport is available. Keep unverified routes disabled. More profiles do not establish transport isolation. (Blocked externally: T3 `0.1.18` lacks enforceable text-only tool isolation on the desktop transport.)
 - [x] Recheck the packaged assistant and record which scenarios used live inference, installed programs and fixtures. (`alpha.45` passed standalone 125% offline + 19/19 production packaged tests; no new live paid inference claimed.)
 

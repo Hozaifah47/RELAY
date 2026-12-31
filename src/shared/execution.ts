@@ -20,6 +20,14 @@ export const capability = z.enum([
 ]);
 export type Capability = z.infer<typeof capability>;
 export const backendPreference = z.enum(["prefer-t3", "direct"]);
+export const dispatchBlocker = z.enum([
+  "isolation",
+  "launch",
+  "read",
+  "interrupt",
+  "lookup",
+]);
+export type DispatchBlocker = z.infer<typeof dispatchBlocker>;
 export const executionState = z.strictObject({
   preference: backendPreference,
   status: z.enum([
@@ -49,6 +57,7 @@ export const executionState = z.strictObject({
   environment: z.string().max(80).optional(),
   lastConnected: z.number().optional(),
   capabilities: z.array(capability),
+  dispatchBlockers: z.array(dispatchBlocker).max(5).optional(),
   providers: z
     .array(
       z.strictObject({

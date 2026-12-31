@@ -1,3 +1,4 @@
+import { dispatchBlockers } from "./t3-readiness.ts";
 import { T3Leases, type T3Lease, type LeaseStore } from "./t3-leases.ts";
 import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
@@ -168,6 +169,10 @@ export class T3CodeBackend implements AgentExecutionBackend {
   getHealth() {
     return executionState.parse({
       ...this.state,
+      dispatchBlockers: this.session
+        ? dispatchBlockers(this.session)
+        : undefined,
+      capabilities: this.state.capabilities.filter((c) => this.supports(c)),
       providers: this.state.providers.map((p) => ({
         ...p,
         verified: this.verified.has(p.id),
@@ -176,6 +181,7 @@ export class T3CodeBackend implements AgentExecutionBackend {
     });
   }
   supports(c: Capability) {
+    if (c === "launch") return this.canLaunch();
     return this.state.capabilities.includes(c);
   }
   private tool(k: Operation) {
@@ -270,7 +276,10 @@ export class T3CodeBackend implements AgentExecutionBackend {
       }
       this.state.status = "connected";
       if (this.tool("providers")) await this.discoverProviders(signal);
-      if (this.launchFields()) await this.reconcile(signal);
+      // An older reservation may already have both IDs, even if new launches are unavailable.
+      const missing = dispatchBlockers(this.session);
+      if (!missing.includes("isolation") && !missing.includes("read"))
+        await this.reconcile(signal);
       this.state.lastConnected = Date.now();
     } catch {
       await this.dispose();
@@ -289,6 +298,7 @@ export class T3CodeBackend implements AgentExecutionBackend {
       lease.threadId ||
       lease.runId ||
       !session?.textOnly ||
+      dispatchBlockers(session).includes("lookup") ||
       !schema?.properties?.clientRequestId ||
       schema.required?.some((name) => name !== "clientRequestId")
     )
@@ -414,40 +424,17 @@ export class T3CodeBackend implements AgentExecutionBackend {
       obj(await this.invoke("projects", {}, signal)).projects,
     ).flatMap((p) => identifier(obj(p).projectId ?? obj(p).id) ?? []);
   }
-  private launchFields() {
-    // The local MCP transport cannot attest to native tool isolation.
-    // A server-supplied schema or a scratch folder alone cannot grant it.
-    if (!this.session?.textOnly || this.state.preference === "direct") return;
-    const schema = this.session.tools.get("t3_thread_launch");
-    const props = schema?.properties;
-    const stop = this.session.tools.get("t3_thread_interrupt")?.properties;
-    if (
-      !props ||
-      !stop?.runId ||
-      !stop.threadId ||
-      !this.tool("read") ||
-      !items(obj(props.runtimeMode).enum).includes("approval-required")
-    )
-      return;
-    const names = [
-      "title",
-      "clientRequestId",
-      "scratch",
-      "message",
-      "modelSelection",
-      "runtimeMode",
-    ];
-    if (
-      names.some((n) => !Object.hasOwn(props, n)) ||
-      schema.required?.some((n) => !names.includes(n))
-    )
-      return;
-    return props;
+  private canLaunch() {
+    return (
+      this.state.preference !== "direct" &&
+      this.state.status === "connected" &&
+      dispatchBlockers(this.session).length === 0
+    );
   }
   async createThread(r: Launch, signal: AbortSignal) {
     const p = this.state.providers.find((p) => p.id === r.provider);
     if (
-      !this.launchFields() ||
+      !this.canLaunch() ||
       !p?.available ||
       p.remaining === 0 ||
       p.auth === "unknown" ||
@@ -620,8 +607,7 @@ export class T3CodeBackend implements AgentExecutionBackend {
     this.retire(id);
   }
   providers(): AgentProvider[] {
-    const fields = this.launchFields();
-    if (!fields || this.state.preference === "direct") return [];
+    if (!this.canLaunch()) return [];
     const generation = this.generation;
     return this.state.providers
       .filter(

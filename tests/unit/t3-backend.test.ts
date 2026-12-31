@@ -100,7 +100,18 @@ function fixture({
           },
         },
       ],
-      ["t3_thread_read", { properties: { threadId: {} } }],
+      [
+        "t3_thread_read",
+        {
+          properties: {
+            threadId: {},
+            view: {},
+            maxCharsPerItem: {},
+            limit: {},
+          },
+        },
+      ],
+      ["t3_thread_list", { properties: { clientRequestId: {} } }],
       ["t3_thread_interrupt", { properties: { threadId: {}, runId: {} } }],
     ]),
     call,
@@ -214,7 +225,8 @@ describe("T3 supervised execution", () => {
           properties: { threadId: {} },
         });
       await backend.connect(signal);
-      expect(backend.supports("launch")).toBe(true);
+      expect(backend.supports("launch")).toBe(false);
+      expect(backend.getHealth().capabilities).not.toContain("launch");
       expect(backend.providers()).toEqual([]);
       await expect(backend.createThread(request, signal)).rejects.toThrow(
         /Unsupported/,
@@ -278,7 +290,12 @@ describe("T3 supervised execution", () => {
     await expect(backend.createThread(request, signal)).rejects.toThrow(
       /duplicate/,
     );
-    expect(call).toHaveBeenCalledTimes(3);
+    expect(call.mock.calls.map(([name]) => name)).toEqual([
+      "orchestrator_capabilities",
+      "t3_thread_launch",
+      "orchestrator_capabilities",
+      "t3_thread_list",
+    ]);
   });
 
   it.each([
@@ -657,6 +674,7 @@ it("reconciles only a matching terminal run after reopening the profile and neve
     ).rejects.toThrow("lost reply");
     await second.backend.dispose();
     const third = fixture({ store });
+    third.session.tools.delete("t3_thread_list");
     await third.backend.connect(third.signal);
     expect(third.backend.providers()).toHaveLength(0);
     await expect(
@@ -911,4 +929,57 @@ it("checks environment capability without contacting linked devices, retaining o
     "Could not verify",
   );
   expect(backend.getHealth().linkedCount).toBeUndefined();
+});
+
+it.each([
+  ["t3_thread_read", "read"],
+  ["t3_thread_interrupt", "interrupt"],
+  ["t3_thread_list", "lookup"],
+  ["t3_thread_launch", "launch"],
+] as const)(
+  "rejects an unsupported required argument on %s before dispatch",
+  async (name, reason) => {
+    const { session, backend, signal, call } = fixture();
+    session.tools.get(name)!.required = ["unexpected"];
+    await backend.connect(signal);
+    expect(backend.getHealth().dispatchBlockers).toEqual([reason]);
+    expect(backend.supports("launch")).toBe(false);
+    expect(backend.providers()).toEqual([]);
+    await expect(backend.createThread(request, signal)).rejects.toThrow(
+      "Unsupported",
+    );
+    expect(call.mock.calls.map(([tool]) => tool)).toEqual([
+      "orchestrator_capabilities",
+    ]);
+  },
+);
+
+it("rechecks the request lookup contract before launching even after discovery", async () => {
+  const { session, backend, signal, call } = fixture();
+  await backend.connect(signal);
+  expect(backend.supports("launch")).toBe(true);
+  expect(backend.getHealth().dispatchBlockers).toEqual([]);
+  session.tools.set("t3_thread_list", { properties: { projectId: {} } });
+  expect(backend.getHealth().dispatchBlockers).toEqual(["lookup"]);
+  expect(backend.getHealth().capabilities).not.toContain("launch");
+  await expect(backend.createThread(request, signal)).rejects.toThrow(
+    "Unsupported",
+  );
+  expect(call).toHaveBeenCalledTimes(1);
+});
+
+it("reconciles known IDs even when the launch tool disappears", async () => {
+  const { session, backend, signal, call } = await launched();
+  call.mockRejectedValueOnce(Error("lost"));
+  await expect(backend.cancelExecution(threadId)).rejects.toThrow("lost");
+  session.tools.delete("t3_thread_launch");
+  session.tools.delete("t3_thread_list");
+  call
+    .mockResolvedValueOnce({ providers: [provider] })
+    .mockResolvedValueOnce({ thread: { threadId }, recentRuns: [run] });
+  await backend.connect(signal);
+  expect(backend.getHealth().dispatchBlockers).toEqual(["launch", "lookup"]);
+  expect(backend.getHealth().providers[0].available).toBe(true);
+  expect(backend.providers()).toEqual([]);
+  expect(call.mock.calls.at(-1)?.[0]).toBe("t3_thread_read");
 });
