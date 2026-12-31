@@ -1,3 +1,27 @@
+# RELAY · alpha.45 installed
+
+## 1 January 2027 · Verified on clean main
+
+The remote attempt recovery and fencing release (`3235acc` and version bump `e748b2b`) passed full verification and production packaging on clean `main`. This supersedes the pending-production note below.
+
+- **Code & review:** `AgentRegistry.reservationKeys()` ([registry.ts](../src/core/orchestrator/registry.ts)) persists SHA-256 digests of provider-scoped profile and verified account aliases across transitive peers; `DeviceRegistry.reconcileRemote()` and `matchesRemote()` ([devices.ts](../src/core/infrastructure/devices.ts)) enforce strict `deviceId`, `attemptId`, `epoch`, and terminal status matching before releasing remote leases; `ParallelScheduler` ([scheduler.ts](../src/core/orchestrator/scheduler.ts)) tracks `deviceEpoch`, requires matching terminal `remoteReceipt` transport metadata, keeps unconfirmed attempts blocked across disconnects/restarts/aborts, and guards against late post-abort receipt races. Independent diff review cleared with no blocking bugs.
+- **Checks on `main` (`e748b2b`):**
+  - `npm run typecheck`, `npm run lint`, and `npm run format:check` passed.
+  - `npm test -- --maxWorkers=1` passed **43/43 files, 626/626 tests** (including `orchestrator.test.ts` 29, `devices.test.ts` 6, `registry-identity.test.ts` 8, and `orchestrator-worktree.test.ts`).
+  - `npm run bench:team` passed **2/2** (`peak: 2` concurrent ACP fixture sessions, ~91 MiB peak RSS). `npm run bench:og` passed **2/2** (`tiny` 1/1 recall; `large` 3/3 recall, 300 vs 54,696 whole tokens).
+  - `tests/contract/t3-mcp.test.ts` passed **1/1**. `tests/contract/cli-local.test.ts` passed **9/9** against installed Codex `0.180.0` and OpenCode `2.2.7` with loopback replies (`managed-team-local.test.ts` skipped without `RELAY_TEST_OLLAMA=1`).
+  - `npm run verify:foundation` (private X11 via `/tmp/relay45-rjmNzMZw/private`, `RELAY_TEST_SERIAL_QUEUE=1 RELAY_TEST_CLI=1 RELAY_TEST_MISSION=1 RELAY_TEST_OPENCODE=1`) passed Node `24.24.0` and Electron `45.8.1` SQLite checks, **4/4 files / 24/24** foundation & offline tests, and **48 passed / 3 skipped** E2E tests (skipped: production `clean.spec.ts` plus 2 multi-display Xorg tests).
+- **Packaging & installed launcher:**
+  - `SOURCE_DATE_EPOCH=1798752522 npm run dist:linux:repro` produced bit-for-bit identical AppImages with SHA-256 `9b2d8508000ad3492ca32fabbb72a21e3d329cdd78f25c51f548aed6e6b80069`.
+  - Installed to `release/desktop-alpha.45/relay-ember` alongside `alpha.44`.
+  - Standalone 125% offline check (`scripts/check-offline.mjs`) passed with zero Chromium web requests or owned sockets.
+  - **19/19** production-compatible packaged Playwright tests passed (`clean` 1, `core` 4, `devices` 1, `managed-team` 1 with installed Codex/OpenCode loopback replies & serial queue, `provider` 4, `mission-chat` 2, `refinement` 4, `yggdrasil` 2). Note: `desktop.spec.ts` failed only because it expects the acceptance-only `"Run team fixture"` button, which production strips as verified by `clean.spec.ts`.
+  - Trusted desktop shortcut updated to `release/desktop-alpha.45/relay-ember`; backup saved at `.RELAY.desktop.alpha44-20270101T031232.bak`. Real user profile (`~/.config/Relay`, last modified before testing at `02:03`) was untouched.
+- **Limitations & external blockers:**
+  - No live paid-model inference, authenticated T3 execution, or live remote worker dispatch is claimed. T3 `0.1.18` CLI and the desktop's read-only MCP grant still cannot enforce text-only tool isolation or run-specific interrupts, so live T3 and remote worker dispatch remain intentionally disabled.
+  - `feat/storage-lifecycle` remains parked (`1caa097`).
+  - Temporary test artifacts (`/tmp/relay45-rjmNzMZw`, `test-results/`, `.cache/acceptance/`, `.cache/ember-results/`, `.cache/relay-alpha45-electron/`) were cleaned up after verification. Older `release/desktop-alpha.18`–`43` builds and cached directories (~13 GB) were preserved pending explicit owner confirmation per storage rules.
+
 # RELAY · alpha.45 verification
 
 ## 1 January 2027 · Recovery after an uncertain remote call
