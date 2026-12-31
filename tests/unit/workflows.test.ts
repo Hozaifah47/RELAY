@@ -347,3 +347,18 @@ it("holds a memory check that becomes due while admission is checked", () => {
   expect(q.tick(true, cutoff)).toBe(0);
   expect(q.memoryDue()).toBe(true);
 });
+
+it("does not carry a memory hold into the next workspace", () => {
+  for (let i = 0; i < 2; i++) {
+    const id = randomUUID();
+    db.run("INSERT INTO projects VALUES(?,?,?,1)", id, home + i, "test");
+    db.select(id);
+    q.create({
+      project: id,
+      template: { ...base, action: { kind: "memory" } },
+    });
+    expect(q.delay()).toBe(0);
+    q.tick(false);
+    expect(q.delay()).toBe(30000);
+  }
+});

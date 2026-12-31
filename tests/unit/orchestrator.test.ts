@@ -1061,3 +1061,27 @@ it("orders interactive assignments, serializes heavy leases and records unique a
     db.db.close();
   }
 });
+
+it("requires an explicit manual pin even for a balanced task", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "relay-manual-"));
+  tempDirs.push(dir);
+  const db = new Relay(dir, "migrations");
+  try {
+    const devices = new DeviceRegistry(db, () => metrics);
+    devices.configure(devices.localId, {
+      policy: { ...devices.local.policy, mode: "manual" },
+    });
+    const { registry, graph, signal } = fixture(
+      node("automatic", { deviceMode: "balanced" }),
+    );
+    const scheduler = new ParallelScheduler(registry, healthyGovernor(), {
+      devices,
+    });
+    await scheduler.run(graph, async () => ({ summary: "unexpected" }), signal);
+    expect(graph.status).toBe("paused");
+    expect(scheduler.sessions).toHaveLength(0);
+    expect(devices.acquireCall("automatic", "local", 10)).toBeUndefined();
+  } finally {
+    db.db.close();
+  }
+});

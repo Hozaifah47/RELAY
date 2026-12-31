@@ -86,6 +86,8 @@ export type Demand = {
   gpuMB?: number;
   provider?: string;
   tools?: string[];
+  // A candidate constrains routing but only an explicit assignment satisfies manual mode.
+  candidateId?: string;
   deviceId?: string;
   localOnly?: boolean;
   durationSeconds?: number;
@@ -105,6 +107,7 @@ export function eligible(d: Device, s: Sample, job: Demand, now: number) {
     d.state !== "enabled" ||
     !d.roles.includes("worker") ||
     d.trust !== (d.local ? "local" : "trusted") ||
+    (job.candidateId && job.candidateId !== d.id) ||
     (job.deviceId && job.deviceId !== d.id) ||
     ((p.mode === "manual" || mode === "manual") && !job.deviceId)
   )
@@ -430,7 +433,7 @@ export class DeviceRegistry {
         project,
         memoryMB: 8,
         durationSeconds,
-        deviceId: this.localId,
+        candidateId: this.localId,
       },
       namespace ? { pid: process.pid, namespace } : undefined,
     );

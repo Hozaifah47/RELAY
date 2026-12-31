@@ -353,14 +353,17 @@ export class ParallelScheduler {
           this.callbacks.permitRemote?.(task, agent, graph.projectId) !== true)
       )
         return;
-      const mode = task.deviceMode ?? devices?.local.policy.mode;
+      const coordinatorMode = devices?.local.policy.mode;
+      const mode = task.deviceMode ?? coordinatorMode;
       if (
-        (mode === "manual" && (!task.deviceId || !task.preferredAgentId)) ||
+        ((coordinatorMode === "manual" || mode === "manual") &&
+          (!task.deviceId || !task.preferredAgentId)) ||
         (!devices && mode)
       )
         return;
       return {
-        deviceId: id,
+        candidateId: id,
+        deviceId: task.deviceId,
         project: graph.projectId,
         memoryMB,
         category:

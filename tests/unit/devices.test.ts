@@ -167,3 +167,23 @@ it.runIf(process.platform === "linux")(
     expect(r.finish(local)).toBe(false);
   },
 );
+
+it("distinguishes a remote routing candidate from a manual assignment", async () => {
+  const { id } = r.register("Manual worker");
+  await r.pair(id, async () => true);
+  const epoch = r.configure(id, {
+    state: "enabled",
+    projects: ["alpha"],
+    roles: ["worker"],
+    policy: policy.parse({ mode: "manual", idleSharing: true }),
+  });
+  r.heartbeat(id, epoch, metrics);
+  const demand: Demand = {
+    ...job,
+    candidateId: id,
+    localOnly: false,
+    mode: "balanced",
+  };
+  expect(r.select(demand)).toBeUndefined();
+  expect(r.select({ ...demand, deviceId: id })).toBe(id);
+});

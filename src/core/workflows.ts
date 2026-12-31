@@ -182,6 +182,7 @@ export class WorkflowQueue {
     );
   }
   private holdUntil = 0;
+  private heldProject?: string;
   resetCapacity() {
     this.holdUntil = 0;
   }
@@ -191,6 +192,7 @@ export class WorkflowQueue {
       : "";
   }
   delay() {
+    if (this.heldProject !== this.scope) this.resetCapacity();
     const next = this.db.rows(
       "SELECT next FROM routines WHERE project=? AND state='active'" +
         this.filterMemory(this.holdUntil > this.now()) +
@@ -221,6 +223,7 @@ export class WorkflowQueue {
     );
   }
   tick(allowMemory = true, now = this.now()) {
+    this.heldProject = this.scope;
     this.holdUntil = allowMemory ? 0 : now + 30000;
     const due = this.db.rows(
       "SELECT id FROM routines WHERE project=? AND state='active' AND next<=?" +
