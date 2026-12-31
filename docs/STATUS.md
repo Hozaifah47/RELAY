@@ -1,3 +1,29 @@
+# RELAY · T3 dispatch readiness checkpoint
+
+## 1 January 2027 · Separate T3 CLI discovery from dispatch readiness
+
+Tested code commit `b3c68bace8c287e1af74a6e960566715f8d2c319` (`b3c68ba`) on `fix/t3-dispatch-readiness` (based on `main` / installed `alpha.45` at `bdde746`).
+
+- **Completed work:**
+  - Added read-only local diagnostic `npm run check:t3` ([check-t3.mjs](../scripts/check-t3.mjs)) wrapping `inspectCli` (no OAuth, linked-environment probes, usage reads or prompts; omits addresses and account names; reports `dispatch: "unverified"` and `desktopGrant: "read-only"`).
+  - Added [t3-readiness.ts](../src/core/adapters/t3-readiness.ts) `dispatchBlockers()` verifying host-enforced `textOnly === true`, own-object schema properties, permitted `required` keys (including rejecting required `limit` on `t3_thread_read`), and `"approval-required"` in `t3_thread_launch.properties.runtimeMode.enum`.
+  - Updated [t3-backend.ts](../src/core/adapters/t3-backend.ts) to expose live `dispatchBlockers` and filtered `capabilities` in `getHealth()`, gate `supports("launch")`, `providers()` and `createThread()` on `canLaunch()`, recheck `lookup` in `locate()`, and allow reconciliation of already-identified runs when only `launch`/`lookup` tools are absent. Removed the redundant `this.state.preference !== "direct"` check after the early return at line 264 (fixed `TS2367`).
+  - Updated [ExecutionSettings.tsx](../src/renderer/ExecutionSettings.tsx) to list missing safeguards when a connected T3 transport cannot dispatch. Updated [execution.ts](../src/shared/execution.ts), [ORCHESTRATOR.md](ORCHESTRATOR.md#t3-boundary), [README.md](../README.md), [CHANGELOG.md](../CHANGELOG.md), and [ROADMAP.md](ROADMAP.md#48-hour-priorities).
+  - Expanded [t3-backend.test.ts](../tests/unit/t3-backend.test.ts) with 6 new readiness/recheck/reconciliation tests and updated the uncertain-launch reconnect assertion to verify the exact tool sequence `["orchestrator_capabilities", "t3_thread_launch", "orchestrator_capabilities", "t3_thread_list"]` (no replay of `t3_thread_launch`).
+- **Independent review:** Delegated verification (`…411e`) independently passed `npm run check:t3` and ESLint, flagged the same `TS2367` and `t3-backend.test.ts:293` issues (both fixed in `b3c68ba`), and confirmed untrusted or malformed transports cannot start a task through `T3CodeBackend`.
+- **Verification on `b3c68ba` (serialized on 3.2 GiB RAM host, ~804 MiB free):**
+  - `npm run check:t3` passed (exit 0; T3 CLI `0.1.18`, `serviceInstalled: true`, `endpoint: "loopback"`, `dispatch: "unverified"`, `desktopGrant: "read-only"`; stderr emitted Node's `MODULE_TYPELESS_PACKAGE_JSON` warning for `t3-cli.ts`).
+  - `npm run typecheck`, `npm run lint`, and `npm run format:check` passed.
+  - `npm test -- --maxWorkers=1` passed **43/43 files, 632/632 tests** (44.87s; `t3-backend.test.ts` 52/52).
+  - `tests/contract/t3-mcp.test.ts` passed **1/1** (221ms after the `t3-backend.ts` TS2367 fix; also 272ms in independent verification).
+  - `npm run bench:team` passed **2/2** (`same` peak 2, 98,200 KiB RSS; `mixed` peak 2, 97,600 KiB RSS). `npm run bench:og` passed **2/2** (`tiny` 1/1 recall, 103 tokens; `large` 3/3 recall, 298 vs 54,694 whole tokens, 7.6 ms warm median).
+  - `npm run verify:foundation` (private X11 via `/tmp/relay46-65xmhxZY/private`, `RELAY_TEST_SERIAL_QUEUE=1 RELAY_TEST_CLI=1 RELAY_TEST_MISSION=1 RELAY_TEST_OPENCODE=1`) passed Node `24.24.0` and Electron `45.8.1` SQLite checks, **4/4 files / 24/24** foundation & offline tests, and **48 passed / 3 skipped** E2E tests (skipped: production `clean.spec.ts` and 2 multi-display Xorg tests).
+- **Limitations & next step:**
+  - `main` and the installed desktop launcher remain at verified `alpha.45` (`bdde746`); no new AppImage was built or installed for this branch.
+  - Live authenticated T3 execution remains externally blocked: T3 `0.1.18` CLI and the desktop's read-only MCP grant cannot enforce text-only tool isolation or run-specific interrupts.
+  - `feat/storage-lifecycle` remains parked (`1caa097`).
+  - Next: integrate `fix/t3-dispatch-readiness` into `main` (and package `alpha.46` if requested) or continue from the [48-hour priorities](ROADMAP.md#48-hour-priorities). Use GPT-6.3 Astra Low for routine review and High for provider isolation or recovery.
+
 # RELAY · alpha.45 installed
 
 ## 1 January 2027 · Verified on clean main
