@@ -107,6 +107,7 @@ export type AgentRecord = z.infer<typeof agentRecord>;
 export const executionSession = z.strictObject({
   deviceId: z.uuid().optional(),
   attemptId: z.uuid().optional(),
+  deviceEpoch: z.int().nonnegative().optional(),
   sessionId: z.string().min(1).max(80),
   agentId: z.string().min(1).max(260),
   providerId: z.string().min(1).max(121),

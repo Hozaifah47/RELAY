@@ -149,6 +149,8 @@ export type TaskExecutionInput = {
 };
 
 export type TaskExecutionResult = {
+  // Transport metadata, never parsed from model text.
+  remoteReceipt?: unknown;
   summary: string;
   changedFiles?: string[];
   artifacts?: string[];
@@ -363,6 +365,7 @@ export class ParallelScheduler {
         return;
       return {
         candidateId: id,
+        accountKeys: devices ? this.registry.reservationKeys(agent) : undefined,
         deviceId: task.deviceId,
         project: graph.projectId,
         memoryMB,
@@ -396,9 +399,14 @@ export class ParallelScheduler {
       }
       delete task.readySince;
       let settled = false;
+      let uncertain = false;
       const session: ExecutionSession = {
         sessionId: randomUUID(),
-        ...(lease && { deviceId: lease.deviceId, attemptId: lease.id }),
+        ...(lease && {
+          deviceId: lease.deviceId,
+          attemptId: lease.id,
+          deviceEpoch: lease.epoch,
+        }),
         agentId: agent.agentId,
         providerId: agent.providerId,
         accountId: agent.accountId,
@@ -452,6 +460,7 @@ export class ParallelScheduler {
               this.save(graph);
               combined.throwIfAborted();
             }
+            uncertain = !!lease && lease.deviceId !== devices?.localId;
             const result = await executor({
               task: structuredClone(task),
               agent: structuredClone({
@@ -465,6 +474,18 @@ export class ParallelScheduler {
               dependencyMessages: this.scopedContext(task, graph.id),
               signal: combined,
             });
+            if (uncertain && lease) {
+              const terminal = devices?.matchesRemote(
+                lease,
+                result.remoteReceipt,
+              );
+              if (!terminal)
+                throw Error("Missing or conflicting remote receipt.");
+              if (combined.aborted) combined.throwIfAborted();
+              uncertain = false;
+              if (terminal !== "completed")
+                throw Error("Worker did not complete the assignment.");
+            }
             combined.throwIfAborted();
             if (!workspace) {
               if (result.changedFiles?.length)
@@ -527,7 +548,14 @@ export class ParallelScheduler {
           task.status = "failed";
           task.error = message;
           session.status = "failed";
-          if (signal.aborted) {
+          if (uncertain) {
+            task.error =
+              "Remote outcome unconfirmed. Reconcile the attempt before retrying.";
+            task.status = "blocked";
+            if (error instanceof UsageLimitError) outcome = "limited";
+            if (error instanceof AuthFailureError)
+              this.registry.markAuthFailed(agent.agentId, message);
+          } else if (signal.aborted) {
             task.status = session.status = outcome = "cancelled";
             task.error = "Cancelled by user.";
           } else if (controller.signal.aborted) {
@@ -568,7 +596,7 @@ export class ParallelScheduler {
           const end = now();
           session.finishedAt = task.finishedAt = end;
           const release = () => {
-            if (lease && !settled) devices?.finish(lease);
+            if (lease && !settled && !uncertain) devices?.finish(lease);
             this.registry.release(
               agent.agentId,
               task.id,

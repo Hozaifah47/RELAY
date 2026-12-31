@@ -88,6 +88,7 @@ export type Demand = {
   tools?: string[];
   // A candidate constrains routing but only an explicit assignment satisfies manual mode.
   candidateId?: string;
+  accountKeys?: string[];
   deviceId?: string;
   localOnly?: boolean;
   durationSeconds?: number;
@@ -185,7 +186,21 @@ function exited(previous: Owner) {
     return (error as NodeJS.ErrnoException).code === "ESRCH";
   }
 }
+const remoteReceipt = z.strictObject({
+  deviceId: z.uuid(),
+  attemptId: z.uuid(),
+  epoch: z.int().nonnegative(),
+  status: z.enum(["completed", "failed", "cancelled"]),
+});
+export type RemoteLookup = (
+  deviceId: string,
+  attemptId: string,
+) => Promise<unknown>;
 const lease = z.strictObject({
+  accountKeys: z
+    .array(z.string().regex(/^[a-f0-9]{64}$/))
+    .max(512)
+    .optional(),
   localCall: owner.optional(),
   id: z.uuid(),
   key: z.string().min(1).max(512),
@@ -368,6 +383,17 @@ export class DeviceRegistry {
     this.samples.set(id, { at: this.now(), sample: sample.parse(raw) });
   }
   private choices(s: State, job: Demand) {
+    // A different worker or profile is not proof that the first call ended.
+    if ((job.accountKeys?.length ?? 0) > 512) return [];
+    if (
+      job.accountKeys?.length &&
+      s.leases.some(
+        (l) =>
+          l.deviceId !== this.localId &&
+          l.accountKeys?.some((k) => job.accountKeys!.includes(k)),
+      )
+    )
+      return [];
     const now = this.now();
     return s.devices
       .flatMap((d) => {
@@ -447,6 +473,7 @@ export class DeviceRegistry {
       const target = this.choices(s, job)[0];
       if (!target) return;
       const entry = lease.parse({
+        accountKeys: job.accountKeys,
         localCall,
         id: randomUUID(),
         key,
@@ -459,6 +486,43 @@ export class DeviceRegistry {
       s.leases.push(entry);
       return entry;
     });
+  }
+  // Only a host-owned authenticated transport can provide receipts. A lookup
+  // never resubmits a task or reconstructs a result from a terminal status.
+  async reconcileRemote(attemptId: string, lookup: RemoteLookup) {
+    const prior = this.read().leases.find(
+      (l) => l.id === attemptId && l.deviceId !== this.localId,
+    );
+    if (!prior) return false;
+    let raw: unknown;
+    try {
+      raw = await lookup(prior.deviceId, prior.id);
+    } catch {
+      return false;
+    }
+    if (!this.matchesRemote(prior, raw)) return false;
+    return this.change((s) => {
+      const i = s.leases.findIndex(
+        (l) =>
+          l.id === prior.id &&
+          l.deviceId === prior.deviceId &&
+          l.epoch === prior.epoch &&
+          l.key === prior.key,
+      );
+      if (i < 0) return false;
+      s.leases.splice(i, 1);
+      return true;
+    });
+  }
+  matchesRemote(attempt: DeviceLease, raw: unknown) {
+    const result = remoteReceipt.safeParse(raw);
+    return result.success &&
+      attempt.deviceId !== this.localId &&
+      result.data.attemptId === attempt.id &&
+      result.data.deviceId === attempt.deviceId &&
+      result.data.epoch === attempt.epoch
+      ? result.data.status
+      : undefined;
   }
   // Expiry is uncertain. Only an observed terminal attempt can release its own slot.
   finish(attempt: DeviceLease) {

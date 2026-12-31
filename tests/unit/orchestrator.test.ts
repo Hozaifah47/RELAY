@@ -1085,3 +1085,186 @@ it("requires an explicit manual pin even for a balanced task", async () => {
     db.db.close();
   }
 });
+
+it("keeps lost remote calls fenced after restart until the exact worker confirms termination", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "relay-remote-"));
+  tempDirs.push(dir);
+  let db = new Relay(dir, "migrations");
+  try {
+    let devices = new DeviceRegistry(db, () => metrics);
+    const { id } = devices.register("Worker");
+    await devices.pair(id, async () => true);
+    const epoch = devices.configure(id, {
+      roles: ["worker"],
+      projects: ["local"],
+      state: "enabled",
+      policy: {
+        ...devices.local.policy,
+        idleSharing: true,
+        allowed: ["interactive"],
+      },
+    });
+    const heartbeat = () =>
+      devices.heartbeat(id, epoch, {
+        ...metrics,
+        providers: ["provider"],
+        idleSeconds: 900,
+        onBattery: false,
+      });
+    heartbeat();
+    const registry = new AgentRegistry();
+    const remote = registry.register(
+      makeAgent("provider", "remote", {
+        deviceId: id,
+        verifiedAccountId: "shared",
+      }),
+    );
+    const local = registry.register(
+      makeAgent("provider", "alias", { verifiedAccountId: "shared" }),
+    );
+    const indirect = registry.register(
+      makeAgent("provider", "alias", { agentId: "indirect" }),
+    );
+    const plan = (agentId: string) =>
+      decomposeRequest("Check", {
+        customTasks: [node("check", { preferredAgentId: agentId })],
+      });
+    const run = (
+      graph: ReturnType<typeof plan>,
+      executor: Parameters<ParallelScheduler["run"]>[1],
+    ) =>
+      new ParallelScheduler(registry, healthyGovernor(), {
+        devices,
+        permitRemote: () => true,
+      }).run(graph, executor, new AbortController().signal);
+    let sent = 0;
+    const lost = await run(plan(remote.agentId), async () => {
+      sent++;
+      throw new TransientExecutionError("offline");
+    });
+    expect(sent).toBe(1);
+    expect(lost.tasks[0].status).toBe("blocked");
+    const [attempt] = devices.list().leases;
+    expect(attempt.deviceId).toBe(id);
+    db.db.close();
+    db = new Relay(dir, "migrations");
+    devices = new DeviceRegistry(db, () => metrics);
+    heartbeat();
+    const alias = await run(plan(local.agentId), async () => {
+      sent++;
+      return { summary: "duplicate" };
+    });
+    expect(alias.status).toBe("paused");
+    expect(registry.unregister(local.agentId)).toBe(true);
+    const detached = await run(plan(indirect.agentId), async () => {
+      sent++;
+      return { summary: "unexpected alias replay" };
+    });
+    expect(detached.status).toBe("paused");
+    expect(sent).toBe(1);
+    const receipt = {
+      deviceId: id,
+      attemptId: attempt.id,
+      epoch,
+      status: "failed",
+    };
+    for (const invalid of [
+      { epoch: epoch + 1 },
+      { deviceId: devices.localId },
+      { status: "running" },
+      { attemptId: devices.localId },
+    ]) {
+      expect(
+        await devices.reconcileRemote(attempt.id, async () => ({
+          ...receipt,
+          ...invalid,
+        })),
+      ).toBe(false);
+    }
+    expect(
+      await devices.reconcileRemote(attempt.id, async () => {
+        throw Error("offline");
+      }),
+    ).toBe(false);
+    expect(devices.list().leases).toHaveLength(1);
+    expect(await devices.reconcileRemote(attempt.id, async () => receipt)).toBe(
+      true,
+    );
+    expect(await devices.reconcileRemote(attempt.id, async () => receipt)).toBe(
+      false,
+    );
+    expect(lost.tasks[0].status).toBe("blocked");
+    const completed = await run(plan(remote.agentId), async ({ session }) => ({
+      summary: "reviewed",
+      remoteReceipt: {
+        deviceId: session.deviceId,
+        attemptId: session.attemptId,
+        epoch: session.deviceEpoch,
+        status: "completed",
+      },
+    }));
+    expect(completed.status).toBe("completed");
+    expect(devices.list().leases).toHaveLength(0);
+    const missing = await run(plan(remote.agentId), async () => ({
+      summary: "unconfirmed",
+    }));
+    expect(missing.tasks[0].status).toBe("blocked");
+    expect(devices.list().leases).toHaveLength(1);
+    const localLease = devices.acquireCall("local-only", "local", 10)!;
+    expect(
+      await devices.reconcileRemote(localLease.id, async () => receipt),
+    ).toBe(false);
+    expect(devices.finish(localLease)).toBe(true);
+    expect(
+      await devices.reconcileRemote(devices.list().leases[0].id, async () => ({
+        deviceId: id,
+        attemptId: devices.list().leases[0].id,
+        epoch,
+        status: "cancelled",
+      })),
+    ).toBe(true);
+    expect(devices.list().leases).toHaveLength(0);
+    const failed = await run(plan(remote.agentId), async ({ session }) => ({
+      summary: "stopped remotely",
+      remoteReceipt: {
+        deviceId: session.deviceId,
+        attemptId: session.attemptId,
+        epoch: session.deviceEpoch,
+        status: "failed",
+      },
+    }));
+    expect(failed.tasks[0].status).toBe("failed");
+    expect(devices.list().leases).toHaveLength(0);
+    const abort = new AbortController();
+    let releaseLate!: () => void;
+    const lateReceipt = new Promise<void>((resolve) => {
+      releaseLate = resolve;
+    });
+    const aborted = await new ParallelScheduler(registry, healthyGovernor(), {
+      devices,
+      permitRemote: () => true,
+    }).run(
+      plan(remote.agentId),
+      async ({ session }) => {
+        abort.abort();
+        await lateReceipt;
+        return {
+          summary: "late completion",
+          remoteReceipt: {
+            deviceId: session.deviceId,
+            attemptId: session.attemptId,
+            epoch: session.deviceEpoch,
+            status: "completed",
+          },
+        };
+      },
+      abort.signal,
+    );
+    releaseLate();
+    await delay(10);
+    expect(aborted.tasks[0].status).toBe("blocked");
+    expect(devices.list().leases).toHaveLength(1);
+  } finally {
+    db.db.close();
+  }
+});

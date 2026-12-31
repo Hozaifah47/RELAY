@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { canSend, type Catalog } from "../../shared/delegation";
 import type { ExecutionState } from "../../shared/execution";
 import {
@@ -118,6 +118,24 @@ export class AgentRegistry {
       }
     }
     return [...peers];
+  }
+
+  // Persist every known link so a missing bridge profile after restart
+  // cannot detach another alias from an outstanding remote call.
+  reservationKeys(agent: AgentRecord) {
+    const keys = new Set<string>();
+    const add = (kind: string, value: string) => {
+      keys.add(
+        createHash("sha256")
+          .update(JSON.stringify([agent.providerId, kind, value]))
+          .digest("hex"),
+      );
+    };
+    for (const peer of this.account(agent)) {
+      add("profile", peer.accountId);
+      if (peer.verifiedAccountId) add("verified", peer.verifiedAccountId);
+    }
+    return [...keys];
   }
 
   private eligible(
