@@ -28,6 +28,8 @@ Follow the [storage limits](../AGENTS.md#storage-on-every-run) during every phas
 
 ## Managed orchestration dependency queue
 
+- [x] [Verify alpha.43 recovery and packaged desktop](STATUS.md#1-january-2027--reconnect-without-replaying-a-t3-launch) with the one-worker queue on a constrained host.
+
 - [x] [Verify alpha.42 on clean main](STATUS.md#31-december-2026--managed-assignments-and-automatic-local-sessions) with local repair, receipt recovery, installed desktop checks and reproducible packaging.
 
 - [x] [Alpha.42 managed assignments](ORCHESTRATOR.md) with isolated local sessions, queue controls, scoped receipts and dependency-aware result collection.

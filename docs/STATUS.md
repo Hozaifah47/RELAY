@@ -1,3 +1,18 @@
+# RELAY · alpha.43
+
+## 1 January 2027 · Reconnect without replaying a T3 launch
+
+Tested commit `5d1dc90c5c6bdbde658367aca575c908956095ff` includes the [backend](../src/core/adapters/t3-backend.ts), [reservation store](../src/core/adapters/t3-leases.ts), [recovery tests](../tests/unit/t3-backend.test.ts) and [one-worker desktop test](../tests/e2e/managed-team.spec.ts).
+
+- An explicit reconnect through a trusted compatible transport can locate a lost launch by its request ID and verify the original first run. It sends no prompt or interrupt during recovery. A missing, moved, ambiguous or contradictory result keeps the account unavailable. A lost cancellation response can be checked without restarting. A delayed receipt cannot release a newer reservation.
+- Independent review identified stale thread copies, ambiguous first-run identity, uncertain cancellation and reused request IDs. The tests cover these cases and reopening SQLite with a lost launch. The T3 harness accepted an unused request ID and returned zero matches. Positive lookup and concurrent account results used controlled transports. The desktop MCP grant remains read-only. No authenticated T3 execution was verified.
+- `npm test -- --maxWorkers=1` passed 568 tests. The focused T3 and MCP contract run passed 46 checks. `npm run bench:team` and `npm run bench:og` passed two cases each. Fixture team concurrency peaked at two.
+- Before the interruption, the manual two-worker test passed with installed CLIs and scripted replies. After restart the host reported 3.2 GiB RAM and the overlap test timed out waiting for a second worker. The new `RELAY_TEST_SERIAL_QUEUE=1` mode checks non-overlap, queue controls, ordering and restart. The original overlap assertions remain enabled by default. With this flag and `RELAY_TEST_CLI=1 RELAY_TEST_MISSION=1 RELAY_TEST_OPENCODE=1`, `npm run verify:foundation` passed runtime, type, lint, format, 24 foundation checks and 47 desktop tests. Conditional skips covered production startup and two display configurations. No changes to the production resource limits.
+- On clean main, `SOURCE_DATE_EPOCH=1798663000 npm run dist:linux:repro` produced matching AppImages with SHA-256 `99df71bec83050aa47e10f53d353f36ff83a5294d402dc583f960e143bf67833`. The installed launcher passed the standalone 125% offline test and all 22 packaged tests on a full repeat. The first run passed 21 and timed out opening the prompt editor. Three isolated repeats and the full repeat passed. The timing issue remains unexplained. The installed team test used actual Codex and OpenCode with scripted replies. No new local inference or authenticated account prompts were run for alpha.43.
+- The trusted shortcut now points to `release/desktop-alpha.43/relay-ember`. The prior shortcut is backed up as `.RELAY.desktop.alpha42-20270101T020218.bak`. Alpha.42 remains available alongside alpha.43.
+
+The T3 PR service lacked a GitHub credential. Git synchronization used a fast-forward. The local storage branch remains paused. The next [roadmap dependency](ROADMAP.md#managed-orchestration-dependency-queue) is a supported live local transport that enforces text-only execution. Keep live dispatch disabled until that boundary is verified. See [lost receipt recovery](ORCHESTRATOR.md#recovering-a-lost-receipt). Use GPT-6.3 Astra High for provider isolation and Low for routine review.
+
 # RELAY · alpha.42
 
 ## 31 December 2026 · Managed assignments and automatic local sessions
