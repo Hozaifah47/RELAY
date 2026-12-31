@@ -1,3 +1,28 @@
+# RELAY · Sandboxed multi-file executor and reviewed branch apply
+
+## 1 January 2027 · Host-level multi-file edits and reviewed branch apply
+
+Tested code commit `6ee4b70b46a2e52133164adbbbff221122041321` (`6ee4b70`) on `feat/validated-branch-apply` (based on `main` at `fef6f63`, which includes the integrated `fix/t3-dispatch-readiness` fix).
+
+- **Completed work:**
+  - Extended [worktree.ts](../src/core/orchestrator/worktree.ts) with `stageAndCommitEdits`, `previewValidated`, `applyValidated`, and `rollbackApplied`, sharing private-index tree construction (`buildCombinedTree`) and validated snapshot checks (`verifySnapshots`) with `withCombinedWorktree`.
+  - Added [branch-apply.ts](../src/core/orchestrator/branch-apply.ts) (`createSandboxedMultiFileExecutor`, `previewValidatedBranches`, `applyValidatedBranches`, `rollbackAppliedBranches`), exported from [index.ts](../src/core/orchestrator/index.ts), and added optional `manager`/`worktrees` parameters (rejecting pre-populated `worktrees`) on [workspace-run.ts](../src/core/orchestrator/workspace-run.ts).
+  - Updated [ORCHESTRATOR.md](ORCHESTRATOR.md#workspace-and-memory-boundaries), [ROADMAP.md](ROADMAP.md#managed-orchestration-dependency-queue), and [CHANGELOG.md](../CHANGELOG.md). Desktop UI direct workspace assignments remain disabled until wired to explicit review controls.
+- **Independent review (`…y-v1`) & fixes applied in `6ee4b70`:**
+  - High: `rollbackApplied` now requires full hex commit OIDs, verifies `previousHead` is the exact first parent (`^1`) of `appliedCommit`, and recomputes `changedFiles` from Git history; `verifySnapshots` and `assertReportMatchesWorktrees` reject duplicate records and duplicate `taskId`s; post-apply `cleanup` failures are caught so `BranchApplyResult` is always returned after `HEAD` advances; `stageAndCommitEdits` rejects prefix collisions and `.gitignore`d write targets before touching disk and rolls back files, created dirs, and index state on any failure.
+  - Medium: enabled `GIT_LITERAL_PATHSPECS=1` in `GitWorktreeManager.git()` (explicitly disabled only for `check-ignore`), bound `ownerRef` into `reviewDigest` and rechecked before apply, added `--ignored` overlap checks to `previewValidated` and `rollbackApplied`, and documented the Node `fs` exclusive-worktree ownership boundary.
+  - Low: skipped empty commits on zero-diff applies, truncated diffs cleanly on UTF-8 boundaries, used `rmSync` in `finally` for private temp dirs, scanned commit messages with `containsSecret`, rejected non-editable worktree statuses, checked `output.edits` shape, rejected pre-populated `run.worktrees`, and refreshed the index stat cache before `git reset --keep` to avoid racy-git failures.
+- **Verification on `6ee4b70`:**
+  - `npm run typecheck`, `npm run lint`, and `npm run format:check` passed.
+  - `npm test -- --maxWorkers=1` passed **44/44 files, 642/642 tests** (45.15s; `branch-apply.test.ts` 10/10, `orchestrator-worktree.test.ts` 20/20, `orchestrator.test.ts` 29/29).
+  - `npm run bench:team` passed **2/2** (`same` peak 2, 89,064 KiB RSS; `mixed` peak 2, 91,356 KiB RSS).
+  - `npm run bench:og` passed **2/2** (`tiny` 1/1 recall, 105 tokens; `large` 3/3 recall, 298 vs 54,694 whole tokens, 6.24 ms warm median).
+- **Limitations & next step:**
+  - `main` is at `fef6f63` (including `fix/t3-dispatch-readiness`); installed desktop remains at verified `alpha.45` (`bdde746`). No new E2E or AppImage build ran for this host-API branch.
+  - `IntegrationReport` does not yet bind branch head OIDs or `combinedTree` for cross-run stale-report checks; unrelated staged index entries are unstaged by `git reset --keep` during rollback.
+  - Live authenticated T3 execution remains externally blocked by T3 `0.1.18`. `feat/storage-lifecycle` remains parked (`1caa097`).
+  - Next: wire reviewed branch preview/apply controls into the desktop UI (or integrate `feat/validated-branch-apply` into `main` first). Use GPT-6.3 Astra Low for routine review and High for isolation/permission changes.
+
 # RELAY · T3 dispatch readiness checkpoint
 
 ## 1 January 2027 · Separate T3 CLI discovery from dispatch readiness
