@@ -6,7 +6,7 @@ Candidate `899b95902b53ffbd880a1badb58753e2a56f86b2` on `feat/device-scheduling`
 
 - An intermediate build passed 609 unit tests, both team and ObjectGraph benchmarks, 24 foundation checks and 48 desktop tests on private X11. Three conditional skips covered packaged startup and two display configurations. The managed team used installed CLI programs with scripted replies and the one-worker setting. Fixture benchmark concurrency peaked at two.
 - The subsequent five-file focused run passed 152 tests covering managed calls, devices, T3, workflows and identities. The revised code adds local slot recovery and native consent for the linked environment count. Repeat full acceptance against the candidate before integration. Keep alpha.43 installed until the package passes.
-- T3 reported no linked environments. No live remote worker, gateway or concurrent authenticated RELAY dispatch was verified. Code belongs to the active Codex account. Antigravity owns test execution and independent review. The refreshed catalog did not offer Neon for assignment decisions.
+- T3 reported no linked environments. No live remote worker, gateway or concurrent authenticated RELAY dispatch was verified. Code belongs to the active Codex account. Antigravity owns test execution and independent review. The owner authorized the best available coordinator. GPT-6.3 Astra in the active Codex session manages assignments and integration while Antigravity handles independent verification.
 - Resume with the [dependency queue](ROADMAP.md#managed-orchestration-dependency-queue). Confirm outstanding acceptance work has ended before launching another suite. Use GPT-6.3 Astra High for provider isolation and Low for routine review.
 
 # RELAY · alpha.43

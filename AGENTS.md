@@ -4,7 +4,7 @@ Start with [the latest checkpoint](docs/STATUS.md) and [the ten-phase roadmap](d
 
 ## Working agreement
 
-- For RELAY development, use the active Codex account for code, test implementation and fixes. Use Antigravity Neon for assignment decisions when listed by T3. Report its absence and leave that role unfilled if unavailable. Distribute test execution and independent review across available authorized Antigravity accounts through T3. Give reviewers read-only source ownership, serialize heavy checks and report unavailable capacity. This development preference does not pin the app's own scheduler to specific providers.
+- For RELAY development, use the active Codex account for code, test implementation and fixes. Choose the best available coordinator based on demonstrated reliability, project context, reasoning capability and access to T3 delegation. The current lead manages assignments, dependencies and integration. Reassess when availability changes. Distribute test execution and independent review across available authorized Antigravity accounts through T3. Give reviewers read-only source ownership, serialize heavy checks and report unavailable capacity. This development preference does not pin the app's own scheduler to specific providers.
 
 - Continue the distributed infrastructure work from [the dependency queue](docs/INFRASTRUCTURE.md). Preserve the single-device default, separate local presence consent from remote trust, and keep gateway inference distinct from T3 usage monitoring. Never activate a gateway, link a new device or send provider prompts as a side effect of startup.
 
