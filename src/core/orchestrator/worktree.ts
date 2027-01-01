@@ -20,6 +20,7 @@ import {
   unlinkSync,
   writeSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { containsSecret } from "../../shared/privacy";
@@ -497,6 +498,7 @@ export class GitWorktreeManager {
     from: string,
     to: string,
     action: "apply" | "rollback",
+    guard?: () => void,
   ) {
     const { gitArgs, execOptions } = this.gitInvocation([
       "-C",
@@ -528,6 +530,7 @@ export class GitWorktreeManager {
               ownerRef
           )
             throw Error("Owner checkout changed before " + action + ".");
+          guard?.();
           await this.git(["-C", repo, "read-tree", "-u", "-m", from, to]);
           checkedOut = true;
           input.end("commit\n");
@@ -1356,6 +1359,165 @@ export class GitWorktreeManager {
         // Avoid masking original preview error.
       }
     }
+  }
+
+  // Desktop drafts already have individual source checks. A private index
+  // builds their exact tree without exposing a writable checkout to either model.
+  async reviewPair(
+    repoRoot: string,
+    drafts: { path: string; original: string; next: string; digest: string }[],
+  ) {
+    const repo = await this.assertGitRepo(repoRoot);
+    await this.assertNoGitOperation(repo);
+    const gitDir = join(repo, ".git");
+    if (
+      !lstatSync(gitDir).isDirectory() ||
+      realpathSync(join(gitDir, "objects")) !== join(gitDir, "objects") ||
+      (
+        await this.git(["-C", repo, "rev-parse", "--absolute-git-dir"])
+      ).trimEnd() !== gitDir
+    )
+      throw Error("Use file review for linked Git directories.");
+    const paths = drafts.map((d) => assertSafeEditPath(d.path));
+    if (paths.length !== 2 || new Set(paths).size !== 2)
+      throw Error("Choose two different sources.");
+    const run = (...args: string[]) => this.git(["-C", repo, ...args]);
+    if (
+      /^core\.(autocrlf|eol|sparsecheckout|sharedrepository)$/im.test(
+        await run("config", "--name-only", "--list"),
+      )
+    )
+      throw Error(
+        "Use file review for repositories with checkout conversions or shared permissions.",
+      );
+    const ownerRef = (
+      await run("rev-parse", "--symbolic-full-name", "HEAD")
+    ).trim();
+    if (!/^refs\/heads\/[A-Za-z0-9._/-]+$/.test(ownerRef))
+      throw Error("Choose a local branch with a plain name.");
+    const baseCommit = await this.revision(repo);
+    await this.assertOwnerPathsClean(repo, paths);
+    const dir = mkdtempSync(join(tmpdir(), "relay-pair-"));
+    try {
+      const index = join(dir, "index");
+      const stage = (...args: string[]) =>
+        this.git(["-C", repo, ...args], index);
+      await stage("read-tree", baseCommit);
+      for (const { path, original, next } of drafts) {
+        const entry = await run("ls-tree", "-z", baseCommit, "--", path);
+        const blob = async (text: string, write = false) =>
+          (
+            await this.git(
+              ["-C", repo, "hash-object", ...(write ? ["-w"] : []), "--stdin"],
+              undefined,
+              { input: text },
+            )
+          ).trim();
+        if (
+          entry !== `100644 blob ${await blob(original)}\t${path}\0` ||
+          original === next ||
+          containsSecret(next)
+        )
+          throw Error("Git review needs two unchanged tracked source files.");
+        const attrs = await run(
+          "check-attr",
+          "-z",
+          "filter",
+          "ident",
+          "working-tree-encoding",
+          "eol",
+          "text",
+          "--",
+          path,
+        );
+        if (
+          attrs
+            .split("\0")
+            .some((v, i) => i % 3 === 2 && v !== "unspecified" && v !== "unset")
+        )
+          throw Error(
+            "Use file review for sources with Git content conversions.",
+          );
+        await stage(
+          "update-index",
+          "--cacheinfo",
+          "100644",
+          await blob(next, true),
+          path,
+        );
+      }
+      const tree = (await stage("write-tree")).trim();
+      const changed = (
+        await run(
+          "diff-tree",
+          "--no-commit-id",
+          "--no-renames",
+          "--name-only",
+          "-r",
+          "-z",
+          baseCommit,
+          tree,
+        )
+      )
+        .split("\0")
+        .filter(Boolean);
+      if (changed.length !== 2 || !paths.every((p) => changed.includes(p)))
+        throw Error("Unexpected Git tree changes.");
+      const digest = createHash("sha256")
+        .update(
+          JSON.stringify([
+            repo,
+            ownerRef,
+            baseCommit,
+            tree,
+            drafts.map((d) => d.digest),
+          ]),
+        )
+        .digest("hex");
+      return { ownerRef, baseCommit, tree, digest };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  async commitPair(
+    repo: string,
+    drafts: Parameters<GitWorktreeManager["reviewPair"]>[1],
+    expected: string,
+    guard: () => void,
+  ) {
+    const fresh = await this.reviewPair(repo, drafts);
+    if (fresh.digest !== expected)
+      throw Error("Git review changed. Prepare it again.");
+    const commit = (
+      await this.git([
+        "-C",
+        repo,
+        "commit-tree",
+        fresh.tree,
+        "-p",
+        fresh.baseCommit,
+        "-m",
+        "Apply two reviewed RELAY edits",
+      ])
+    ).trim();
+    await this.assertNoGitOperation(repo);
+    await this.assertOwnerPathsClean(
+      repo,
+      drafts.map((d) => d.path),
+    );
+    guard();
+    await this.checkoutTransition(
+      repo,
+      fresh.ownerRef,
+      fresh.baseCommit,
+      commit,
+      "apply",
+      guard,
+    );
+    if ((await this.revision(repo)) !== commit)
+      throw Error("Verify the resulting Git revision.");
+    return commit;
   }
 
   // Apply previously previewed and explicitly authorized validated branches

@@ -117,6 +117,14 @@ const editReceipt = z.strictObject({
     .optional(),
 });
 const edit = editReceipt.extend({
+  gitReview: z
+    .strictObject({
+      partner: z.uuid(),
+      ownerRef: z.string(),
+      baseCommit: z.string(),
+      digest: z.string().regex(/^[a-f0-9]{64}$/),
+    })
+    .optional(),
   check: sourceCheck.optional(),
   path: z.string().min(1).max(4096),
   diff: z.string().optional(),
@@ -478,6 +486,9 @@ export const delegationCommands = {
   agentDismiss: z.strictObject({ ...scope, id: z.uuid() }),
   agentRemember: z.strictObject({ ...scope, id: z.uuid() }),
   agentPublish: z.strictObject({
+    git: z
+      .union([z.literal("prepare"), z.string().regex(/^[a-f0-9]{64}$/)])
+      .optional(),
     withEdit: z
       .strictObject({
         id: z.uuid(),

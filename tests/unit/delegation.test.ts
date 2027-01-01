@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { agySandbox } from "../../src/core/adapters/isolation";
 import {
   existsSync,
@@ -850,12 +850,14 @@ async function editWorkspace(name = "count.ts") {
   return { root, file, review, preview, run };
 }
 
-async function pairWorkspace(sameFile = false) {
+async function pairWorkspace(sameFile = false, gitMode = false) {
   const { file, review, run } = await editWorkspace();
+  if (gitMode) chmodSync(file, 0o666 & ~process.umask());
   const first = await run();
   const firstText = answer;
   const secondFile = sameFile ? file : join(file, "..", "second.ts");
   if (!sameFile) writeFileSync(secondFile, original);
+  if (gitMode) chmodSync(secondFile, 0o666 & ~process.umask());
   review.file = secondFile;
   answer = "export const other = 3;";
   const second = await run();
@@ -909,6 +911,64 @@ it("commits two checked drafts and keeps each undo conditional on its own revisi
     /count.ts|second.ts|export const/,
   );
   expect(received).toHaveLength(2);
+});
+
+it("binds both checked edits to a local branch and preserves the owner index", async () => {
+  const { first, second, digest, withEdit, contents, firstText } =
+    await pairWorkspace(false, true);
+  const root = core.active!.root;
+  const git = (...args: string[]) =>
+    execFileSync(
+      "git",
+      [
+        "-C",
+        root,
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.org",
+        "-c",
+        "commit.gpgsign=false",
+        ...args,
+      ],
+      { encoding: "utf8" },
+    ).trim();
+  git("init", "-q", "-b", "main");
+  git("add", "src");
+  git("commit", "-qm", "baseline");
+  const head = git("rev-parse", "HEAD");
+  writeFileSync(join(root, "notes"), "keep");
+  git("add", "notes");
+  const publish = (mode: string) =>
+    agents.publish(first.id, digest, signal, withEdit, mode);
+  await expect(publish("0".repeat(64))).rejects.toThrow(/review/);
+  await publish("prepare");
+  const review = first.edit!.gitReview!;
+  expect(review).toMatchObject({
+    baseCommit: head,
+    ownerRef: "refs/heads/main",
+    partner: second.id,
+  });
+  expect(contents()).toEqual([original, original]);
+  git("switch", "-qc", "other");
+  await expect(publish(review.digest)).rejects.toThrow(/review/);
+  git("switch", "-q", "main");
+  expect(git("rev-parse", "HEAD")).toBe(head);
+  await publish(review.digest);
+  expect(git("rev-parse", "HEAD^")).toBe(head);
+  expect(git("diff", "--cached", "--name-only")).toBe("notes");
+  expect(git("diff", "--name-only", head, "HEAD")).toBe(
+    "src/count.ts\nsrc/second.ts",
+  );
+  expect(contents()).toEqual([firstText, answer]);
+  expect(first.edit!.gitReview).toBeUndefined();
+  await expect(publish(review.digest)).rejects.toThrow();
+  expect(core.rows("SELECT state FROM tool_runs")).toEqual([
+    { state: "verified" },
+  ]);
+  expect(JSON.stringify(core.rows("SELECT * FROM model_receipts"))).not.toMatch(
+    /refs\/heads|second.ts|export const/,
+  );
 });
 
 it("requires one-use approval and accepts only task references for a pair", async () => {

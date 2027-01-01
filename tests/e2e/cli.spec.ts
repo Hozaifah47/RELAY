@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { test, expect, type TestInfo } from "@playwright/test";
@@ -242,6 +243,14 @@ test("reviews each API catalog in Team and keeps both out of chat", async ({}, i
 });
 
 test("reviews a Codex file, authorizes one OpenCode file and applies two checked edits", async ({}, info) => {
+  await reviewPair(info, false);
+});
+
+test("reviews a Codex file and commits both checked edits after Git approval", async ({}, info) => {
+  await reviewPair(info, true);
+});
+
+async function reviewPair(info: TestInfo, commit: boolean) {
   test.skip(process.env.RELAY_TEST_CLI !== "1", "Requires installed CLIs");
   const home = await mkdtemp(resolve(".cache/relay-file-"));
   const root = join(home, "notes");
@@ -471,6 +480,26 @@ test("reviews a Codex file, authorizes one OpenCode file and applies two checked
       const modulePath = join(root, "adjust.mjs");
       const base = "export const adjustScore = x => x - 1;";
       await writeFile(modulePath, base);
+      const git = (...args: string[]) =>
+        execFileSync(
+          "git",
+          [
+            "-C",
+            root,
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            ...args,
+          ],
+          { encoding: "utf8" },
+        ).trim();
+      git("init", "-q", "-b", "main");
+      git("add", "score.ts", "adjust.mjs");
+      git("commit", "-qm", "baseline");
+      const before = git("rev-parse", "HEAD");
       await app.evaluate(({ dialog }, path) => {
         dialog.showOpenDialog = async () => ({
           canceled: false,
@@ -562,6 +591,7 @@ test("reviews a Codex file, authorizes one OpenCode file and applies two checked
             filePaths: [ts],
           });
           let declined = false;
+          let declinedCommit = false;
           dialog.showMessageBox = async (
             _w,
             o?: Electron.MessageBoxOptions,
@@ -572,7 +602,10 @@ test("reviews a Codex file, authorizes one OpenCode file and applies two checked
               detail.includes(ts) &&
               detail.includes("Codex");
             if (
-              o?.message === "Apply both source edits?" &&
+              (o?.message === "Apply both source edits?" ||
+                o?.message === "Prepare a local Git review?" ||
+                (o?.message === "Commit both edits locally?" &&
+                  detail.includes("refs/heads/main"))) &&
               o.defaultId === 0 &&
               [
                 ts,
@@ -584,8 +617,13 @@ test("reviews a Codex file, authorizes one OpenCode file and applies two checked
                 "+ export const adjustScore = x => x + 1;",
               ].every((line) => detail.includes(line))
             ) {
-              allow = declined;
-              declined = true;
+              if (o.message === "Commit both edits locally?") {
+                allow = declinedCommit;
+                declinedCommit = true;
+              } else {
+                allow = declined;
+                declined = true;
+              }
             }
             return { response: allow ? 1 : 0, checkboxChecked: false };
           };
@@ -632,10 +670,29 @@ test("reviews a Codex file, authorizes one OpenCode file and applies two checked
       await expect(page.getByText(/Permission denied/).first()).toBeVisible();
       expect(await readFile(source, "utf8")).toBe(initial);
       expect(await readFile(modulePath, "utf8")).toBe(base);
-      await both.press("Enter");
+      if (commit) {
+        await click("Prepare Git review");
+        await expect(main.getByText(/Local branch · main/)).toBeVisible();
+        expect(git("rev-parse", "HEAD")).toBe(before);
+        await page.screenshot({
+          path: info.outputPath("local-commit-360.png"),
+        });
+        await click("Review local commit");
+        await expect(page.getByText(/Permission denied/).first()).toBeVisible();
+        expect(git("rev-parse", "HEAD")).toBe(before);
+        expect(await readFile(source, "utf8")).toBe(initial);
+        expect(await readFile(modulePath, "utf8")).toBe(base);
+        await click("Review local commit");
+      } else await both.press("Enter");
       await expect(
         main.getByRole("button", { name: "Review undo" }),
       ).toHaveCount(2);
+      if (commit) {
+        expect(git("rev-parse", "HEAD^")).toBe(before);
+        expect(git("diff", "--name-only", before, "HEAD")).toBe(
+          "adjust.mjs\nscore.ts",
+        );
+      } else expect(git("rev-parse", "HEAD")).toBe(before);
       expect(await readFile(source, "utf8")).toBe(
         "export const sourceCheck = 2;",
       );
@@ -653,7 +710,7 @@ test("reviews a Codex file, authorizes one OpenCode file and applies two checked
     server.closeAllConnections();
     await rm(home, { recursive: true, force: true });
   }
-});
+}
 
 test("reviews a dedicated Codex account task in Team and keeps it out of Core", async ({}, info) => {
   await accountReview(info, "ok");

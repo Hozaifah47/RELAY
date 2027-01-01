@@ -16,7 +16,7 @@ Use `/monitor` to open Missions. Try “Block browsing in this project”, “Us
 
 Use `npm run check:t3` for a [read-only CLI report](docs/ORCHESTRATOR.md#t3-boundary). In **Settings → T3 Code**, run diagnostics for the installed CLI and its cached usage windows. RELAY leaves T3 Connect untouched and rejects remote endpoints. Local MCP sign-in is optional and read-only. T3 0.1.18 cannot guarantee the tool restrictions needed for a RELAY task. Use the checked direct adapters for execution. See [backend boundaries](docs/ARCHITECTURE.md#t3-code-and-assistant-routing).
 
-For host integrations, [reviewed Git changes](docs/ORCHESTRATOR.md#workspace-and-memory-boundaries) bind approval to the validated commits and combined tree. The desktop continues to use its existing file review controls. It cannot yet apply a group of task branches.
+For host integrations, [reviewed Git changes](docs/ORCHESTRATOR.md#workspace-and-memory-boundaries) bind approval to the validated commits and combined tree. Team can commit two checked drafts to the current local branch. Applying arbitrary worker branches remains a host operation.
 
 ## From a thought to a task
 
@@ -53,7 +53,7 @@ For the [OpenCode v2 permission and retry checks](docs/ARCHITECTURE.md#opencode-
 
 Run `node_modules/.bin/vitest run tests/contract/opencode-team.test.ts --reporter=verbose` to exercise [Team approval and Stop](docs/ARCHITECTURE.md#reviewed-opencode-account-turns) with the simulated login. Only the tests register the account provider. Signed-in OpenCode tasks remain disabled in the desktop.
 
-With two checked files in Team, choose a second task under **Review with** to [review both edits](docs/RELAY-CORE.md#review-two-edits-together). RELAY checks both originals before writing. An interruption can leave a partial change. Inspect both files before continuing.
+With two checked files in Team, choose a second task under **Review with** to [review both edits](docs/RELAY-CORE.md#review-two-edits-together). For a tracked pair in a Git project, **Prepare Git review** checks the destination and **Review local commit** asks before creating a commit. RELAY never pushes this commit. RELAY checks both originals before writing. An interruption can leave a partial change. Inspect both files before continuing.
 
 For a standalone JavaScript module, choose **Add function check**. Enter the export, arguments and expected results. [Local checks](docs/RELAY-CORE.md#check-a-javascript-function) run on the returned draft. A failed case blocks the edit. Cases stay on this computer.
 

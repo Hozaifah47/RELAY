@@ -172,6 +172,16 @@ Observe blocks this workflow. **Settings → Tool to block → Agent files** als
 
 **An interruption can leave only one edit applied.** Stop editing and inspect both paths. In **Recent tasks**, look for the shared pair ID and the two task IDs. Each affected folder can contain a hidden `.relay-edit-<pair UUID>-<short task ID>-*` directory. Preserve those directories and the current files before comparing them with your version history. An `original` holds the file moved aside during replacement. A `replacement` can be a draft. Do not overwrite intervening work. The records roll off after ten tasks and contain no paths or source text. RELAY will never replay these writes. See [how recovery works](ARCHITECTURE.md#two-file-recovery).
 
+### Commit two checked edits locally
+
+Open the repository root as the project. Choose the second checked file under **Review with**. Use **Prepare Git review** to see both diffs and authorize a local Git check. This step stores draft objects in Git and uses a temporary private index. The branch, staged files and working files stay unchanged. Git may retain those objects even if you cancel later.
+
+Check the branch name and base revision. **Review local commit** asks for a separate one-time approval of both diffs and the destination. **Refresh Git review** checks a new branch or revision. If the source itself changed, prepare a fresh task. The commit contains only the two reviewed files. RELAY sends no further model requests, creates no extra branch and never pushes. **Review undo** restores one file at a time in the working directory and leaves the commit in history.
+
+This option requires two clean, tracked, ordinary source files with default permissions. Use **Review both edits** for custom file permissions, linked Git directories, unsupported branch names or checkout conversions. Direct worker access to Git stays disabled.
+
+If a Git operation is interrupted, inspect the current branch tip, staged changes and both files before continuing. The shared pair receipt remains uncertain until both files have been read back and verified. RELAY does not retry an interrupted commit.
+
 ### Check a JavaScript function
 
 Use this for one standalone `.js` or `.mjs` ES module with a synchronous export. For example, if `toMillis` should convert seconds to milliseconds, enter `toMillis`, `[1.25]` and `1250`. Add a second case for zero if that matters to the change.

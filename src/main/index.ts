@@ -459,6 +459,12 @@ async function openWindow() {
           const id = cmd.args.id;
           const t = state.delegation.tasks.find((t) => t.id === id);
           if (!t) throw Error("Task unavailable.");
+          if (
+            cmd.op === "agentPublish" &&
+            cmd.args.git &&
+            (!t.edit || !cmd.args.withEdit)
+          )
+            throw Error("Choose two checked edits.");
           if (cmd.op === "agentPublish" && t.edit) {
             const second = cmd.args.withEdit;
             const undo = t.edit.state === "applied";
@@ -496,9 +502,28 @@ async function openWindow() {
               );
               if (!other || other.edit?.path === t.edit.path)
                 throw Error("Choose two different sources.");
-              editQuestion = "Apply both source edits?";
+              const git = cmd.args.git;
+              const preview = t.edit.gitReview;
+              if (
+                git &&
+                git !== "prepare" &&
+                (!preview ||
+                  preview.partner !== second.id ||
+                  preview.digest !== git)
+              )
+                throw Error("Prepare the Git review again.");
+              editQuestion =
+                git === "prepare"
+                  ? "Prepare a local Git review?"
+                  : git
+                    ? "Commit both edits locally?"
+                    : "Apply both source edits?";
               detail = [
-                "RELAY checks each file separately. An interruption can leave only the first file changed. Undo is per file.",
+                git === "prepare"
+                  ? "Store both drafts as local Git objects and check the current branch. Files and branch tips stay unchanged. Git objects may remain after cancellation."
+                  : git
+                    ? `Update ${preview!.ownerRef} from ${preview!.baseCommit} in one local commit. No push. Undo restores files individually and leaves Git history intact.`
+                    : "RELAY checks each file separately. An interruption can leave only the first file changed. Undo is per file.",
                 "First file\n" + detail,
                 "Second file\n" + describe(other, second.digest),
               ].join("\n\n");

@@ -1828,6 +1828,7 @@ export class Delegation {
     digest: string,
     signal: AbortSignal,
     withEdit?: { id: string; digest: string },
+    git?: string,
   ) {
     const job = this.jobs.get(id);
     if (
@@ -1836,6 +1837,7 @@ export class Delegation {
       job.task.status !== "completed"
     )
       throw Error("No pending draft.");
+    if (git && !withEdit) throw Error("Choose two checked edits.");
     if (withEdit) {
       const other = this.jobs.get(withEdit.id);
       if (!job.edit || !other?.edit || other === job)
@@ -1847,7 +1849,7 @@ export class Delegation {
           this.guardEdit(item.draft, item.task.model.provider);
         }
       };
-      publishPair(
+      await publishPair(
         this.core,
         [
           { job: job.edit, task: job.task, digest },
@@ -1855,6 +1857,7 @@ export class Delegation {
         ],
         signal,
         guard,
+        git,
       );
       this.core.activity?.("done");
       return;

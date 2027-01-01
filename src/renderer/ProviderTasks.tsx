@@ -256,6 +256,8 @@ function EditAction({
         )
       : [];
   const other = others.find((item) => item.id === selected);
+  const review =
+    other && edit.gitReview?.partner === other.id ? edit.gitReview : undefined;
   return (
     <>
       {others.length > 0 && (
@@ -294,6 +296,50 @@ function EditAction({
             ? "Review edit"
             : "Review undo"}
       </button>
+      {other && (
+        <>
+          {review && (
+            <p role="status">
+              Local branch · {review.ownerRef.slice(11)} ·{" "}
+              {review.baseCommit.slice(0, 12)}
+              <br />
+              Undo restores files individually and keeps the commit.
+            </p>
+          )}
+          <button
+            onClick={() =>
+              run(
+                window.relay.agentPublish({
+                  project,
+                  id: task.id,
+                  digest: edit.digest!,
+                  withEdit: { id: other.id, digest: other.edit!.digest! },
+                  git: review?.digest ?? "prepare",
+                }),
+              )
+            }
+          >
+            {review ? "Review local commit" : "Prepare Git review"}
+          </button>
+          {review && (
+            <button
+              onClick={() =>
+                run(
+                  window.relay.agentPublish({
+                    project,
+                    id: task.id,
+                    digest: edit.digest!,
+                    withEdit: { id: other.id, digest: other.edit!.digest! },
+                    git: "prepare",
+                  }),
+                )
+              }
+            >
+              Refresh Git review
+            </button>
+          )}
+        </>
+      )}
     </>
   );
 }

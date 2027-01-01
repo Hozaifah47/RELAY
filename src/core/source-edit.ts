@@ -22,6 +22,7 @@ import { containsSecret } from "../shared/privacy";
 import type { ToolReview } from "../shared/tools";
 import { hash, skip } from "./files";
 import { atDirectory } from "./outputs";
+import { GitWorktreeManager } from "./orchestrator/worktree";
 import { Broker } from "./policy";
 import type { Relay } from "./relay";
 
@@ -404,6 +405,7 @@ export async function publishEdit(
     signal,
   );
   reserveEdit(core, t, edit);
+  delete edit.gitReview;
   edit.state = "uncertain";
   try {
     await new Broker(core).record("agent_file", digest, async () => {
@@ -433,11 +435,12 @@ export async function publishEdit(
 
 type Proposal = { job: EditJob; task: Task; digest: string };
 
-export function publishPair(
+export async function publishPair(
   core: Relay,
   proposals: [Proposal, Proposal],
   signal: AbortSignal,
   guard: () => void,
+  git?: string,
 ) {
   guard();
   const [first, second] = proposals;
@@ -454,13 +457,59 @@ export function publishPair(
     ...planEdit(core, job, task, digest, signal),
   }));
 
+  const repo = core.active!.root;
+  const manager = new GitWorktreeManager();
+  const drafts = plans.map(({ current, next, edit }) => ({
+    path: current.path,
+    original: current.text,
+    next,
+    digest: edit.digest!,
+  }));
+  const guardGit = () => {
+    guard();
+    signal.throwIfAborted();
+    for (const plan of plans) {
+      recheckSource(core, plan.current);
+      if (
+        plan.current.mode !== (0o666 & ~process.umask()) ||
+        plan.current.group !== process.getgid!()
+      )
+        throw Error("Use file review to preserve custom file permissions.");
+    }
+  };
+  if (git) {
+    const previous = plans[0].edit.gitReview;
+    if (
+      git !== "prepare" &&
+      (!previous ||
+        previous.partner !== second.task.id ||
+        previous.digest !== git)
+    )
+      throw Error("Git review changed. Prepare it again.");
+    guardGit();
+    const preview = await manager.reviewPair(repo, drafts);
+    guardGit();
+    if (git === "prepare") {
+      plans[0].edit.gitReview = {
+        partner: second.task.id,
+        ownerRef: preview.ownerRef,
+        baseCommit: preview.baseCommit,
+        digest: preview.digest,
+      };
+      return;
+    }
+    if (preview.digest !== git)
+      throw Error("Git review changed. Prepare it again.");
+  }
+
   // Commit the two reservations and one intent together, before touching disk.
-  const revision = hash(JSON.stringify(proposals.map((p) => p.digest)));
+  const revision = git ?? hash(JSON.stringify(proposals.map((p) => p.digest)));
   const batch = new Broker(core).begin("agent_file", revision, (id) => {
     for (const plan of plans) reserveEdit(core, plan.task, plan.edit, id);
   });
   for (const { edit, task } of plans) {
     task.log = task.log.filter((line) => line !== "Waiting for file review.");
+    delete edit.gitReview;
     edit.batch = batch;
     edit.state = "uncertain";
     delete edit.digest;
@@ -481,6 +530,9 @@ export function publishPair(
       });
       return;
     }
+    verifyBatch();
+  }
+  function verifyBatch() {
     core.transaction(() => {
       for (const { task } of plans) {
         if (
@@ -506,12 +558,34 @@ export function publishPair(
     committed = true;
   }
   try {
-    apply(0);
+    if (git) {
+      const commit = await manager.commitPair(repo, drafts, git, guardGit);
+      for (const plan of plans) {
+        const result = inspect(core, plan.current.path, (s) => s);
+        if (
+          result.text !== plan.next ||
+          result.parent !== plan.current.parent ||
+          result.mode !== plan.current.mode ||
+          result.group !== plan.current.group
+        )
+          throw Error("Unexpected Git checkout.");
+        results.push(result);
+      }
+      verifyBatch();
+      for (const { task } of plans)
+        task.log.push(
+          "Local Git commit " +
+            commit.slice(0, 12) +
+            ". Undo changes files only.",
+        );
+    } else apply(0);
   } catch {
     if (!committed) {
       core.run("UPDATE tool_runs SET state='uncertain' WHERE id=?", batch);
       throw Error(
-        "Inspect both files and their .relay-edit- directories before continuing.",
+        git
+          ? "Inspect Git HEAD, the index and both files before continuing."
+          : "Inspect both files and their .relay-edit- directories before continuing.",
       );
     }
     for (const { task } of plans)
