@@ -10,20 +10,24 @@
 }
 :root {
   color-scheme: dark;
-  --base: #191816;
-  --ink: #131311;
-  --paper: #f2e9d8;
-  --dim: #b9aa99;
-  --clay: #e88b66;
-  --gold: #f3c47b;
-  --edge: #887c69;
-  --rule: #474039;
+  --base: #161614;
+  --ink: #111110;
+  --hover: #1d1d1a;
+  --paper: #ecebe6;
+  --dim: #9c9a91;
+  --clay: #df7a52;
+  --gold: #d9a962;
+  --ok: #78a87f;
+  --err: #d16b63;
+  --edge: #353530;
+  --rule: #252521;
   --caption: 0px;
   background: var(--base);
   color: var(--paper);
   font:
     14px/1.5 Jet,
     monospace;
+  font-variant-numeric: tabular-nums;
 }
 * {
   box-sizing: border-box;
@@ -42,7 +46,7 @@ select {
   font: inherit;
   background: transparent;
   border: none;
-  border-radius: 0;
+  border-radius: 2px;
 }
 button,
 summary {
@@ -86,7 +90,7 @@ button:enabled:hover,
 button[aria-pressed="true"],
 button[aria-current],
 button[aria-selected="true"] {
-  background: #392b23;
+  background: var(--hover);
   color: var(--gold);
 }
 :focus-visible {
@@ -105,7 +109,8 @@ svg {
   grid-template-columns: 100%;
 }
 header {
-  border-bottom: 1px solid var(--paper);
+  background: var(--base);
+  border-bottom: 1px solid var(--rule);
   padding: 0 1vw;
   padding-left: calc(env(titlebar-area-x, 0px) + 1vw);
   /* Electron can report the previous titlebar width for a frame after resize. */
@@ -116,35 +121,36 @@ header {
   );
   app-region: drag;
   gap: 1vw;
-  font-size: 16px;
+  font-size: 14px;
 }
 header button {
   app-region: no-drag;
 }
 .brand {
-  padding: 0 2vw 0 0;
-  border-right: 1px solid var(--edge);
+  padding: 0 1.6vw 0 0;
+  border-right: 1px solid var(--rule);
 }
 .brand svg {
-  width: 45px;
-  height: 31px;
+  width: 38px;
+  height: 26px;
 }
 .brand strong {
-  font: 1000 24px/1 Jet;
-  letter-spacing: 2px;
-  transform: scaleX(1.2);
-  transform-origin: left;
-  -webkit-text-stroke: 1px;
+  font: 700 15px/1 Jet;
+  letter-spacing: 0.16em;
+  color: var(--paper);
 }
 nav {
   height: 100%;
-  gap: 2vw;
-  margin-left: 1vw;
+  gap: 1vw;
+  margin-left: 0.5vw;
 }
 nav button {
   height: 100%;
-  border-bottom: 3px solid transparent;
-  letter-spacing: 0.04em;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  letter-spacing: 0.02em;
+  color: var(--dim);
+  padding-inline: 12px;
 }
 nav button[aria-current] {
   border-color: var(--clay);
@@ -197,21 +203,22 @@ main.mapped {
   overflow: hidden;
 }
 .count {
-  font-size: 14px;
-  padding-right: 1.6vw;
-  border-right: 1px solid var(--edge);
+  font-size: 12px;
+  color: var(--dim);
+  padding-right: 1.4vw;
+  border-right: 1px solid var(--rule);
 }
 .count i {
-  background: var(--gold);
-  height: 8px;
-  width: 8px;
-  border-radius: 50%;
+  background: var(--clay);
+  height: 6px;
+  width: 6px;
+  border-radius: 1px;
 }
 .area {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) max(28%, 300px);
-  gap: 8px;
-  padding: 10px 8px;
+  grid-template-columns: minmax(0, 1fr) max(26%, 280px);
+  gap: 0;
+  padding: 0;
   min-height: 0;
 }
 main,
@@ -219,11 +226,13 @@ aside {
   overflow: auto;
   overflow-wrap: anywhere;
   background: var(--ink);
-  border: 1px solid var(--edge);
-  padding: 14px 20px;
+  border: 0;
+  padding: 16px 22px;
 }
 aside {
-  padding: 10px 14px;
+  background: var(--base);
+  border-left: 1px solid var(--rule);
+  padding: 12px 16px;
 }
 aside h3 {
   margin: 10px 0 4px;
@@ -360,12 +369,84 @@ em,
 }
 .primary,
 .approve {
-  background: var(--gold);
+  background: var(--clay);
   color: var(--ink);
+  border: 1px solid var(--clay);
   font-weight: 700;
 }
+.primary:enabled:hover,
+.approve:enabled:hover {
+  background: #e88963;
+  color: var(--ink);
+}
 .danger {
-  color: var(--clay);
+  color: var(--err);
+}
+.taskRun .row button:not(.primary):not(.approve) {
+  border: 1px solid var(--edge);
+}
+.taskRun .row button.danger {
+  border-color: transparent;
+}
+.diffBlock {
+  background: var(--ink);
+  border: 1px solid var(--rule);
+  padding: 0;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.diffLine {
+  display: block;
+  padding: 0 12px;
+  white-space: pre-wrap;
+}
+.diffHunk {
+  color: var(--dim);
+  background: var(--base);
+  border-block: 1px solid var(--rule);
+  padding-block: 2px;
+  font-size: 12px;
+}
+.diffHunk:first-child {
+  border-top: 0;
+}
+.diffAdd {
+  color: #c2dec5;
+  background: rgba(120, 168, 127, 0.13);
+}
+.diffRem {
+  color: #efbbb6;
+  background: rgba(209, 107, 99, 0.13);
+}
+.wireSummary {
+  width: 100%;
+  border-collapse: collapse;
+  border-top: 1px solid var(--rule);
+  margin: 6px 0 4px;
+  font-size: 13px;
+}
+.wireSummary td {
+  padding: 6px 10px 6px 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+.wireSummary td:first-child {
+  width: 112px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.wireSummary td:last-child {
+  color: var(--paper);
+}
+.wireDetails summary {
+  color: var(--dim);
+  font-size: 12px;
+  padding: 4px 0;
+}
+.wireDetails pre {
+  margin-top: 4px;
+  font-size: 12px;
 }
 pre,
 code {
@@ -377,7 +458,7 @@ code {
 pre {
   background: var(--base);
   border-left: 2px solid var(--edge);
-  padding: 10px;
+  padding: 10px 12px;
 }
 label {
   display: block;
@@ -456,12 +537,13 @@ textarea {
   padding: 9px 2px;
 }
 .dock {
-  margin: 0 8px;
+  margin: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
   position: relative;
-  background: var(--ink);
+  background: var(--base);
+  border-top: 1px solid var(--edge);
 }
 .split {
   height: 10px;
@@ -472,14 +554,15 @@ textarea {
   z-index: 1;
 }
 .split:hover {
-  border-top: 3px solid var(--clay);
+  border-top: 2px solid var(--clay);
 }
 .panes {
   display: grid;
-  grid-template-columns: 48% 1fr;
-  gap: 10px;
-  border: 1px solid var(--edge);
-  padding: 1px 7px 9px;
+  grid-template-columns: 46% 1fr;
+  gap: 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  padding: 2px 12px 6px;
   flex: 1;
   min-height: 0;
 }
@@ -507,15 +590,16 @@ legend {
   font-weight: 500;
 }
 .entry {
-  border: 1px solid var(--edge);
-  border-top: 0;
-  padding: 0 12px;
+  background: var(--ink);
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  padding: 0 14px;
   position: relative;
-  min-height: 40px;
+  min-height: 38px;
 }
 .entry strong {
   white-space: nowrap;
-  font-size: 16px;
+  font-size: 14px;
 }
 .entry label {
   margin: 0;
@@ -529,23 +613,25 @@ legend {
   max-height: 7em;
   border: 0;
   flex: 1;
-  font-size: 15px;
+  font-size: 14px;
   padding: 6px 2px;
-  caret-color: var(--gold);
+  caret-color: var(--clay);
 }
 .entry:focus-within {
-  border-color: var(--clay);
+  box-shadow: inset 0 -1px 0 var(--clay);
 }
 .entry textarea:focus {
   outline: none;
 }
 footer {
-  margin-top: 9px;
-  min-height: 36px;
-  border-top: 1px solid var(--edge);
-  gap: 3vw;
+  margin-top: 0;
+  min-height: 30px;
+  border-top: 0;
+  gap: 2.2vw;
+  padding-inline: 10px;
   background: var(--base);
-  font-size: 13px;
+  font-size: 12px;
+  color: var(--dim);
 }
 footer button {
   white-space: nowrap;
@@ -1001,7 +1087,7 @@ footer button {
   padding-block: 10px;
 }
 .taskRun {
-  margin: 16px 0;
+  margin: 14px 0;
   padding: 0 0 16px 16px;
   border: 0;
   border-left: 2px solid var(--edge);
@@ -1011,8 +1097,11 @@ footer button {
 .taskRun[data-state="preview"] {
   border-color: var(--gold);
 }
+.taskRun[data-state="completed"] {
+  border-color: var(--ok);
+}
 .taskRun[data-state="failed"] {
-  border-color: var(--clay);
+  border-color: var(--err);
 }
 .reviewHeading {
   margin: 10px 0 4px;
@@ -1157,7 +1246,7 @@ footer button {
   color: var(--dim);
 }
 .panes {
-  padding-top: 7px;
+  padding-top: 5px;
   border-bottom-color: var(--rule);
 }
 .table button[data-active="true"] span:nth-child(3) {

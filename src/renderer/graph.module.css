@@ -1,15 +1,19 @@
 .columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) max(28%, 300px);
+  grid-template-columns: minmax(0, 1fr) max(27%, 290px);
   height: 100%;
-  gap: 8px;
+  gap: 0;
 }
 .map,
 .inspector {
-  border: 1px solid var(--edge);
+  border: 0;
   background: var(--ink);
   position: relative;
   min-height: 0;
+}
+.inspector {
+  background: var(--base);
+  border-left: 1px solid var(--rule);
 }
 .map {
   display: flex;

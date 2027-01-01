@@ -43,6 +43,84 @@ const status = (c: Catalog) =>
         : "catalog only"
       : c.status;
 
+function DiffBlock({
+  text,
+  className,
+  label,
+}: {
+  text: string;
+  className?: string;
+  label?: string;
+}) {
+  return (
+    <pre
+      className={className ? `${s.diffBlock} ${className}` : s.diffBlock}
+      tabIndex={label ? 0 : undefined}
+      aria-label={label}
+    >
+      {text.split("\n").map((line, i) => {
+        const cls = line.startsWith("@@")
+          ? `${s.diffLine} ${s.diffHunk}`
+          : line.startsWith("+") && !line.startsWith("+++")
+            ? `${s.diffLine} ${s.diffAdd}`
+            : line.startsWith("-") && !line.startsWith("---")
+              ? `${s.diffLine} ${s.diffRem}`
+              : s.diffLine;
+        return (
+          <span key={i} className={cls}>
+            {line || " "}
+          </span>
+        );
+      })}
+    </pre>
+  );
+}
+
+function WirePreview({ wire }: { wire: string }) {
+  let parsed: Record<string, unknown> | null = null;
+  try {
+    const value: unknown = JSON.parse(wire);
+    if (value && typeof value === "object" && !Array.isArray(value))
+      parsed = value as Record<string, unknown>;
+  } catch {
+    parsed = null;
+  }
+  const entries = parsed
+    ? Object.entries(parsed).filter(([, v]) => v !== undefined)
+    : [];
+  if (!parsed || entries.length === 0) return <pre>{wire}</pre>;
+  const format = (v: unknown) =>
+    Array.isArray(v)
+      ? v.length
+        ? v
+            .map((item) =>
+              typeof item === "string" ? item : JSON.stringify(item),
+            )
+            .join(", ")
+        : "None"
+      : typeof v === "string"
+        ? v
+        : JSON.stringify(v);
+  return (
+    <>
+      <table className={s.wireSummary}>
+        <tbody>
+          {entries.map(([key, value]) => (
+            <tr key={key}>
+              <td>{key}</td>
+              <td>{format(value)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <details className={s.wireDetails} open>
+        <summary>Raw request</summary>
+        <pre>{wire}</pre>
+      </details>
+    </>
+  );
+}
+
 function teamSummary(
   team: Pick<Coordination, "calls" | "verdict" | "repairs">,
 ) {
@@ -326,13 +404,11 @@ function EditAction({
                   </p>
                 </details>
               ))}
-              <pre
+              <DiffBlock
+                text={review.combined.diff}
                 className={s.workspaceDiff}
-                tabIndex={0}
-                aria-label="Combined Git diff"
-              >
-                {review.combined.diff}
-              </pre>
+                label="Combined Git diff"
+              />
               <small>
                 Merge keeps both task commits. File-only apply leaves the
                 branches for recovery.
@@ -737,7 +813,7 @@ export function ProviderTasks({
               {t.handoff ? "Exact handoff request" : "Request preview"}
             </small>
           )}
-          <pre>{t.wire}</pre>
+          <WirePreview wire={t.wire} />
         </>
       )}
       <LocalTeam
@@ -781,7 +857,7 @@ export function ProviderTasks({
                   ? "Undo preview"
                   : "Proposed changes"}
               </h3>
-              <pre>{t.edit.diff}</pre>
+              <DiffBlock text={t.edit.diff} />
               <small>
                 {t.edit.state === "applied"
                   ? "Undo requires an unchanged file and the original snapshot. Closing RELAY or dismissing this task clears the snapshot."
