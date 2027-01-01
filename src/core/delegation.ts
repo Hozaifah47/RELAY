@@ -1893,6 +1893,8 @@ export class Delegation {
         throw Error("Choose two checked edits.");
       const guard = () => {
         signal.throwIfAborted();
+        if (this.jobs.get(id) !== job || this.jobs.get(withEdit.id) !== other)
+          throw Error("Task dismissed.");
         for (const item of [job, other]) {
           this.guard(item.task.model.provider, "send", true);
           this.guardEdit(item.draft, item.task.model.provider);

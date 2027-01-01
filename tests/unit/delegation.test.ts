@@ -21,6 +21,7 @@ import { tmpdir } from "node:os";
 import { Relay } from "../../src/core/relay";
 import { Gateway } from "../../src/core/gateway";
 import { Delegation } from "../../src/core/delegation";
+import { GitWorktreeManager } from "../../src/core/orchestrator/worktree";
 import { ModelError } from "../../src/core/adapters/model";
 import { reviewedOpenCodeTurn } from "../../src/core/adapters/opencode-account";
 import { route, type AgentProvider } from "../../src/core/routing";
@@ -1138,6 +1139,118 @@ it("surfaces pre-creation capacity errors without marking workspace preserved", 
     git("worktree", "list", "--porcelain").split("worktree "),
   ).toHaveLength(2);
   expect(git("branch", "--list", "relay/*")).toBe("");
+});
+
+it("rejects concurrent dismiss during reviewPair in branch preparation without creating worktrees", async () => {
+  const { first, second, digest, withEdit } = await pairWorkspace(false, true);
+  const git = initPairRepo(core.active!.root);
+  await agents.publish(first.id, digest, signal, withEdit, "prepare");
+  const realReview = GitWorktreeManager.prototype.reviewPair;
+  const spy = vi
+    .spyOn(GitWorktreeManager.prototype, "reviewPair")
+    .mockImplementationOnce(async function (this: GitWorktreeManager, ...args) {
+      const out = await realReview.apply(this, args);
+      agents.cancel(second.id);
+      return out;
+    });
+  try {
+    await expect(
+      agents.publish(first.id, digest, signal, withEdit, "branches"),
+    ).rejects.toThrow(/Task dismissed/);
+  } finally {
+    spy.mockRestore();
+  }
+  expect(first.edit!.workspace).toBeUndefined();
+  expect(
+    git("worktree", "list", "--porcelain").split("worktree "),
+  ).toHaveLength(2);
+  expect(git("branch", "--list", "relay/*")).toBe("");
+});
+
+it("rejects concurrent dismiss during reviewPair in branch merge without corrupting receipts", async () => {
+  const { first, second, digest, withEdit } = await pairWorkspace(false, true);
+  initPairRepo(core.active!.root);
+  await agents.publish(first.id, digest, signal, withEdit, "prepare");
+  await agents.publish(first.id, digest, signal, withEdit, "branches");
+  const reviewDigest = first.edit!.gitReview!.digest;
+  const realReview = GitWorktreeManager.prototype.reviewPair;
+  const spy = vi
+    .spyOn(GitWorktreeManager.prototype, "reviewPair")
+    .mockImplementationOnce(async function (this: GitWorktreeManager, ...args) {
+      const out = await realReview.apply(this, args);
+      agents.cancel(second.id);
+      return out;
+    });
+  try {
+    await expect(
+      agents.publish(first.id, digest, signal, withEdit, reviewDigest),
+    ).rejects.toThrow(/Task dismissed/);
+  } finally {
+    spy.mockRestore();
+  }
+  expect(first.edit!.state).toBe("checked");
+  expect(first.edit!.workspace?.state).toBe("preserved");
+  expect(
+    core.rows("SELECT state FROM tool_runs WHERE state='uncertain'"),
+  ).toHaveLength(0);
+  expect(
+    agents.state.history.filter((r) => r.edit?.state === "uncertain"),
+  ).toHaveLength(0);
+});
+
+it("handles concurrent dismiss during workspace.apply success and failure cleanly", async () => {
+  const { first, second, digest, withEdit, contents, firstText } =
+    await pairWorkspace(false, true);
+  const git = initPairRepo(core.active!.root);
+  await agents.publish(first.id, digest, signal, withEdit, "prepare");
+  await agents.publish(first.id, digest, signal, withEdit, "branches");
+  const reviewDigest = first.edit!.gitReview!.digest;
+  const realApply = GitWorktreeManager.prototype.applyValidated;
+  const spy = vi
+    .spyOn(GitWorktreeManager.prototype, "applyValidated")
+    .mockImplementationOnce(async function (this: GitWorktreeManager, ...args) {
+      const out = await realApply.apply(this, args);
+      agents.cancel(second.id);
+      return out;
+    });
+  try {
+    await agents.publish(first.id, digest, signal, withEdit, reviewDigest);
+  } finally {
+    spy.mockRestore();
+  }
+  expect(contents()).toEqual([firstText, answer]);
+  expect(first.edit!.state).toBe("applied");
+  expect(first.edit!.workspace?.state).toBe("integrated");
+  expect(git("branch", "--list", "relay/*")).toBe("");
+  expect(
+    agents.state.history.filter(
+      (r) =>
+        r.edit?.state === "applied" &&
+        r.edit?.workspace?.state === "integrated",
+    ),
+  ).toHaveLength(2);
+});
+
+it("surfaces Git inspection guidance when dismiss races a failing workspace.apply", async () => {
+  const { first, second, digest, withEdit } = await pairWorkspace(false, true);
+  initPairRepo(core.active!.root);
+  await agents.publish(first.id, digest, signal, withEdit, "prepare");
+  await agents.publish(first.id, digest, signal, withEdit, "branches");
+  const reviewDigest = first.edit!.gitReview!.digest;
+  const spy = vi
+    .spyOn(GitWorktreeManager.prototype, "applyValidated")
+    .mockImplementationOnce(async () => {
+      agents.cancel(second.id);
+      throw Error("simulated apply failure");
+    });
+  try {
+    await expect(
+      agents.publish(first.id, digest, signal, withEdit, reviewDigest),
+    ).rejects.toThrow(/Inspect Git HEAD/);
+  } finally {
+    spy.mockRestore();
+  }
+  expect(first.edit!.workspace?.state).toBe("uncertain");
 });
 
 it("binds both checked edits to a local branch and preserves the owner index", async () => {

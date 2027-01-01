@@ -287,6 +287,10 @@ function start() {
         "teamStop",
         "teamCancel",
         "revokeReview",
+        "grantReview",
+        "forget",
+        "rebuild",
+        "restoreNode",
         "forgetNode",
       ].includes(r.op)
     )
