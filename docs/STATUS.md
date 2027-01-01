@@ -1,3 +1,16 @@
+# RELAY · Desktop Git review
+
+## 1 January 2027 · Two checked drafts in a local Git commit
+
+Tested code commit `7e17b3684b386874a916e5985630a34246dd627b` on `feat/desktop-git-review`, fast-forwarded to `main` and verified against `origin/main`. The GitHub PR service lacked credentials.
+
+- [Team Git review](RELAY-CORE.md#commit-two-checked-edits-locally) uses two native approvals. A private index assembles the checked drafts without creating temporary branches. The commit checks the owner branch, base, tree, file revisions, checkout permissions and effective or inherited group. Undo restores files individually. It leaves commit history intact.
+- Independent Antigravity review identified the inherited group issue and missing cancellation coverage. A second review confirmed the corrections. The final run passed 647 tests across 44 files with `npm test -- --maxWorkers=1`. Both `npm run bench:team` scenarios reached two concurrent fixture workers. Both `npm run bench:og` cases passed.
+- `npm run verify:foundation` passed runtime, types, lint, formatting, 24 foundation and offline tests, both builds and 49 desktop tests. Packaged startup and two display scenarios were skipped in this acceptance build. Installed Codex and OpenCode used scripted replies. This does not establish authenticated T3 overlap.
+- On clean main, `SOURCE_DATE_EPOCH=1798820867 npm run dist:linux:repro` produced two matching alpha.46 AppImages with SHA-256 `5d5343784de0850b222bac0443d897d59ef4dc83c717148862ee50864737970e`.
+- Installed alpha.46 alongside alpha.45. The installed launcher passed the 125% offline check with no Chromium web requests or owned TCP/UDP sockets in ten samples. It passed 19 production desktop cases including clean startup and both additional checked-pair cases (21 total). The private display logged X11 warnings without test failures. The desktop entry passed validation and is trusted. Its previous version is backed up as `.RELAY.desktop.alpha45-20270101T220827.bak`.
+- Follow the [managed queue](ROADMAP.md#managed-orchestration-dependency-queue) for multi-branch workspace review. The current desktop supports a checked pair on one local branch. Arbitrary worker branches and live T3 dispatch remain disabled. Keep the storage prototype paused. Use High for approval boundaries and Low for routine review.
+
 # RELAY · Reviewed Git integration
 
 ## 1 January 2027 · Validation and rollback safeguards

@@ -60,7 +60,8 @@ See the [distributed infrastructure checklist](INFRASTRUCTURE.md) for the active
 - [ ] After that boundary is verified, run two authenticated T3 accounts from Core through collection, dependent validation and cancellation. Record observed concurrency and provider identity.
 - [x] Implement host-level sandboxed multi-file executor and reviewed branch preview/apply/rollback ([branch-apply.ts](../src/core/orchestrator/branch-apply.ts), [ORCHESTRATOR.md](ORCHESTRATOR.md#workspace-and-memory-boundaries)). Desktop UI direct workspace assignments remain disabled until wired to explicit review controls.
 - [x] Bind passed validation to the exact task commits and tree. Preserve staged and unstaged owner work through apply and rollback, including lock failures.
-- [ ] Wire reviewed multi-file branch preview/apply controls into the desktop before offering direct workspace assignments.
+- [x] [Review two checked drafts on the current Git branch](RELAY-CORE.md#commit-two-checked-edits-locally). Bind the branch, base and tree to native approval and preserve unrelated staged changes.
+- [ ] Connect validated workspace runs to a host-owned desktop review showing the combined diff, task heads, and recovery state. Keep direct workspace assignments disabled until this path is verified.
 
 Use GPT-6.3 Astra High for provider isolation and recovery. Use Low for routine review.
 
