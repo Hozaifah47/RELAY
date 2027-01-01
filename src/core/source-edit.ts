@@ -156,10 +156,24 @@ export function selectSource(
   return inspect(core, path, (s) => s);
 }
 
-export function recheckSource(core: Relay, base: Snapshot) {
-  inspect(core, base.path, (current) => {
+export function recheckSource(
+  core: Relay,
+  base: Snapshot,
+  checkGitDefaults = false,
+) {
+  inspect(core, base.path, (current, _dir, _name, fd) => {
     if (base.parent !== current.parent || base.revision !== current.revision)
       throw Error(conflict);
+    if (checkGitDefaults) {
+      const parent = fstatSync(fd);
+      const checkoutGroup =
+        parent.mode & 0o2000 ? parent.gid : process.getegid!();
+      if (
+        current.mode !== (0o666 & ~process.umask()) ||
+        current.group !== checkoutGroup
+      )
+        throw Error("Use file review to preserve custom file permissions.");
+    }
   });
 }
 
@@ -468,14 +482,7 @@ export async function publishPair(
   const guardGit = () => {
     guard();
     signal.throwIfAborted();
-    for (const plan of plans) {
-      recheckSource(core, plan.current);
-      if (
-        plan.current.mode !== (0o666 & ~process.umask()) ||
-        plan.current.group !== process.getgid!()
-      )
-        throw Error("Use file review to preserve custom file permissions.");
-    }
+    for (const plan of plans) recheckSource(core, plan.current, true);
   };
   if (git) {
     const previous = plans[0].edit.gitReview;

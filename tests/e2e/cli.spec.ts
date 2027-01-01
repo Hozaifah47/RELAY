@@ -496,10 +496,12 @@ async function reviewPair(info: TestInfo, commit: boolean) {
           ],
           { encoding: "utf8" },
         ).trim();
-      git("init", "-q", "-b", "main");
-      git("add", "score.ts", "adjust.mjs");
-      git("commit", "-qm", "baseline");
-      const before = git("rev-parse", "HEAD");
+      if (commit) {
+        git("init", "-q", "-b", "main");
+        git("add", "score.ts", "adjust.mjs");
+        git("commit", "-qm", "baseline");
+      }
+      const before = commit ? git("rev-parse", "HEAD") : "";
       await app.evaluate(({ dialog }, path) => {
         dialog.showOpenDialog = async () => ({
           canceled: false,
@@ -592,6 +594,7 @@ async function reviewPair(info: TestInfo, commit: boolean) {
           });
           let declined = false;
           let declinedCommit = false;
+          let declinedPrepare = false;
           dialog.showMessageBox = async (
             _w,
             o?: Electron.MessageBoxOptions,
@@ -617,7 +620,10 @@ async function reviewPair(info: TestInfo, commit: boolean) {
                 "+ export const adjustScore = x => x + 1;",
               ].every((line) => detail.includes(line))
             ) {
-              if (o.message === "Commit both edits locally?") {
+              if (o.message === "Prepare a local Git review?") {
+                allow = declinedPrepare;
+                declinedPrepare = true;
+              } else if (o.message === "Commit both edits locally?") {
                 allow = declinedCommit;
                 declinedCommit = true;
               } else {
@@ -672,6 +678,12 @@ async function reviewPair(info: TestInfo, commit: boolean) {
       expect(await readFile(modulePath, "utf8")).toBe(base);
       if (commit) {
         await click("Prepare Git review");
+        await expect(page.getByText(/Permission denied/).first()).toBeVisible();
+        await expect(
+          main.getByRole("button", { name: "Review local commit" }),
+        ).toHaveCount(0);
+        expect(git("rev-parse", "HEAD")).toBe(before);
+        await click("Prepare Git review");
         await expect(main.getByText(/Local branch · main/)).toBeVisible();
         expect(git("rev-parse", "HEAD")).toBe(before);
         await page.screenshot({
@@ -692,7 +704,7 @@ async function reviewPair(info: TestInfo, commit: boolean) {
         expect(git("diff", "--name-only", before, "HEAD")).toBe(
           "adjust.mjs\nscore.ts",
         );
-      } else expect(git("rev-parse", "HEAD")).toBe(before);
+      } else expect(await readdir(root)).not.toContain(".git");
       expect(await readFile(source, "utf8")).toBe(
         "export const sourceCheck = 2;",
       );

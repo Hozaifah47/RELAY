@@ -913,10 +913,7 @@ it("commits two checked drafts and keeps each undo conditional on its own revisi
   expect(received).toHaveLength(2);
 });
 
-it("binds both checked edits to a local branch and preserves the owner index", async () => {
-  const { first, second, digest, withEdit, contents, firstText } =
-    await pairWorkspace(false, true);
-  const root = core.active!.root;
+function initPairRepo(root: string) {
   const git = (...args: string[]) =>
     execFileSync(
       "git",
@@ -936,6 +933,41 @@ it("binds both checked edits to a local branch and preserves the owner index", a
   git("init", "-q", "-b", "main");
   git("add", "src");
   git("commit", "-qm", "baseline");
+  return git;
+}
+
+it("checks effective and inherited groups before Git preparation and permits file-only fallback", async () => {
+  const { first, digest, withEdit, publish, contents, firstText } =
+    await pairWorkspace(false, true);
+  const root = core.active!.root;
+  const git = initPairRepo(root);
+  const head = git("rev-parse", "HEAD");
+  const prepare = () =>
+    agents.publish(first.id, digest, signal, withEdit, "prepare");
+  const gid = process.getegid!();
+  const mock = vi.spyOn(process, "getegid").mockReturnValue(gid + 1);
+  try {
+    chmodSync(join(root, "src"), 0o755);
+    await expect(prepare()).rejects.toThrow(/custom file permissions/);
+    expect(first.edit!.gitReview).toBeUndefined();
+    expect(contents()).toEqual([original, original]);
+    chmodSync(join(root, "src"), 0o2755);
+    await prepare();
+    expect(first.edit!.gitReview?.baseCommit).toBe(head);
+  } finally {
+    mock.mockRestore();
+  }
+  await publish();
+  expect(first.edit!.gitReview).toBeUndefined();
+  expect(git("rev-parse", "HEAD")).toBe(head);
+  expect(contents()).toEqual([firstText, answer]);
+});
+
+it("binds both checked edits to a local branch and preserves the owner index", async () => {
+  const { first, second, digest, withEdit, contents, firstText } =
+    await pairWorkspace(false, true);
+  const root = core.active!.root;
+  const git = initPairRepo(root);
   const head = git("rev-parse", "HEAD");
   writeFileSync(join(root, "notes"), "keep");
   git("add", "notes");
@@ -944,6 +976,17 @@ it("binds both checked edits to a local branch and preserves the owner index", a
   await expect(publish("0".repeat(64))).rejects.toThrow(/review/);
   await publish("prepare");
   const review = first.edit!.gitReview!;
+  const mask = process.umask();
+  const changedMask = vi.spyOn(process, "umask").mockReturnValue(mask ^ 0o020);
+  try {
+    await expect(publish(review.digest)).rejects.toThrow(
+      /custom file permissions/,
+    );
+    expect(git("rev-parse", "HEAD")).toBe(head);
+    expect(first.edit!.state).toBe("checked");
+  } finally {
+    changedMask.mockRestore();
+  }
   expect(review).toMatchObject({
     baseCommit: head,
     ownerRef: "refs/heads/main",
