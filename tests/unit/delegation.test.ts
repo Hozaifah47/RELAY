@@ -1031,6 +1031,115 @@ it("preserves unmerged work on restart without reviving merge authority", async 
   expect(contents()).toEqual([original, original]);
 });
 
+it("blocks duplicate or reverse-pair Git preparation while a workspace review is active", async () => {
+  const { first, second, digest, withEdit, contents } = await pairWorkspace(
+    false,
+    true,
+  );
+  const git = initPairRepo(core.active!.root);
+  const base = git("rev-parse", "HEAD");
+  await agents.publish(first.id, digest, signal, withEdit, "prepare");
+  await agents.publish(first.id, digest, signal, withEdit, "branches");
+  const reverse = { id: first.id, digest };
+  await expect(
+    agents.publish(first.id, digest, signal, withEdit, "prepare"),
+  ).rejects.toThrow(/already exists/);
+  await expect(
+    agents.publish(second.id, withEdit.digest, signal, reverse, "prepare"),
+  ).rejects.toThrow(/already exists/);
+  expect(first.edit!.workspace?.state).toBe("review");
+  expect(second.edit!.workspace?.state).toBe("review");
+  expect(git("rev-parse", "HEAD")).toBe(base);
+  expect(contents()).toEqual([original, original]);
+});
+
+it("preserves workspace receipts on file-only pair apply and revokes merge authority", async () => {
+  const { first, second, digest, withEdit, contents, firstText } =
+    await pairWorkspace(false, true);
+  initPairRepo(core.active!.root);
+  await agents.publish(first.id, digest, signal, withEdit, "prepare");
+  await agents.publish(first.id, digest, signal, withEdit, "branches");
+  const reviewDigest = first.edit!.gitReview!.digest;
+  await agents.publish(first.id, digest, signal, withEdit);
+  expect(contents()).toEqual([firstText, answer]);
+  expect(first.edit!.workspace?.state).toBe("preserved");
+  expect(second.edit!.workspace?.state).toBe("preserved");
+  expect(first.edit!.gitReview).toBeUndefined();
+  expect(
+    agents.state.history.filter(
+      (r) => r.edit?.workspace?.state === "preserved",
+    ),
+  ).toHaveLength(2);
+  await expect(
+    agents.publish(first.id, digest, signal, withEdit, reviewDigest),
+  ).rejects.toThrow();
+});
+
+it("reconciles active workspace receipts on in-session dismiss", async () => {
+  const { first, second, digest, withEdit } = await pairWorkspace(false, true);
+  initPairRepo(core.active!.root);
+  await agents.publish(first.id, digest, signal, withEdit, "prepare");
+  await agents.publish(first.id, digest, signal, withEdit, "branches");
+  const reviewDigest = first.edit!.gitReview!.digest;
+  agents.cancel(second.id);
+  expect(first.edit!.workspace?.state).toBe("preserved");
+  expect(first.edit!.gitReview).toBeUndefined();
+  expect(
+    agents.state.history.filter(
+      (r) => r.edit?.workspace?.state === "preserved",
+    ),
+  ).toHaveLength(2);
+  await expect(
+    agents.publish(first.id, digest, signal, withEdit, reviewDigest),
+  ).rejects.toThrow();
+});
+
+it("clears stale combined review and preserves branches when owner HEAD moves", async () => {
+  const { first, second, digest, withEdit, contents } = await pairWorkspace(
+    false,
+    true,
+  );
+  const root = core.active!.root;
+  const git = initPairRepo(root);
+  await agents.publish(first.id, digest, signal, withEdit, "prepare");
+  await agents.publish(first.id, digest, signal, withEdit, "branches");
+  const review = first.edit!.gitReview!;
+  writeFileSync(join(root, "extra.txt"), "unrelated\n");
+  git("add", "extra.txt");
+  git("commit", "-m", "advance owner");
+  const movedHead = git("rev-parse", "HEAD");
+  await expect(
+    agents.publish(first.id, digest, signal, withEdit, review.digest),
+  ).rejects.toThrow(/Git review changed/);
+  expect(first.edit!.workspace?.state).toBe("preserved");
+  expect(second.edit!.workspace?.state).toBe("preserved");
+  expect(first.edit!.gitReview).toBeUndefined();
+  expect(git("rev-parse", "HEAD")).toBe(movedHead);
+  expect(contents()).toEqual([original, original]);
+  await agents.publish(first.id, digest, signal, withEdit, "prepare");
+  expect(first.edit!.gitReview?.baseCommit).toBe(movedHead);
+  expect(first.edit!.gitReview?.combined).toBeUndefined();
+});
+
+it("surfaces pre-creation capacity errors without marking workspace preserved", async () => {
+  const { first, second, digest, withEdit } = await pairWorkspace(false, true);
+  const root = core.active!.root;
+  const git = initPairRepo(root);
+  symlinkSync("notes", join(root, "link"));
+  git("add", "link");
+  git("commit", "-m", "add symlink");
+  await agents.publish(first.id, digest, signal, withEdit, "prepare");
+  await expect(
+    agents.publish(first.id, digest, signal, withEdit, "branches"),
+  ).rejects.toThrow(/symlinks or submodules/);
+  expect(first.edit!.workspace).toBeUndefined();
+  expect(second.edit!.workspace).toBeUndefined();
+  expect(
+    git("worktree", "list", "--porcelain").split("worktree "),
+  ).toHaveLength(2);
+  expect(git("branch", "--list", "relay/*")).toBe("");
+});
+
 it("binds both checked edits to a local branch and preserves the owner index", async () => {
   const { first, second, digest, withEdit, contents, firstText } =
     await pairWorkspace(false, true);

@@ -7,6 +7,7 @@ import {
   manualCli,
   codexBase,
   codexInstructions,
+  isActiveWorkspace,
   modelAccessAllowed,
   sourceExtensions,
   type Task,
@@ -504,6 +505,9 @@ async function openWindow() {
                 throw Error("Choose two different sources.");
               const git = cmd.args.git;
               const preview = t.edit.gitReview;
+              const workspaceActive =
+                isActiveWorkspace(t.edit.workspace?.state) ||
+                isActiveWorkspace(other.edit?.workspace?.state);
               if (
                 git &&
                 git !== "prepare" &&
@@ -512,13 +516,29 @@ async function openWindow() {
                   (git !== "branches" && preview.digest !== git))
               )
                 throw Error("Prepare the Git review again.");
-              const combined = preview?.combined;
+              const combined =
+                git !== "prepare" && preview?.partner === second.id
+                  ? preview.combined
+                  : undefined;
               const preparing = git === "branches";
               if (
-                preparing &&
-                (combined || t.edit.workspace || other.edit?.workspace)
+                (preparing &&
+                  (combined || t.edit.workspace || other.edit?.workspace)) ||
+                (git === "prepare" &&
+                  ((preview?.partner === second.id && preview?.combined) ||
+                    workspaceActive))
               )
                 throw Error("Workspace review already requested.");
+              if (
+                git &&
+                git !== "prepare" &&
+                !preparing &&
+                !combined &&
+                workspaceActive
+              )
+                throw Error(
+                  "Workspace review is active. Use the reviewed branch merge or file-only apply.",
+                );
               editQuestion = preparing
                 ? "Create two isolated review branches?"
                 : git && combined

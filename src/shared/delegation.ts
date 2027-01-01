@@ -129,6 +129,11 @@ const editReceipt = z.strictObject({
     .regex(/^[0-9a-f]{64}$/)
     .optional(),
 });
+export function isActiveWorkspace(
+  state?: NonNullable<z.infer<typeof editReceipt>["workspace"]>["state"],
+) {
+  return state === "preparing" || state === "review" || state === "integrating";
+}
 const edit = editReceipt.extend({
   gitReview: z
     .strictObject({

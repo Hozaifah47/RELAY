@@ -22,9 +22,11 @@ export async function prepareDesktopReview(
   drafts: Parameters<GitWorktreeManager["reviewPair"]>[1],
   guard: () => void,
   signal: AbortSignal,
+  onStart?: () => void,
 ) {
   await manager.checkReviewCapacity(repoRoot, pair.baseCommit, storage);
   guard();
+  onStart?.();
   const root = join(storage, "review-" + id);
   mkdirSync(root, { mode: 0o700 });
   const records: WorktreeRecord[] = [];

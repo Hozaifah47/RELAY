@@ -14,6 +14,7 @@ import {
   codexBase,
   codexInstructions,
   deliveryNote,
+  isActiveWorkspace,
   teamPartners,
   missionChatModel,
   localCli,
@@ -258,6 +259,9 @@ function EditAction({
   const other = others.find((item) => item.id === selected);
   const review =
     other && edit.gitReview?.partner === other.id ? edit.gitReview : undefined;
+  const workspaceActive =
+    isActiveWorkspace(edit.workspace?.state) ||
+    isActiveWorkspace(other?.edit?.workspace?.state);
   return (
     <>
       {others.length > 0 && (
@@ -335,25 +339,32 @@ function EditAction({
               </small>
             </section>
           )}
-          <button
-            onClick={() =>
-              run(
-                window.relay.agentPublish({
-                  project,
-                  id: task.id,
-                  digest: edit.digest!,
-                  withEdit: { id: other.id, digest: other.edit!.digest! },
-                  git: review?.digest ?? "prepare",
-                }),
-              )
-            }
-          >
-            {review?.combined
-              ? "Review branch merge"
-              : review
-                ? "Review local commit"
-                : "Prepare Git review"}
-          </button>
+          {!review?.combined && workspaceActive ? (
+            <p role="status">
+              Workspace review is active. Use the paired card to merge or apply
+              files only.
+            </p>
+          ) : (
+            <button
+              onClick={() =>
+                run(
+                  window.relay.agentPublish({
+                    project,
+                    id: task.id,
+                    digest: edit.digest!,
+                    withEdit: { id: other.id, digest: other.edit!.digest! },
+                    git: review?.digest ?? "prepare",
+                  }),
+                )
+              }
+            >
+              {review?.combined
+                ? "Review branch merge"
+                : review
+                  ? "Review local commit"
+                  : "Prepare Git review"}
+            </button>
+          )}
           {review &&
             !review.combined &&
             !edit.workspace &&
@@ -374,7 +385,7 @@ function EditAction({
                 Validate in separate branches
               </button>
             )}
-          {review && !review.combined && (
+          {review && !review.combined && !workspaceActive && (
             <button
               onClick={() =>
                 run(

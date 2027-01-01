@@ -17,7 +17,11 @@ import {
 } from "node:fs";
 import { dirname, extname, join, relative } from "node:path";
 import ignore from "ignore";
-import { sourceExtensions, type Task } from "../shared/delegation";
+import {
+  isActiveWorkspace,
+  sourceExtensions,
+  type Task,
+} from "../shared/delegation";
 import { containsSecret } from "../shared/privacy";
 import type { ToolReview } from "../shared/tools";
 import { hash, skip } from "./files";
@@ -413,12 +417,31 @@ function reserveEdit(
     throw Error("Missing edit record. Nothing changed.");
 }
 
+function preserveReviewWorkspaces(
+  core: Relay,
+  ids: Iterable<string>,
+  onPreserve?: (id: string) => void,
+) {
+  const unique = [...new Set(ids)];
+  for (const id of unique) {
+    core.run(
+      `UPDATE model_receipts SET payload=json_set(payload,'$.edit.workspace.state','preserved')
+       WHERE json_extract(payload,'$.kind')='agent'
+       AND json_extract(payload,'$.edit.workspace.id')=?
+       AND json_extract(payload,'$.edit.workspace.state')='review'`,
+      id,
+    );
+    onPreserve?.(id);
+  }
+}
+
 export async function publishEdit(
   core: Relay,
   job: EditJob,
   t: Task,
   digest: string,
   signal: AbortSignal,
+  onPreserveWorkspace?: (id: string) => void,
 ) {
   const { edit, current, next, action } = planEdit(
     core,
@@ -427,6 +450,11 @@ export async function publishEdit(
     digest,
     signal,
   );
+  if (
+    edit.workspace?.state === "preparing" ||
+    edit.workspace?.state === "integrating"
+  )
+    throw Error("Workspace review is in progress.");
   reserveEdit(core, t, edit);
   delete edit.gitReview;
   edit.state = "uncertain";
@@ -442,9 +470,17 @@ export async function publishEdit(
         edit.state = "applied";
         Object.assign(edit, editReview(t, result, job.original.text));
       }
+      if (edit.workspace?.state === "review")
+        preserveReviewWorkspaces(
+          core,
+          [edit.workspace.id],
+          onPreserveWorkspace,
+        );
     });
   } catch {
     edit.state = "uncertain";
+    if (edit.workspace?.state === "review")
+      preserveReviewWorkspaces(core, [edit.workspace.id], onPreserveWorkspace);
     throw Error(
       "Inspect the target and any .relay-edit- directory before continuing.",
     );
@@ -464,6 +500,7 @@ export async function publishPair(
   signal: AbortSignal,
   guard: () => void,
   git?: string,
+  onPreserveWorkspace?: (id: string) => void,
 ) {
   guard();
   const [first, second] = proposals;
@@ -479,6 +516,14 @@ export async function publishPair(
     task,
     ...planEdit(core, job, task, digest, signal),
   }));
+  if (
+    plans.some(
+      (p) =>
+        p.edit.workspace?.state === "preparing" ||
+        p.edit.workspace?.state === "integrating",
+    )
+  )
+    throw Error("Workspace review is in progress.");
 
   const repo = core.active!.root;
   const manager = new GitWorktreeManager();
@@ -497,28 +542,47 @@ export async function publishPair(
     plans[0].edit.gitReview?.combined && git && git !== "prepare"
       ? first.job.workspace
       : undefined;
+  const reviewWorkspaceIds = !git
+    ? [
+        ...new Set(
+          plans
+            .map((p) =>
+              p.edit.workspace?.state === "review"
+                ? p.edit.workspace.id
+                : undefined,
+            )
+            .filter((id): id is string => !!id),
+        ),
+      ]
+    : [];
   function recordWorkspace(
     id: string,
     state: NonNullable<NonNullable<Task["edit"]>["workspace"]>["state"],
   ) {
     const value = { id, state };
+    const condition =
+      state === "preparing"
+        ? "json_extract(payload,'$.edit.workspace') IS NULL"
+        : state === "review"
+          ? "json_extract(payload,'$.edit.workspace.id')=? AND json_extract(payload,'$.edit.workspace.state')='preparing'"
+          : state === "integrating"
+            ? "json_extract(payload,'$.edit.workspace.id')=? AND json_extract(payload,'$.edit.workspace.state')='review'"
+            : state === "uncertain"
+              ? "json_extract(payload,'$.edit.workspace.id')=? AND json_extract(payload,'$.edit.workspace.state') IN ('preparing','integrating')"
+              : "json_extract(payload,'$.edit.workspace.id')=? AND json_extract(payload,'$.edit.workspace.state') IN ('preparing','review')";
     core.transaction(() => {
       for (const { task, edit } of plans) {
         if (
           !core.run(
             `UPDATE model_receipts SET payload=json_set(payload,'$.edit.workspace',json(?))
           WHERE turn=? AND project=? AND json_extract(payload,'$.edit.checkedHash')=?
-          AND json_extract(payload,'$.edit.state')=? AND
-          ((?='preparing' AND json_extract(payload,'$.edit.workspace') IS NULL) OR
-          (?!='preparing' AND json_extract(payload,'$.edit.workspace.id')=?))`,
+          AND json_extract(payload,'$.edit.state')=? AND (${condition})`,
             JSON.stringify(value),
             task.id,
             task.project,
             edit.checkedHash!,
             edit.state,
-            state,
-            state,
-            id,
+            ...(state === "preparing" ? [] : [id]),
           ).changes
         )
           throw Error("Workspace receipt changed. Check Recent tasks.");
@@ -548,8 +612,14 @@ export async function publishPair(
         throw Error(
           "Review the current Git pair first. Existing workspace runs cannot be repeated.",
         );
+      await manager.checkReviewCapacity(
+        repo,
+        preview.baseCommit,
+        core.reviewStorage,
+      );
+      guardGit();
       const id = randomUUID();
-      recordWorkspace(id, "preparing");
+      let started = false;
       try {
         const run = await prepareDesktopReview(
           manager,
@@ -560,6 +630,10 @@ export async function publishPair(
           drafts,
           guardGit,
           signal,
+          () => {
+            started = true;
+            recordWorkspace(id, "preparing");
+          },
         );
         recordWorkspace(id, "review");
         first.job.workspace = run;
@@ -574,8 +648,22 @@ export async function publishPair(
             })),
           },
         };
-      } catch {
-        recordWorkspace(id, "preserved");
+      } catch (error) {
+        if (!started) throw error;
+        core.run(
+          `UPDATE model_receipts SET payload=json_set(payload,'$.edit.workspace.state','preserved')
+           WHERE json_extract(payload,'$.kind')='agent'
+           AND json_extract(payload,'$.edit.workspace.id')=?
+           AND json_extract(payload,'$.edit.workspace.state')='preparing'`,
+          id,
+        );
+        for (const plan of plans) {
+          if (
+            plan.edit.workspace?.id === id &&
+            plan.edit.workspace.state === "preparing"
+          )
+            plan.edit.workspace = { id, state: "preserved" };
+        }
         throw Error(
           "Workspace review stopped. Inspect git worktree list before continuing.",
         );
@@ -583,7 +671,10 @@ export async function publishPair(
       return;
     }
     if (git === "prepare") {
-      if (previous?.combined)
+      if (
+        (previous?.partner === second.task.id && previous?.combined) ||
+        plans.some((p) => isActiveWorkspace(p.edit.workspace?.state))
+      )
         throw Error("This workspace review already exists.");
       plans[0].edit.gitReview = {
         partner: second.task.id,
@@ -593,15 +684,36 @@ export async function publishPair(
       };
       return;
     }
-    if (
-      previous?.combined &&
-      (!workspace ||
+    if (previous?.combined) {
+      if (
+        !workspace ||
         workspace.preview.reviewDigest !== git ||
-        workspace.preview.graphId !== plans[0].edit.workspace?.id)
-    )
-      throw Error("Workspace review unavailable.");
-    if (preview.digest !== (workspace?.pairDigest ?? git))
+        workspace.preview.graphId !== plans[0].edit.workspace?.id ||
+        preview.digest !== workspace.pairDigest
+      ) {
+        const ids = [
+          ...plans
+            .map((p) =>
+              p.edit.workspace?.state === "review"
+                ? p.edit.workspace.id
+                : undefined,
+            )
+            .filter((id): id is string => !!id),
+          ...(workspace ? [workspace.preview.graphId] : []),
+        ];
+        preserveReviewWorkspaces(core, ids, onPreserveWorkspace);
+        delete plans[0].edit.gitReview;
+        throw Error(
+          "Git review changed. Existing review branches are preserved; inspect git worktree list and prepare a new Git review.",
+        );
+      }
+    } else if (plans.some((p) => isActiveWorkspace(p.edit.workspace?.state))) {
+      throw Error(
+        "Workspace review is active. Use the reviewed branch merge or file-only apply.",
+      );
+    } else if (preview.digest !== git) {
       throw Error("Git review changed. Prepare it again.");
+    }
   }
 
   // Commit the two reservations and one intent together, before touching disk.
@@ -663,6 +775,8 @@ export async function publishPair(
         )
           throw Error("Lost workspace receipt.");
       }
+      if (reviewWorkspaceIds.length > 0)
+        preserveReviewWorkspaces(core, reviewWorkspaceIds);
       if (
         !core.run(
           "UPDATE tool_runs SET state='verified' WHERE id=? AND state='intent'",
@@ -677,6 +791,7 @@ export async function publishPair(
           id: workspace.preview.graphId,
           state: workspaceState,
         };
+    for (const id of reviewWorkspaceIds) onPreserveWorkspace?.(id);
     committed = true;
   }
   try {
@@ -714,6 +829,8 @@ export async function publishPair(
     if (!committed) {
       core.run("UPDATE tool_runs SET state='uncertain' WHERE id=?", batch);
       if (workspace) recordWorkspace(workspace.preview.graphId, "uncertain");
+      else if (reviewWorkspaceIds.length > 0)
+        preserveReviewWorkspaces(core, reviewWorkspaceIds, onPreserveWorkspace);
       throw Error(
         git
           ? "Inspect Git HEAD, the index and both files before continuing."

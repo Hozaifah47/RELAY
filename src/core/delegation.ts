@@ -38,6 +38,7 @@ import {
   taskDraft,
   taskReceipt,
   deliveryNote,
+  isActiveWorkspace,
   type AccountDelivery,
   type Task,
   type TaskDraft,
@@ -149,7 +150,48 @@ export class Delegation {
     if (jobs.some((j) => j.agent))
       throw Error("Stop the mission before forgetting it.");
     this.missions.forget(id);
-    for (const j of jobs) this.jobs.delete(j.task.id);
+    for (const j of jobs) this.dropJob(j);
+  }
+  private syncPreservedWorkspace(id: string) {
+    for (const j of this.jobs.values()) {
+      if (j.edit?.workspace?.preview.graphId === id) delete j.edit.workspace;
+      if (j.task.edit?.workspace?.id === id) {
+        if (j.task.edit.workspace.state === "review")
+          j.task.edit.workspace = { id, state: "preserved" };
+        if (j.task.edit.gitReview?.combined) delete j.task.edit.gitReview;
+      }
+    }
+  }
+  private reconcileWorkspace(id: string) {
+    this.core.run(
+      `UPDATE model_receipts SET payload=json_set(payload,'$.edit.workspace.state',
+        CASE json_extract(payload,'$.edit.workspace.state')
+          WHEN 'review' THEN 'preserved' ELSE 'uncertain' END)
+       WHERE json_extract(payload,'$.kind')='agent'
+       AND json_extract(payload,'$.edit.workspace.id')=?
+       AND json_extract(payload,'$.edit.workspace.state') IN ('preparing','review','integrating')`,
+      id,
+    );
+    for (const j of this.jobs.values()) {
+      if (j.edit?.workspace?.preview.graphId === id) delete j.edit.workspace;
+      if (
+        j.task.edit?.workspace?.id === id &&
+        isActiveWorkspace(j.task.edit.workspace.state)
+      ) {
+        const next =
+          j.task.edit.workspace.state === "review" ? "preserved" : "uncertain";
+        j.task.edit.workspace = { id, state: next };
+        if (j.task.edit.gitReview?.combined) delete j.task.edit.gitReview;
+      }
+    }
+  }
+  private dropJob(job: Job) {
+    const ws = job.task.edit?.workspace;
+    if (ws && isActiveWorkspace(ws.state)) this.reconcileWorkspace(ws.id);
+    else if (job.edit?.workspace)
+      this.reconcileWorkspace(job.edit.workspace.preview.graphId);
+    delete job.edit?.workspace;
+    this.jobs.delete(job.task.id);
   }
   get state() {
     const missions = this.missions.list();
@@ -873,14 +915,20 @@ export class Delegation {
       fallbacks,
     );
     if (this.jobs.size >= 8) {
-      const old = [...this.jobs.values()].find(
+      const candidates = [...this.jobs.values()].filter(
         (j) =>
           !j.agent &&
           j.task.status !== "preview" &&
           j.task.id !== draft.handoffFrom,
       );
+      const old =
+        candidates.find(
+          (j) =>
+            !j.edit?.workspace &&
+            !isActiveWorkspace(j.task.edit?.workspace?.state),
+        ) ?? candidates[0];
       if (!old) throw Error("Dismiss a preview first.");
-      this.jobs.delete(old.task.id);
+      this.dropJob(old);
     }
     const task: Task = {
       turn,
@@ -1859,6 +1907,7 @@ export class Delegation {
         signal,
         guard,
         git,
+        (workspaceId) => this.syncPreservedWorkspace(workspaceId),
       );
       this.core.activity?.("done");
       return;
@@ -1871,7 +1920,14 @@ export class Delegation {
     const previous = job.task.edit?.state;
     try {
       if (job.edit)
-        await publishEdit(this.core, job.edit, job.task, digest, signal);
+        await publishEdit(
+          this.core,
+          job.edit,
+          job.task,
+          digest,
+          signal,
+          (workspaceId) => this.syncPreservedWorkspace(workspaceId),
+        );
       else await publishFile(this.core, job.task, digest, signal);
       job.task.log = job.task.log.filter(
         (line) => line !== "Waiting for file review.",
@@ -1928,7 +1984,7 @@ export class Delegation {
     const job = this.jobs.get(id);
     if (!job) return;
     if (job.agent) this.finish(job, "cancelled");
-    else this.jobs.delete(id);
+    else this.dropJob(job);
   }
   changeChat(project: string | null) {
     if (this.state.tasks.some((t) => t.turn && t.status === "running"))
@@ -1937,7 +1993,7 @@ export class Delegation {
     this.chat.link(project);
   }
   clearProject(switching = false) {
-    for (const [id, j] of this.jobs) {
+    for (const j of [...this.jobs.values()]) {
       if (
         j.task.turn &&
         j.task.project === "local" &&
@@ -1945,7 +2001,7 @@ export class Delegation {
       )
         continue;
       this.finish(j, "cancelled");
-      this.jobs.delete(id);
+      this.dropJob(j);
     }
     if (!switching) return;
     if (this.chat.linked) this.chat.link(null);
@@ -1972,8 +2028,10 @@ export class Delegation {
     this.chat.notice = undefined;
     this.chat.search = "";
     this.chat.offset = 0;
-    for (const job of this.jobs.values()) this.finish(job, "cancelled");
-    this.jobs.clear();
+    for (const job of [...this.jobs.values()]) {
+      this.finish(job, "cancelled");
+      this.dropJob(job);
+    }
     for (const [name, p] of this.providers) this.catalogs.set(name, p.initial);
   }
 }
