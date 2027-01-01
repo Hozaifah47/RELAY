@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -211,6 +212,23 @@ describe("stageAndCommitEdits sandbox", () => {
       },
     ];
 
+    const before = git(wt.path, "rev-parse", "HEAD");
+    for (const malformed of [
+      { path: "a.ts", delete: "false" },
+      { path: "a.ts", delete: true, content: "ambiguous" },
+    ]) {
+      await expect(
+        manager.stageAndCommitEdits(
+          wt,
+          [JSON.parse(JSON.stringify(malformed))],
+          {
+            allowedPaths: ["a.ts"],
+            message: "malformed",
+          },
+        ),
+      ).rejects.toThrow(/Invalid edit/);
+      expect(git(wt.path, "rev-parse", "HEAD")).toBe(before);
+    }
     for (const testCase of invalidBatches) {
       await expect(
         manager.stageAndCommitEdits(wt, testCase.edits, {
@@ -274,9 +292,10 @@ describe("stageAndCommitEdits sandbox", () => {
         wt,
         [
           { path: "dir/a.ts", content: "export const x = 1;\n" },
+          { path: "dir-other", content: "sibling" },
           { path: "dir", content: "file\n" },
         ],
-        { allowedPaths: ["dir"], message: "collision" },
+        { allowedPaths: ["dir", "dir-other"], message: "collision" },
       ),
     ).rejects.toThrow(/Conflicting file and directory/);
     expect(existsSync(join(wt.path, "dir"))).toBe(false);
@@ -322,6 +341,32 @@ describe("stageAndCommitEdits sandbox", () => {
         message: "nope",
       }),
     ).rejects.toThrow(/status "integrated"/);
+  });
+
+  it("restores binary bytes and mode when the task index is locked", async () => {
+    const { repoRoot, worktreeRoot } = initRepo();
+    const manager = new GitWorktreeManager();
+    const wt = await manager.create(repoRoot, "Bytes", "HEAD", worktreeRoot);
+    const file = join(wt.path, "raw");
+    const raw = Buffer.from([255, 0, 254, 128]);
+    writeFileSync(file, raw, { mode: 0o751 });
+    git(wt.path, "add", "raw");
+    git(wt.path, "commit", "-m", "binary");
+    const mode = statSync(file).mode;
+    const lock = join(
+      git(wt.path, "rev-parse", "--absolute-git-dir"),
+      "index.lock",
+    );
+    writeFileSync(lock, "busy");
+    await expect(
+      manager.stageAndCommitEdits(wt, [{ path: "raw", delete: true }], {
+        allowedPaths: ["raw"],
+        message: "delete",
+      }),
+    ).rejects.toThrow(/index.lock/);
+    expect(readFileSync(file)).toEqual(raw);
+    expect(statSync(file).mode).toBe(mode);
+    expect(readFileSync(lock, "utf8")).toBe("busy");
   });
 
   it("handles literal pathspec-special filenames without glob or magic expansion", async () => {
@@ -482,6 +527,13 @@ describe("End-to-end multi-file executor and reviewed branch apply", () => {
       }),
     ).rejects.toThrow(/digest/);
 
+    // Preserve the distinction between the owner's staged content and later edits.
+    writeFileSync(join(repoRoot, "obsolete.txt"), "staged");
+    git(repoRoot, "add", "obsolete.txt", "user-note.txt");
+    writeFileSync(join(repoRoot, "obsolete.txt"), "unstaged");
+    const staged = git(repoRoot, "diff", "--cached");
+    const unstaged = git(repoRoot, "diff");
+    git(repoRoot, "config", "branch.main.mergeOptions", "--squash");
     // Apply with explicit approval and safe cleanup.
     const applied = await applyValidatedBranches({
       manager,
@@ -496,6 +548,13 @@ describe("End-to-end multi-file executor and reviewed branch apply", () => {
     });
 
     expect(applied.previousHead).toBe(baseCommit);
+    expect(git(repoRoot, "diff", "--cached")).toBe(staged);
+    expect(git(repoRoot, "diff")).toBe(unstaged);
+    git(repoRoot, "switch", "-q", "-c", "another");
+    await expect(
+      rollbackAppliedBranches({ manager, repoRoot, applied }),
+    ).rejects.toThrow(/branch changed/);
+    git(repoRoot, "switch", "-q", "main");
     expect(git(repoRoot, "rev-parse", "HEAD")).toBe(applied.appliedCommit);
     expect(applied.cleaned.sort()).toEqual(["TaskA", "TaskB"]);
     expect(readFileSync(join(repoRoot, "a.ts"), "utf8")).toBe(
@@ -522,6 +581,19 @@ describe("End-to-end multi-file executor and reviewed branch apply", () => {
       expect(git(repoRoot, "branch", "--list", branch.branch)).toBe("");
     }
 
+    await expect(
+      rollbackAppliedBranches({ manager, repoRoot, applied: { ...applied } }),
+    ).rejects.toThrow(/receipt/);
+    const refLock = join(repoRoot, ".git", "refs", "heads", "main.lock");
+    writeFileSync(refLock, "busy");
+    await expect(
+      rollbackAppliedBranches({ manager, repoRoot, applied }),
+    ).rejects.toThrow(/lock/);
+    expect(git(repoRoot, "rev-parse", "HEAD")).toBe(applied.appliedCommit);
+    expect(git(repoRoot, "diff", "--cached")).toBe(staged);
+    expect(git(repoRoot, "diff")).toBe(unstaged);
+    rmSync(refLock);
+
     // Refuse rollback if an affected file has subsequent local changes.
     writeFileSync(join(repoRoot, "a.ts"), "local-edit\n", "utf8");
     await expect(
@@ -530,6 +602,8 @@ describe("End-to-end multi-file executor and reviewed branch apply", () => {
     // Restore exact applied content, then verify clean rollback preserves user-note.txt.
     writeFileSync(join(repoRoot, "a.ts"), "export const a = 10;\n", "utf8");
     await rollbackAppliedBranches({ manager, repoRoot, applied });
+    expect(git(repoRoot, "diff", "--cached")).toBe(staged);
+    expect(git(repoRoot, "diff")).toBe(unstaged);
     expect(git(repoRoot, "rev-parse", "HEAD")).toBe(baseCommit);
     expect(readFileSync(join(repoRoot, "a.ts"), "utf8")).toBe(
       "export const a = 1;\n",
@@ -537,6 +611,118 @@ describe("End-to-end multi-file executor and reviewed branch apply", () => {
     expect(readFileSync(join(repoRoot, "user-note.txt"), "utf8")).toBe(
       "keep-my-wip\n",
     );
+  });
+
+  it("requires a current report even for identical paths or a new commit of the same tree", async () => {
+    const { repoRoot, worktreeRoot, baseCommit } = initRepo();
+    const manager = new GitWorktreeManager();
+    const wt = await manager.create(repoRoot, "Stale", "HEAD", worktreeRoot);
+    const records = [wt];
+    const validate = () =>
+      new IntegrationAgent().integrate({
+        graphId: "same-graph",
+        worktrees: records,
+        tasks: [
+          taskNode.parse({
+            id: "Stale",
+            title: "Edit",
+            objective: "Edit",
+            status: "completed",
+            requiresWorktree: true,
+            touchedPaths: ["a.ts"],
+            changedFiles: ["a.ts"],
+          }),
+        ],
+        validate: async () => ({ ok: true, output: "ok" }),
+      });
+    const edit = async (content: string) =>
+      manager.stageAndCommitEdits(wt, [{ path: "a.ts", content }], {
+        allowedPaths: ["./a.ts"],
+        message: "edit",
+      });
+    await edit("old");
+    const report = await validate();
+    const options = { manager, repoRoot, records, report };
+    await expect(
+      previewValidatedBranches({
+        ...options,
+        report: { ...report, snapshot: undefined },
+      }),
+    ).rejects.toThrow(/snapshot/);
+    git(wt.path, "commit", "--allow-empty", "-m", "different commit");
+    const sameTree = await validate();
+    expect(sameTree.snapshot!.combinedTree).toBe(report.snapshot!.combinedTree);
+    await expect(previewValidatedBranches(options)).rejects.toThrow(/snapshot/);
+    await edit("new");
+    const fresh = await validate();
+    const preview = await previewValidatedBranches({
+      ...options,
+      report: fresh,
+    });
+    await expect(previewValidatedBranches(options)).rejects.toThrow(/snapshot/);
+    await expect(
+      applyValidatedBranches({
+        ...options,
+        preview,
+        authorized: true,
+        expectedDigest: preview.reviewDigest,
+      }),
+    ).rejects.toThrow(/snapshot/);
+    expect(git(repoRoot, "rev-parse", "HEAD")).toBe(baseCommit);
+  });
+
+  it("routes file versus directory collisions to conflict repair and rejects undeclared edits", async () => {
+    const { repoRoot, worktreeRoot } = initRepo();
+    const manager = new GitWorktreeManager();
+    const agent = new IntegrationAgent();
+    const tasks = ["First", "Second"].map((id) =>
+      taskNode.parse({
+        id,
+        title: id,
+        objective: id,
+        status: "completed",
+        requiresWorktree: true,
+        touchedPaths: ["src/"],
+      }),
+    );
+    const worktrees: WorktreeRecord[] = [];
+    for (const [i, path] of ["src/data", "src/data/module.ts"].entries()) {
+      const wt = await manager.create(
+        repoRoot,
+        tasks[i].id,
+        "HEAD",
+        worktreeRoot,
+      );
+      await manager.stageAndCommitEdits(wt, [{ path, content: "ok" }], {
+        allowedPaths: ["src/"],
+        message: "edit",
+      });
+      worktrees.push(wt);
+    }
+    const options = {
+      graphId: "path-conflict",
+      tasks,
+      worktrees,
+      validate: async () => ({ ok: true, output: "ok" }),
+    };
+    expect(await agent.integrate(options)).toMatchObject({
+      status: "conflict",
+      conflicts: [{ file: "src/data", taskIds: ["First", "Second"] }],
+      repairTask: { kind: "repair" },
+    });
+    const first = worktrees[0];
+    const scoped = {
+      ...options,
+      worktrees: [first],
+      tasks: [{ ...tasks[0], touchedPaths: ["other"] }],
+    };
+    expect((await agent.integrate(scoped)).status).toBe("validation-failed");
+    const report = await agent.integrate({ ...scoped, tasks: [tasks[0]] });
+    writeFileSync(join(repoRoot, "src"), "owner");
+    await expect(
+      previewValidatedBranches({ manager, repoRoot, records: [first], report }),
+    ).rejects.toThrow(/non-directory/);
+    expect(readFileSync(join(repoRoot, "src"), "utf8")).toBe("owner");
   });
 
   it("blocks preview and apply on overlapping owner edits, moved HEAD, forged records and in-progress merges", async () => {
@@ -565,6 +751,18 @@ describe("End-to-end multi-file executor and reviewed branch apply", () => {
     });
     expect(report.status).toBe("passed");
 
+    git(repoRoot, "switch", "-q", "--detach");
+    await expect(
+      previewValidatedBranches({ manager, repoRoot, records: [wt], report }),
+    ).rejects.toThrow(/owner branch/);
+    git(repoRoot, "switch", "-q", "main");
+    for (const flag of ["skip-worktree", "assume-unchanged"]) {
+      git(repoRoot, "update-index", "--" + flag, "a.ts");
+      await expect(
+        previewValidatedBranches({ manager, repoRoot, records: [wt], report }),
+      ).rejects.toThrow(/hidden/);
+      git(repoRoot, "update-index", "--no-" + flag, "a.ts");
+    }
     // Overlapping uncommitted owner edit blocks preview.
     writeFileSync(join(repoRoot, "a.ts"), "owner-wip\n", "utf8");
     await expect(

@@ -48,6 +48,8 @@ export function createSandboxedMultiFileExecutor(
     if (!record) {
       throw Error("No matching owned worktree record for task.");
     }
+    const allowedPaths = [...task.touchedPaths];
+    const message = `RELAY task ${task.id}`;
     const output = await options.produce(input);
     signal.throwIfAborted();
     if (!output || typeof output !== "object" || !Array.isArray(output.edits)) {
@@ -57,8 +59,8 @@ export function createSandboxedMultiFileExecutor(
       record,
       output.edits,
       {
-        allowedPaths: task.touchedPaths,
-        message: `RELAY task ${task.id}`,
+        allowedPaths,
+        message,
       },
     );
     return {
@@ -72,10 +74,14 @@ export function createSandboxedMultiFileExecutor(
 function assertReportMatchesWorktrees(
   report: IntegrationReport,
   records: WorktreeRecord[],
-): void {
+): asserts report is IntegrationReport & {
+  snapshot: NonNullable<IntegrationReport["snapshot"]>;
+} {
   if (report.status !== "passed") {
     throw Error("Only passed integration reports can be previewed or applied.");
   }
+  if (!report.snapshot)
+    throw Error("Missing validated Git snapshot. Run integration again.");
   const seenRecords = new Set<WorktreeRecord>();
   const seenTaskIds = new Set<string>();
   const checked = new Set(report.checkedTasks);
@@ -110,11 +116,12 @@ export async function previewValidatedBranches(options: {
     options.repoRoot,
     options.records,
     options.report.graphId,
+    options.report.snapshot,
   );
   const reported = [...new Set(options.report.changedFiles)].sort();
   if (
     reported.length !== preview.changedFiles.length ||
-    reported.some((file, i) => file !== preview.changedFiles[i])
+    reported.some((file) => !preview.changedFiles.includes(file))
   ) {
     throw Error("Combined branch diff does not match the integration report.");
   }
@@ -142,6 +149,7 @@ export async function applyValidatedBranches(options: {
     options.records,
     options.preview,
     {
+      validated: options.report.snapshot,
       expectedDigest: options.expectedDigest,
       authorized: options.authorized,
       message: options.message,

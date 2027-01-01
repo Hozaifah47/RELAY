@@ -8,7 +8,7 @@ import {
 } from "../../shared/orchestrator";
 import { redact } from "../../shared/privacy";
 import { validateDag } from "./decomposer";
-import { GitWorktreeManager, detectConflicts } from "./worktree";
+import { GitWorktreeManager, detectConflicts, pathAllowed } from "./worktree";
 
 const MAX_VALIDATION_OUTPUT = 2000;
 const MAX_OBJECTIVE_LENGTH = 1200;
@@ -33,6 +33,7 @@ export type IntegrationOptions = {
   graphId: string;
   tasks: TaskNode[];
   worktrees?: WorktreeRecord[];
+  manager?: GitWorktreeManager;
   validate?: IntegrationValidator;
   signal?: AbortSignal;
   /** @deprecated Validation cannot authorize integration. */
@@ -142,7 +143,7 @@ export async function integrateTasks(
   const ids = new Set(checkedTasks);
   const records = [...(options.worktrees ?? [])];
   const signal = options.signal ?? new AbortController().signal;
-  const manager = new GitWorktreeManager();
+  const manager = options.manager ?? new GitWorktreeManager();
   const report = {
     graphId: options.graphId,
     checkedTasks,
@@ -228,7 +229,17 @@ export async function integrateTasks(
       const actual = records.find((record) => record.taskId === task.id);
       if (
         actual &&
-        task.changedFiles.some((file) => !actual.changedFiles.includes(file))
+        (task.changedFiles.some(
+          (file) => !actual.changedFiles.includes(file),
+        ) ||
+          (task.changedFiles.length > 0 &&
+            actual.changedFiles.some(
+              (file) => !task.changedFiles.includes(file),
+            )) ||
+          (task.touchedPaths.length > 0 &&
+            actual.changedFiles.some(
+              (file) => !pathAllowed(file, task.touchedPaths),
+            )))
       ) {
         return failed("Reported changes do not match the task worktree.");
       }
@@ -240,8 +251,12 @@ export async function integrateTasks(
       return validate([...report.changedFiles], signal, cwd);
     };
     const initialStates = records.map((record) => record.status);
+    let snapshot: IntegrationReport["snapshot"];
     const result = records.length
-      ? await manager.withCombinedWorktree(records, run)
+      ? await manager.withCombinedWorktree(records, (cwd, combined) => {
+          snapshot = combined;
+          return run(cwd);
+        })
       : await run();
     signal.throwIfAborted();
     if (
@@ -263,6 +278,7 @@ export async function integrateTasks(
     const passed = integrationReport.parse({
       ...report,
       status: "passed",
+      ...(snapshot && { snapshot }),
       validationOutput: truncate(redact(result.output), MAX_VALIDATION_OUTPUT),
     });
     for (const record of records) {

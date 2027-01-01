@@ -5,7 +5,7 @@ import type {
   WorktreeRecord,
 } from "../../shared/orchestrator";
 import { integrateTasks, type IntegrationValidator } from "./integrator";
-import { GitWorktreeManager } from "./worktree";
+import { GitWorktreeManager, pathAllowed } from "./worktree";
 import {
   ParallelScheduler,
   type TaskExecutor,
@@ -61,6 +61,7 @@ export async function runWorkspaceGraph(run: WorkspaceRun) {
       if ((await run.authorize(task, session)) !== true)
         throw Error("Workspace permission denied.");
       control.throwIfAborted();
+      const allowedPaths = [...task.touchedPaths];
       const record = await manager.create(
         run.repository,
         task.id,
@@ -72,15 +73,8 @@ export async function runWorkspaceGraph(run: WorkspaceRun) {
         path: record.path,
         branch: record.branch,
         inspect: async () => {
-          const actual = await manager.inspectChanges(record);
-          if (
-            actual.some(
-              (file) =>
-                !task.touchedPaths.some(
-                  (path) => file === path || file.startsWith(path + "/"),
-                ),
-            )
-          )
+          const actual = await manager.inspectChanges(record, true);
+          if (actual.some((file) => !pathAllowed(file, allowedPaths)))
             throw Error("Changes exceed the approved assignment.");
           return actual;
         },
@@ -101,6 +95,7 @@ export async function runWorkspaceGraph(run: WorkspaceRun) {
   if (ready) execution.status = "running";
   const integration = await integrateTasks({
     graphId: graph.id,
+    manager,
     tasks: graph.tasks,
     worktrees,
     signal,

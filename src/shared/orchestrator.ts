@@ -277,12 +277,30 @@ export const integrationConflict = z.strictObject({
 });
 export type IntegrationConflict = z.infer<typeof integrationConflict>;
 
+const gitObjectId = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
+export const validatedSnapshot = z.strictObject({
+  baseCommit: gitObjectId,
+  combinedTree: gitObjectId,
+  branches: z
+    .array(
+      z.strictObject({
+        taskId: z.string().min(1).max(48),
+        branch: z.string().min(1).max(160),
+        head: gitObjectId,
+      }),
+    )
+    .min(1),
+});
+export type ValidatedSnapshot = z.infer<typeof validatedSnapshot>;
+
 export const integrationReport = z.strictObject({
   graphId: z.string().min(1).max(80),
   status: z.enum(["passed", "conflict", "validation-failed"]),
   checkedTasks: z.array(z.string().max(48)),
   changedFiles: z.array(z.string().max(260)),
   conflicts: z.array(integrationConflict),
+  // Reports without a Git workspace and older records remain readable.
+  snapshot: validatedSnapshot.optional(),
   validationOutput: z.string().max(2000).optional(),
   repairTask: taskNode.optional(),
   timestamp: z.number(),

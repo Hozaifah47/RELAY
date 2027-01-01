@@ -16,6 +16,8 @@ Use `/monitor` to open Missions. Try “Block browsing in this project”, “Us
 
 Use `npm run check:t3` for a [read-only CLI report](docs/ORCHESTRATOR.md#t3-boundary). In **Settings → T3 Code**, run diagnostics for the installed CLI and its cached usage windows. RELAY leaves T3 Connect untouched and rejects remote endpoints. Local MCP sign-in is optional and read-only. T3 0.1.18 cannot guarantee the tool restrictions needed for a RELAY task. Use the checked direct adapters for execution. See [backend boundaries](docs/ARCHITECTURE.md#t3-code-and-assistant-routing).
 
+For host integrations, [reviewed Git changes](docs/ORCHESTRATOR.md#workspace-and-memory-boundaries) bind approval to the validated commits and combined tree. The desktop continues to use its existing file review controls. It cannot yet apply a group of task branches.
+
 ## From a thought to a task
 
 1. **Talk.** In [RELAY Core](docs/RELAY-CORE.md#continuous-personal-chat), choose **Connect Antigravity** or **Connect local model**. Pick a model and approve **Start continuous chat**. Press Enter to send and watch the reply stream in. Choose **30 minutes**, **Until RELAY closes** or, for Antigravity, **Always connected**. That last option checks the account at startup and begins a fresh model session. **End chat** turns it off. You can also stay offline or review each message individually.

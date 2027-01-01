@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Bound Git reviews to the validated base, task commits and combined tree. Apply and rollback now protect partially staged changes and reject hidden index entries, switched branches and stale reports. Conflicting file and directory assignments produce a repair task.
+
 - Added host-level sandboxed multi-file executor (`createSandboxedMultiFileExecutor`) and reviewed branch preview, apply, and rollback APIs (`previewValidatedBranches`, `applyValidatedBranches`, `rollbackAppliedBranches`) with literal pathspecs, symlink/hardlink/ignore/prefix-collision guards, atomic rollback on failure, owner-ref-bound review digests, and strict first-parent rollback verification.
 - T3 diagnostics explain missing execution safeguards. New launches require request lookup, scoped reads and run-specific cancellation. Previously identified runs can still be checked through a trusted transport.
 
