@@ -5,6 +5,8 @@
 ## 0.1.0-alpha.47 · 2027-01-01
 
 - Team can validate two checked drafts on separate local branches, inspect both commits and the combined diff, and merge with native approval. Recent tasks records interrupted or preserved workspace reviews.
+- Hardened workspace review transitions against duplicate/reverse-pair preparation, stale owner `HEAD` moves, pre-creation capacity errors, and concurrent dismiss/reset interleaving across `publishPair`, `prepareDesktopReview`, `Delegation.publish`, and `worker.ts`.
+- Refined UI styling to matte graphite with hairline dividers, crisp copper accent, bordered secondary actions, muted sage/brick unified diffs (`DiffBlock`), and structured `WirePreview` tables (keeping exact raw request text visible), while keeping the original Canvas 2D Yggdrasil tree unchanged.
 
 ## 0.1.0-alpha.46 · 2027-01-01
 

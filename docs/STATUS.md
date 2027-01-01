@@ -1,3 +1,28 @@
+# RELAY · alpha.47 installed (project wrap-up checkpoint)
+
+## 1 January 2027 · Multi-branch desktop review, concurrency hardening, UI v3 polish
+
+Tested code commit `50da15230e9f2cece17fc315190438a4d9cffd4a` on `main` (pushed and matching `origin/main`), combining:
+- Multi-branch workspace review & three-parent merge (`58bf1c3`)
+- Workspace review receipt reconciliation & duplicate-preparation guards (`1801b8a`)
+- Concurrent dismiss / project-reset guards across `publishPair`, `prepareDesktopReview`, `Delegation.publish`, and `worker.ts` (`7bebd42`, independently approved by Antigravity kul with zero blocking defects)
+- UI v3 graphite/bone/copper polish (`50da152`): refined hairline dividers, clean unstretched wordmark, bordered secondary actions, muted sage/brick unified diffs (`DiffBlock`), structured `WirePreview` tables (keeping exact `<pre>` text visible for review), while preserving the original Canvas 2D Yggdrasil tree (`Yggdrasil.tsx`, `fibers.ts`, `yggdrasil-layout.ts`) untouched.
+
+- **Verification on `50da152`:**
+  - `npm test -- --maxWorkers=1`: **44/44 files, 658/658 tests** passed (`52.21s`).
+  - `npm run bench:team`: **2/2** passed (`same`: peak 2, `95,284 KiB` RSS; `mixed`: peak 2, `97,784 KiB` RSS).
+  - `npm run bench:og`: **2/2** passed (`tiny`: 1/1 recall, 103 tokens; `large`: 3/3 recall, 298 vs 54,694 whole tokens, `6.05 ms` warm median).
+  - `npm run verify:foundation`: `check:runtime` (`Node 24.24.0`, `Electron 45.8.1`, `SQLite 3.54.1`), `typecheck`, `lint`, `format:check`, **4/4 files / 24/24** foundation & offline tests, both builds, and **50 passed / 3 skipped** E2E tests (skipped: production `clean.spec.ts` plus 2 physical multi-monitor Xorg tests).
+- **Reproducible packaging & installed launcher:**
+  - `npm run dist:linux:repro` produced two byte-for-byte identical `alpha.47` AppImages with SHA-256 `b5cdfac84b6b23b00aadebe0f61fb159bad0ba2bf582595f363cfa8b7dfd81de`.
+  - Installed at `release/desktop-alpha.47/relay-ember` alongside `alpha.46`.
+  - Packaged verification passed: standalone 125% offline check (zero Chromium web requests or owned TCP/UDP sockets in ten samples), **19/19** production desktop tests (`1.4m`; Yggdrasil 1,000 nodes open `165 ms`, median frame `16.7 ms`), and **3/3** installed Codex/OpenCode file & isolated-branch scenarios (`39.3s`).
+  - Desktop shortcut `~/Desktop/RELAY.desktop` passed `desktop-file-validate`, points to `release/desktop-alpha.47/relay-ember`, and is trusted (`metadata::trusted: true`). Previous shortcut backed up at `.RELAY.desktop.alpha46-20270101T231652.bak`. User profile `~/.config/Relay` was untouched.
+- **External blockers & parked work:**
+  - Live authenticated T3 orchestration remains externally blocked: T3 `0.1.18` CLI and the desktop's read-only MCP grant cannot enforce text-only tool isolation or run-specific interrupts. Live remote worker dispatch remains intentionally disabled.
+  - `feat/storage-lifecycle` remains parked at `1caa097`. Merged branches `feat/workspace-review` and `feat/ui-v3-polish` were removed after integration.
+  - The owner paused development at this verified checkpoint. To resume later, check `docs/ROADMAP.md` for live T3 transport verification (when a trusted isolated transport is available) or remote worker transport work.
+
 # RELAY · Desktop Git review
 
 ## 1 January 2027 · Two checked drafts in a local Git commit

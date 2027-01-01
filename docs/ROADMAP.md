@@ -61,7 +61,7 @@ See the [distributed infrastructure checklist](INFRASTRUCTURE.md) for the active
 - [x] Implement host-level sandboxed multi-file executor and reviewed branch preview/apply/rollback ([branch-apply.ts](../src/core/orchestrator/branch-apply.ts), [ORCHESTRATOR.md](ORCHESTRATOR.md#workspace-and-memory-boundaries)). Desktop UI direct workspace assignments remain disabled until wired to explicit review controls.
 - [x] Bind passed validation to the exact task commits and tree. Preserve staged and unstaged owner work through apply and rollback, including lock failures.
 - [x] [Review two checked drafts on the current Git branch](RELAY-CORE.md#commit-two-checked-edits-locally). Bind the branch, base and tree to native approval and preserve unrelated staged changes.
-- [ ] Connect validated workspace runs to a host-owned desktop review showing the combined diff, task heads, and recovery state. Keep direct workspace assignments disabled until this path is verified.
+- [x] Connect validated workspace runs to a host-owned desktop review showing the combined diff, task heads, and recovery state. Verified in `alpha.47` (`50da152`) with concurrency guards, UI v3 polish (preserving the original Canvas 2D Yggdrasil tree), reproducible AppImage packaging, and installed-launcher checks. Direct arbitrary worker branch assignments remain disabled pending trusted T3 isolation.
 
 Use GPT-6.3 Astra High for provider isolation and recovery. Use Low for routine review.
 
