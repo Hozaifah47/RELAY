@@ -22,6 +22,9 @@ import { scan, chunks, terms, hash, estimate, type Project } from "./files";
 
 export class Store {
   activity?: (status: Activity) => void;
+  get reviewStorage() {
+    return this.profile;
+  }
   readonly devices: DeviceRegistry;
   db: DatabaseSync;
   cache = new ReadCache<Excerpt[]>(32, 2 * 1024 * 1024);
@@ -71,6 +74,13 @@ export class Store {
         );
       }
       interruptMissionChats(this);
+      // Worktree ownership and merge authority never survive process exit.
+      this
+        .run(`UPDATE model_receipts SET payload=json_set(payload,'$.edit.workspace.state',
+          CASE json_extract(payload,'$.edit.workspace.state')
+            WHEN 'review' THEN 'preserved' ELSE 'uncertain' END)
+        WHERE json_extract(payload,'$.kind')='agent' AND
+          json_extract(payload,'$.edit.workspace.state') IN ('preparing','review','integrating')`);
       this.run("UPDATE tool_runs SET state='uncertain' WHERE state='intent'");
       this.run(
         `UPDATE model_receipts SET payload=json_set(payload,

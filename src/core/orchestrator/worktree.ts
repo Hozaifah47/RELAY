@@ -17,6 +17,7 @@ import {
   rmSync,
   rmdirSync,
   statSync,
+  statfsSync,
   unlinkSync,
   writeSync,
 } from "node:fs";
@@ -1361,6 +1362,36 @@ export class GitWorktreeManager {
     }
   }
 
+  async checkReviewCapacity(repo: string, base: string, storage: string) {
+    const location = realpathSync(storage);
+    if (
+      location !== storage ||
+      location === repo ||
+      location.startsWith(repo + "/")
+    )
+      throw Error("Use local commit when the project contains RELAY storage.");
+    const listing = await this.git(["-C", repo, "ls-tree", "-rlz", base]);
+    let bytes = 0;
+    const entries = listing.split("\0").filter(Boolean);
+    for (const entry of entries) {
+      const match = /^100(?:644|755) blob [a-f0-9]+ +([0-9]+)\t/.exec(entry);
+      if (!match)
+        throw Error(
+          "Use local commit for projects with symlinks or submodules.",
+        );
+      bytes += Math.max(4096, Number(match[1]));
+    }
+    const fs = statfsSync(storage);
+    if (
+      entries.length > 20000 ||
+      bytes > 256 * 1024 * 1024 ||
+      fs.bavail * fs.bsize < 3 * bytes + 1024 ** 3
+    )
+      throw Error(
+        "Insufficient capacity for isolated review. Use local commit.",
+      );
+  }
+
   // Desktop drafts already have individual source checks. A private index
   // builds their exact tree without exposing a writable checkout to either model.
   async reviewPair(
@@ -1528,6 +1559,7 @@ export class GitWorktreeManager {
     preview: BranchApplyPreview,
     options: {
       validated: ValidatedSnapshot;
+      guard?: () => void;
       expectedDigest: string;
       authorized: boolean;
       message?: string;
@@ -1611,6 +1643,7 @@ export class GitWorktreeManager {
         fresh.baseCommit,
         commit,
         "apply",
+        options.guard,
       );
       if ((await this.revision(realRepo)) !== commit) {
         throw Error("Owner HEAD did not advance to the applied commit.");

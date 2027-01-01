@@ -184,6 +184,7 @@ export class Delegation {
       delivery: job.delivery,
       edit: t.edit && {
         batch: t.edit.batch,
+        workspace: t.edit.workspace,
         state: t.edit.state,
         checkedHash: t.edit.checkedHash,
         results: t.edit.results,

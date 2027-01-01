@@ -306,6 +306,35 @@ function EditAction({
               Undo restores files individually and keeps the commit.
             </p>
           )}
+          {review?.combined && (
+            <section aria-label="Combined branch review">
+              <h3>Both checked drafts verified</h3>
+              {review.combined.heads.map((h, i) => (
+                <details key={h.branch}>
+                  <summary>
+                    {i === 0 ? edit.path : other.edit!.path} ·{" "}
+                    {h.head.slice(0, 12)}
+                  </summary>
+                  <p>
+                    {h.branch}
+                    <br />
+                    {h.head}
+                  </p>
+                </details>
+              ))}
+              <pre
+                className={s.workspaceDiff}
+                tabIndex={0}
+                aria-label="Combined Git diff"
+              >
+                {review.combined.diff}
+              </pre>
+              <small>
+                Merge keeps both task commits. File-only apply leaves the
+                branches for recovery.
+              </small>
+            </section>
+          )}
           <button
             onClick={() =>
               run(
@@ -319,9 +348,33 @@ function EditAction({
               )
             }
           >
-            {review ? "Review local commit" : "Prepare Git review"}
+            {review?.combined
+              ? "Review branch merge"
+              : review
+                ? "Review local commit"
+                : "Prepare Git review"}
           </button>
-          {review && (
+          {review &&
+            !review.combined &&
+            !edit.workspace &&
+            !other.edit?.workspace && (
+              <button
+                onClick={() =>
+                  run(
+                    window.relay.agentPublish({
+                      project,
+                      id: task.id,
+                      digest: edit.digest!,
+                      withEdit: { id: other.id, digest: other.edit!.digest! },
+                      git: "branches",
+                    }),
+                  )
+                }
+              >
+                Validate in separate branches
+              </button>
+            )}
+          {review && !review.combined && (
             <button
               onClick={() =>
                 run(
@@ -1291,15 +1344,29 @@ export function ProviderTasks({
                   ))}
                 </details>
               )}
+              {r.edit?.workspace && (
+                <p>
+                  Workspace · {r.edit.workspace.state} · {r.edit.workspace.id}
+                  {r.edit.workspace.state !== "integrated" && (
+                    <>
+                      {" "}
+                      · Inspect <code>git worktree list</code> and branch tips
+                      before retrying interrupted work. RELAY won’t replay it.
+                    </>
+                  )}
+                </p>
+              )}
               {r.edit?.state === "uncertain" && (
                 <p>
-                  {r.edit.batch
-                    ? "Inspect both files. Look for .relay-edit-" +
-                      r.edit.batch +
-                      "-" +
-                      r.id.slice(0, 8) +
-                      "-* directories."
-                    : "Inspect the file and any .relay-edit- directory."}{" "}
+                  {r.edit.workspace
+                    ? "Inspect Git HEAD, staged changes and both files."
+                    : r.edit.batch
+                      ? "Inspect both files. Look for .relay-edit-" +
+                        r.edit.batch +
+                        "-" +
+                        r.id.slice(0, 8) +
+                        "-* directories."
+                      : "Inspect the file and any .relay-edit- directory."}{" "}
                   RELAY will not retry.
                 </p>
               )}

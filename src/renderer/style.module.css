@@ -339,6 +339,10 @@ em,
   flex: 1 1 24rem;
   min-width: 0;
 }
+.workspaceDiff {
+  max-height: clamp(10rem, 32vh, 26rem);
+  overflow: auto;
+}
 .editPartner select {
   width: 100%;
 }

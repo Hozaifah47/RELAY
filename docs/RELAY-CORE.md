@@ -182,6 +182,16 @@ This option requires two clean, tracked, ordinary source files with default perm
 
 If a Git operation is interrupted, inspect the current branch tip, staged changes and both files before continuing. The shared pair receipt remains uncertain until both files have been read back and verified. RELAY does not retry an interrupted commit.
 
+### Validate two task branches
+
+After **Prepare Git review**, choose **Validate in separate branches**. This optional action creates two local Git branches and two private worktrees in RELAY storage. Each gets one checked draft. Core compares both files in a third, temporary checkout with the approved bytes and checks the combined Git tree. No model receives repository access. This check does not run the project’s build or tests.
+
+Expand each filename to inspect its branch and full commit ID. Read the combined diff and choose **Review branch merge**. The native dialog asks before advancing the current branch. The merge keeps the original branch tip and both task commits as parents. RELAY removes clean integrated worktrees and attempts to delete merged task branches. File undo leaves the merge in history.
+
+Cancel at the first branch prompt to avoid creating branches. Cancelling the merge leaves the branches and worktrees intact. Closing RELAY ends the review. **Recent tasks** shows a shared workspace ID and status. For preserved or uncertain work, inspect `git worktree list`, `git status` and the branch tips before deciding what to keep. RELAY never replays a merge on restart. Choosing file-only apply leaves any unmerged branches in place.
+
+Use the ordinary local commit for projects with tracked symlinks or submodules, more than 20,000 entries or over 256 MiB of estimated checkout data. Branch preparation reserves at least 1 GiB beyond three estimated copies.
+
 ### Check a JavaScript function
 
 Use this for one standalone `.js` or `.mjs` ES module with a synchronous export. For example, if `toMillis` should convert seconds to milliseconds, enter `toMillis`, `[1.25]` and `1250`. Add a second case for zero if that matters to the change.

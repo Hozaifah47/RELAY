@@ -250,7 +250,11 @@ test("reviews a Codex file and commits both checked edits after Git approval", a
   await reviewPair(info, true);
 });
 
-async function reviewPair(info: TestInfo, commit: boolean) {
+test("reviews a Codex file and merges two isolated task branches after approval", async ({}, info) => {
+  await reviewPair(info, true, true);
+});
+
+async function reviewPair(info: TestInfo, commit: boolean, branches = false) {
   test.skip(process.env.RELAY_TEST_CLI !== "1", "Requires installed CLIs");
   const home = await mkdtemp(resolve(".cache/relay-file-"));
   const root = join(home, "notes");
@@ -595,6 +599,7 @@ async function reviewPair(info: TestInfo, commit: boolean) {
           let declined = false;
           let declinedCommit = false;
           let declinedPrepare = false;
+          let declinedBranches = false;
           dialog.showMessageBox = async (
             _w,
             o?: Electron.MessageBoxOptions,
@@ -606,6 +611,12 @@ async function reviewPair(info: TestInfo, commit: boolean) {
               detail.includes("Codex");
             if (
               (o?.message === "Apply both source edits?" ||
+                o?.message === "Create two isolated review branches?" ||
+                (o?.message === "Merge both reviewed branches locally?" &&
+                  detail.includes("refs/heads/main") &&
+                  detail.includes("relay/task/edit1-") &&
+                  detail.includes("relay/task/edit2-") &&
+                  detail.includes("diff --git")) ||
                 o?.message === "Prepare a local Git review?" ||
                 (o?.message === "Commit both edits locally?" &&
                   detail.includes("refs/heads/main"))) &&
@@ -623,7 +634,13 @@ async function reviewPair(info: TestInfo, commit: boolean) {
               if (o.message === "Prepare a local Git review?") {
                 allow = declinedPrepare;
                 declinedPrepare = true;
-              } else if (o.message === "Commit both edits locally?") {
+              } else if (o.message === "Create two isolated review branches?") {
+                allow = declinedBranches;
+                declinedBranches = true;
+              } else if (
+                o.message === "Commit both edits locally?" ||
+                o.message === "Merge both reviewed branches locally?"
+              ) {
                 allow = declinedCommit;
                 declinedCommit = true;
               } else {
@@ -689,18 +706,57 @@ async function reviewPair(info: TestInfo, commit: boolean) {
         await page.screenshot({
           path: info.outputPath("local-commit-360.png"),
         });
-        await click("Review local commit");
+        if (branches) {
+          await click("Validate in separate branches");
+          await expect(
+            page.getByText(/Permission denied/).first(),
+          ).toBeVisible();
+          expect(git("branch", "--list", "relay/*")).toBe("");
+          await click("Validate in separate branches");
+          const combined = main.getByRole("region", {
+            name: "Combined branch review",
+          });
+          await expect(combined).toContainText("diff --git");
+          await expect(combined).toContainText("relay/task/edit2-");
+          await expect(combined.locator("summary")).toHaveCount(2);
+          await combined.locator("summary").first().press("Enter");
+          await expect(combined.getByText(/relay\/task\/edit1-/)).toBeVisible();
+          await combined.locator("summary").first().press("Enter");
+          expect(git("branch", "--list", "relay/*").split("\n")).toHaveLength(
+            2,
+          );
+          for (const width of [1366, 360]) {
+            await page.setViewportSize({ width, height: 768 });
+            await combined.scrollIntoViewIfNeeded();
+            expect(
+              await page.evaluate(
+                () => document.documentElement.scrollWidth <= innerWidth,
+              ),
+            ).toBe(true);
+            await page.screenshot({
+              path: info.outputPath("workspace-" + width + ".png"),
+            });
+          }
+        }
+        await click(branches ? "Review branch merge" : "Review local commit");
         await expect(page.getByText(/Permission denied/).first()).toBeVisible();
         expect(git("rev-parse", "HEAD")).toBe(before);
         expect(await readFile(source, "utf8")).toBe(initial);
         expect(await readFile(modulePath, "utf8")).toBe(base);
-        await click("Review local commit");
+        await click(branches ? "Review branch merge" : "Review local commit");
       } else await both.press("Enter");
       await expect(
         main.getByRole("button", { name: "Review undo" }),
       ).toHaveCount(2);
       if (commit) {
         expect(git("rev-parse", "HEAD^")).toBe(before);
+        expect(
+          git("show", "-s", "--format=%P", "HEAD").split(" "),
+        ).toHaveLength(branches ? 3 : 1);
+        expect(git("branch", "--list", "relay/*")).toBe("");
+        expect(
+          git("worktree", "list", "--porcelain").split("worktree "),
+        ).toHaveLength(2);
         expect(git("diff", "--name-only", before, "HEAD")).toBe(
           "adjust.mjs\nscore.ts",
         );

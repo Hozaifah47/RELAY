@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.47 · 2027-01-01
+
+- Team can validate two checked drafts on separate local branches, inspect both commits and the combined diff, and merge with native approval. Recent tasks records interrupted or preserved workspace reviews.
+
 ## 0.1.0-alpha.46 · 2027-01-01
 
 - Team can prepare two checked edits and commit them locally with separate native approvals. Review binds the current branch, base revision, both edits and the resulting Git tree. Unrelated staged files stay out of the commit.

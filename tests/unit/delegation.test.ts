@@ -963,6 +963,74 @@ it("checks effective and inherited groups before Git preparation and permits fil
   expect(contents()).toEqual([firstText, answer]);
 });
 
+it("validates two task heads once, merges their exact tree and retains only a workspace receipt", async () => {
+  const { first, second, digest, withEdit, contents, firstText } =
+    await pairWorkspace(false, true);
+  const git = initPairRepo(core.active!.root);
+  const base = git("rev-parse", "HEAD");
+  const send = (mode: string) =>
+    agents.publish(first.id, digest, signal, withEdit, mode);
+  await expect(send("branches")).rejects.toThrow(/review/);
+  await send("prepare");
+  const direct = first.edit!.gitReview!.digest;
+  await send("branches");
+  const review = first.edit!.gitReview!;
+  expect(review.combined!.diff).toContain("+export const other = 3;");
+  expect(review.combined!.heads).toHaveLength(2);
+  expect(contents()).toEqual([original, original]);
+  expect(git("rev-parse", "HEAD")).toBe(base);
+  await expect(send("branches")).rejects.toThrow();
+  await expect(send(direct)).rejects.toThrow();
+  expect(git("branch", "--list", "relay/*").split("\n")).toHaveLength(2);
+  await send(review.digest);
+  expect(git("show", "-s", "--format=%P", "HEAD").split(" ")).toEqual([
+    base,
+    ...review.combined!.heads.map((h) => h.head),
+  ]);
+  expect(contents()).toEqual([firstText, answer]);
+  expect(git("branch", "--list", "relay/*")).toBe("");
+  expect(first.edit!.workspace?.state).toBe("integrated");
+  expect(second.edit!.workspace).toEqual(first.edit!.workspace);
+  expect(
+    agents.state.history.filter(
+      (r) => r.edit?.workspace?.state === "integrated",
+    ),
+  ).toHaveLength(2);
+  expect(JSON.stringify(core.rows("SELECT * FROM model_receipts"))).not.toMatch(
+    /src\/|export const|refs\/heads|relay\/task/,
+  );
+  await expect(send(review.digest)).rejects.toThrow();
+});
+
+it("preserves unmerged work on restart without reviving merge authority", async () => {
+  const { first, digest, withEdit, contents } = await pairWorkspace(
+    false,
+    true,
+  );
+  const git = initPairRepo(core.active!.root);
+  const base = git("rev-parse", "HEAD");
+  const send = (mode: string) =>
+    agents.publish(first.id, digest, signal, withEdit, mode);
+  await send("prepare");
+  await send("branches");
+  const review = first.edit!.gitReview!;
+  const worktrees = git("worktree", "list", "--porcelain");
+  core.run(
+    "UPDATE model_receipts SET payload=json_set(payload,'$.edit.workspace.state','integrating') WHERE turn=?",
+    first.id,
+  );
+  core.db.close();
+  core = new Relay(home, "migrations");
+  agents = new Delegation(core, [provider]);
+  expect(
+    agents.state.history.map((r) => r.edit?.workspace?.state).sort(),
+  ).toEqual(["preserved", "uncertain"]);
+  await expect(send(review.digest)).rejects.toThrow();
+  expect(git("worktree", "list", "--porcelain")).toBe(worktrees);
+  expect(git("rev-parse", "HEAD")).toBe(base);
+  expect(contents()).toEqual([original, original]);
+});
+
 it("binds both checked edits to a local branch and preserves the owner index", async () => {
   const { first, second, digest, withEdit, contents, firstText } =
     await pairWorkspace(false, true);

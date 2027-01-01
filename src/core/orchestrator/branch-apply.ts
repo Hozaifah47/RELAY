@@ -138,6 +138,7 @@ export async function applyValidatedBranches(options: {
   authorized: boolean;
   message?: string;
   cleanup?: boolean;
+  guard?: () => void;
   signal?: AbortSignal;
 }): Promise<BranchApplyResult> {
   assertReportMatchesWorktrees(options.report, options.records);
@@ -154,6 +155,7 @@ export async function applyValidatedBranches(options: {
       authorized: options.authorized,
       message: options.message,
       cleanup: options.cleanup,
+      guard: options.guard,
       signal: options.signal,
     },
   );

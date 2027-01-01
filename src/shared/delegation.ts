@@ -100,6 +100,19 @@ export const sourceExtensions = [
   "json",
 ];
 const editReceipt = z.strictObject({
+  workspace: z
+    .strictObject({
+      id: z.uuid(),
+      state: z.enum([
+        "preparing",
+        "uncertain",
+        "review",
+        "integrating",
+        "integrated",
+        "preserved",
+      ]),
+    })
+    .optional(),
   batch: z.uuid().optional(),
   state: z.enum([
     "planned",
@@ -120,6 +133,19 @@ const edit = editReceipt.extend({
   gitReview: z
     .strictObject({
       partner: z.uuid(),
+      combined: z
+        .strictObject({
+          diff: z.string().max(65536),
+          heads: z
+            .array(
+              z.strictObject({
+                branch: z.string().max(160),
+                head: z.string().max(64),
+              }),
+            )
+            .length(2),
+        })
+        .optional(),
       ownerRef: z.string(),
       baseCommit: z.string(),
       digest: z.string().regex(/^[a-f0-9]{64}$/),
@@ -487,7 +513,11 @@ export const delegationCommands = {
   agentRemember: z.strictObject({ ...scope, id: z.uuid() }),
   agentPublish: z.strictObject({
     git: z
-      .union([z.literal("prepare"), z.string().regex(/^[a-f0-9]{64}$/)])
+      .union([
+        z.literal("prepare"),
+        z.literal("branches"),
+        z.string().regex(/^[a-f0-9]{64}$/),
+      ])
       .optional(),
     withEdit: z
       .strictObject({

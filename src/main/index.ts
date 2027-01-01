@@ -509,21 +509,39 @@ async function openWindow() {
                 git !== "prepare" &&
                 (!preview ||
                   preview.partner !== second.id ||
-                  preview.digest !== git)
+                  (git !== "branches" && preview.digest !== git))
               )
                 throw Error("Prepare the Git review again.");
-              editQuestion =
-                git === "prepare"
-                  ? "Prepare a local Git review?"
-                  : git
-                    ? "Commit both edits locally?"
-                    : "Apply both source edits?";
+              const combined = preview?.combined;
+              const preparing = git === "branches";
+              if (
+                preparing &&
+                (combined || t.edit.workspace || other.edit?.workspace)
+              )
+                throw Error("Workspace review already requested.");
+              editQuestion = preparing
+                ? "Create two isolated review branches?"
+                : git && combined
+                  ? "Merge both reviewed branches locally?"
+                  : git === "prepare"
+                    ? "Prepare a local Git review?"
+                    : git
+                      ? "Commit both edits locally?"
+                      : "Apply both source edits?";
               detail = [
-                git === "prepare"
-                  ? "Store both drafts as local Git objects and check the current branch. Files and branch tips stay unchanged. Git objects may remain after cancellation."
-                  : git
-                    ? `Update ${preview!.ownerRef} from ${preview!.baseCommit} in one local commit. No push. Undo restores files individually and leaves Git history intact.`
-                    : "RELAY checks each file separately. An interruption can leave only the first file changed. Undo is per file.",
+                preparing
+                  ? `Create two task branches from ${preview!.baseCommit} and check out tracked project files in private RELAY worktrees. The combined check uses a third temporary checkout. Cancelling later leaves unmerged work for recovery. No push or model call.`
+                  : git && combined
+                    ? [
+                        `Merge into ${preview!.ownerRef} at ${preview!.baseCommit}. Remove clean integrated task worktrees and branches. No push. Undo restores files individually.`,
+                        ...combined.heads.map((h) => h.branch + " · " + h.head),
+                        combined.diff,
+                      ].join("\n")
+                    : git === "prepare"
+                      ? "Store both drafts as local Git objects and check the current branch. Files and branch tips stay unchanged. Git objects may remain after cancellation."
+                      : git
+                        ? `Update ${preview!.ownerRef} from ${preview!.baseCommit} in one local commit. No push. Undo restores files individually and leaves Git history intact.`
+                        : "RELAY checks each file separately. An interruption can leave only the first file changed. Undo is per file.",
                 "First file\n" + detail,
                 "Second file\n" + describe(other, second.digest),
               ].join("\n\n");

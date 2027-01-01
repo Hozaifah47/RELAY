@@ -22,6 +22,11 @@ import { containsSecret } from "../shared/privacy";
 import type { ToolReview } from "../shared/tools";
 import { hash, skip } from "./files";
 import { atDirectory } from "./outputs";
+import { randomUUID } from "node:crypto";
+import {
+  prepareDesktopReview,
+  type DesktopReview,
+} from "./orchestrator/desktop-review";
 import { GitWorktreeManager } from "./orchestrator/worktree";
 import { Broker } from "./policy";
 import type { Relay } from "./relay";
@@ -331,7 +336,11 @@ function replace(
   });
 }
 
-export type EditJob = { original: Snapshot; applied?: Snapshot };
+export type EditJob = {
+  workspace?: DesktopReview;
+  original: Snapshot;
+  applied?: Snapshot;
+};
 
 function planEdit(
   core: Relay,
@@ -484,19 +493,98 @@ export async function publishPair(
     signal.throwIfAborted();
     for (const plan of plans) recheckSource(core, plan.current, true);
   };
+  const workspace =
+    plans[0].edit.gitReview?.combined && git && git !== "prepare"
+      ? first.job.workspace
+      : undefined;
+  function recordWorkspace(
+    id: string,
+    state: NonNullable<NonNullable<Task["edit"]>["workspace"]>["state"],
+  ) {
+    const value = { id, state };
+    core.transaction(() => {
+      for (const { task, edit } of plans) {
+        if (
+          !core.run(
+            `UPDATE model_receipts SET payload=json_set(payload,'$.edit.workspace',json(?))
+          WHERE turn=? AND project=? AND json_extract(payload,'$.edit.checkedHash')=?
+          AND json_extract(payload,'$.edit.state')=? AND
+          ((?='preparing' AND json_extract(payload,'$.edit.workspace') IS NULL) OR
+          (?!='preparing' AND json_extract(payload,'$.edit.workspace.id')=?))`,
+            JSON.stringify(value),
+            task.id,
+            task.project,
+            edit.checkedHash!,
+            edit.state,
+            state,
+            state,
+            id,
+          ).changes
+        )
+          throw Error("Workspace receipt changed. Check Recent tasks.");
+      }
+    });
+    for (const plan of plans) plan.edit.workspace = value;
+  }
   if (git) {
     const previous = plans[0].edit.gitReview;
     if (
       git !== "prepare" &&
       (!previous ||
         previous.partner !== second.task.id ||
-        previous.digest !== git)
+        (git !== "branches" && previous.digest !== git))
     )
       throw Error("Git review changed. Prepare it again.");
     guardGit();
     const preview = await manager.reviewPair(repo, drafts);
     guardGit();
+    if (git === "branches") {
+      if (
+        !previous ||
+        previous.combined ||
+        previous.digest !== preview.digest ||
+        plans.some((p) => p.edit.workspace)
+      )
+        throw Error(
+          "Review the current Git pair first. Existing workspace runs cannot be repeated.",
+        );
+      const id = randomUUID();
+      recordWorkspace(id, "preparing");
+      try {
+        const run = await prepareDesktopReview(
+          manager,
+          repo,
+          core.reviewStorage,
+          id,
+          preview,
+          drafts,
+          guardGit,
+          signal,
+        );
+        recordWorkspace(id, "review");
+        first.job.workspace = run;
+        plans[0].edit.gitReview = {
+          ...previous,
+          digest: run.preview.reviewDigest,
+          combined: {
+            diff: run.preview.diff,
+            heads: run.preview.branches.map(({ branch, head }) => ({
+              branch,
+              head,
+            })),
+          },
+        };
+      } catch {
+        recordWorkspace(id, "preserved");
+        throw Error(
+          "Workspace review stopped. Inspect git worktree list before continuing.",
+        );
+      }
+      return;
+    }
     if (git === "prepare") {
+      if (previous?.combined)
+        throw Error("This workspace review already exists.");
       plans[0].edit.gitReview = {
         partner: second.task.id,
         ownerRef: preview.ownerRef,
@@ -505,7 +593,14 @@ export async function publishPair(
       };
       return;
     }
-    if (preview.digest !== git)
+    if (
+      previous?.combined &&
+      (!workspace ||
+        workspace.preview.reviewDigest !== git ||
+        workspace.preview.graphId !== plans[0].edit.workspace?.id)
+    )
+      throw Error("Workspace review unavailable.");
+    if (preview.digest !== (workspace?.pairDigest ?? git))
       throw Error("Git review changed. Prepare it again.");
   }
 
@@ -539,7 +634,7 @@ export async function publishPair(
     }
     verifyBatch();
   }
-  function verifyBatch() {
+  function verifyBatch(workspaceState?: "integrated" | "preserved") {
     core.transaction(() => {
       for (const { task } of plans) {
         if (
@@ -553,6 +648,20 @@ export async function publishPair(
           ).changes
         )
           throw Error("Lost edit receipt.");
+        if (
+          workspaceState &&
+          workspace &&
+          !core.run(
+            `UPDATE model_receipts SET payload=json_set(payload,'$.edit.workspace.state',?)
+            WHERE turn=? AND project=? AND json_extract(payload,'$.edit.workspace.id')=?
+            AND json_extract(payload,'$.edit.workspace.state')='integrating'`,
+            workspaceState,
+            task.id,
+            task.project,
+            workspace.preview.graphId,
+          ).changes
+        )
+          throw Error("Lost workspace receipt.");
       }
       if (
         !core.run(
@@ -562,11 +671,26 @@ export async function publishPair(
       )
         throw Error("Lost edit intent.");
     });
+    if (workspaceState && workspace)
+      for (const { edit } of plans)
+        edit.workspace = {
+          id: workspace.preview.graphId,
+          state: workspaceState,
+        };
     committed = true;
   }
   try {
     if (git) {
-      const commit = await manager.commitPair(repo, drafts, git, guardGit);
+      let workspaceState: "integrated" | "preserved" | undefined;
+      let commit: string;
+      if (workspace) {
+        recordWorkspace(workspace.preview.graphId, "integrating");
+        const applied = await workspace.apply(git, guardGit, signal);
+        commit = applied.appliedCommit;
+        workspaceState =
+          applied.cleaned.length === 2 ? "integrated" : "preserved";
+        delete first.job.workspace;
+      } else commit = await manager.commitPair(repo, drafts, git, guardGit);
       for (const plan of plans) {
         const result = inspect(core, plan.current.path, (s) => s);
         if (
@@ -578,7 +702,7 @@ export async function publishPair(
           throw Error("Unexpected Git checkout.");
         results.push(result);
       }
-      verifyBatch();
+      verifyBatch(workspaceState);
       for (const { task } of plans)
         task.log.push(
           "Local Git commit " +
@@ -589,6 +713,7 @@ export async function publishPair(
   } catch {
     if (!committed) {
       core.run("UPDATE tool_runs SET state='uncertain' WHERE id=?", batch);
+      if (workspace) recordWorkspace(workspace.preview.graphId, "uncertain");
       throw Error(
         git
           ? "Inspect Git HEAD, the index and both files before continuing."
