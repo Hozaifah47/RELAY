@@ -1,3 +1,16 @@
+# RELAY · Reviewed Git integration
+
+## 1 January 2027 · Validation and rollback safeguards
+
+Tested code commit `4025999d78113f3c2f7654ebcdb0494c30b5f94b` on `feat/validated-branch-apply`. The runner initially identified the preceding revision. The Git reflog records the commit at 21:14:47 IST, before the unit log started at 21:15:00. The checkout remained clean.
+
+- The [host review API](ORCHESTRATOR.md#workspace-and-memory-boundaries) now checks the exact validated base, tree and branch heads. Apply and undo lock the owner branch before changing files and preserve unrelated staged and unstaged edits. Undo requires the original in-process receipt.
+- Added guards for ambiguous deletion requests, out-of-scope changes, hidden index entries, binary backup restoration and file versus directory conflicts. Independent Antigravity review found no remaining blockers in the reviewed paths.
+- `npm test -- --maxWorkers=1` passed 645 tests across 44 files, including all 13 branch tests. Both `npm run bench:team` cases reached two simultaneous fixture workers. Both `npm run bench:og` cases passed with recall of 1/1 and 3/3. The large graph used 300 of 54,696 estimated tokens.
+- `npm run verify:foundation` passed runtime checks, types, lint, formatting, 24 foundation and offline tests, both builds and 48 private X11 desktop tests. Packaged startup and two monitor scenarios were skipped. X11 reported BadRegion messages without test failures. Installed Codex and OpenCode used scripted replies with the serial queue. No authenticated T3 overlap or new live inference was verified.
+- The PR service lacked GitHub credentials. Use fast-forward integration. No desktop package or launcher was changed. The installed release remains alpha.45. Keep the paused storage branch separate.
+- Next, connect the [desktop review controls](ROADMAP.md#managed-orchestration-dependency-queue) to host-held branch previews, native approval and durable interruption records. Keep direct workspace assignments disabled until those checks pass. Use GPT-6.3 Astra High for this boundary and Low for routine review.
+
 # RELAY · Sandboxed multi-file executor and reviewed branch apply
 
 ## 1 January 2027 · Host-level multi-file edits and reviewed branch apply
